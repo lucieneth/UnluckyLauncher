@@ -48,7 +48,7 @@ pub fn spawn(command: PandoraCommand, sandbox: PandoraSandbox, context: &mut Spa
         let mut capability_sids = std::ptr::null_mut();
         let mut capability_sid_count = 0;
         unsafe {
-            DeriveCapabilitySidsFromName(windows::core::w!("pandora.grantWinstaWriteAttributesCapability_ikU1gY09aHdb3PsX"),
+            DeriveCapabilitySidsFromName(windows::core::w!("unlucky.grantWinstaWriteAttributesCapability_ikU1gY09aHdb3PsX"),
                 &mut group_sids, &mut group_sid_count, &mut capability_sids, &mut capability_sid_count)?
         };
 

@@ -598,7 +598,7 @@ dependencies = [
 
 [[package]]
 name = "auth"
-version = "5.3.1"
+version = "0.1.0"
 dependencies = [
  "chrono",
  "httparse",
@@ -692,7 +692,7 @@ dependencies = [
 
 [[package]]
 name = "backend"
-version = "5.3.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "auth",
@@ -947,7 +947,7 @@ dependencies = [
 
 [[package]]
 name = "bridge"
-version = "5.3.1"
+version = "0.1.0"
 dependencies = [
  "atomic-time",
  "atomic_enum",
@@ -1387,7 +1387,7 @@ dependencies = [
 
 [[package]]
 name = "command"
-version = "5.3.1"
+version = "0.1.0"
 dependencies = [
  "directories",
  "junction",
@@ -2616,7 +2616,7 @@ dependencies = [
 
 [[package]]
 name = "frontend"
-version = "5.3.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "atomic-time",
@@ -5006,7 +5006,7 @@ dependencies = [
 
 [[package]]
 name = "nbt"
-version = "5.3.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "byteorder",
@@ -5894,27 +5894,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "pandora_launcher"
-version = "5.3.1"
-dependencies = [
- "backend",
- "backtrace",
- "bridge",
- "clap",
- "command",
- "directories",
- "fern",
- "frontend",
- "humantime",
- "log",
- "native-dialog",
- "parking_lot",
- "tokio",
- "tokio-util",
- "winresource",
 ]
 
 [[package]]
@@ -7319,7 +7298,7 @@ dependencies = [
 
 [[package]]
 name = "schema"
-version = "5.3.1"
+version = "0.1.0"
 dependencies = [
  "chrono",
  "enum-map",
@@ -8263,7 +8242,7 @@ dependencies = [
 
 [[package]]
 name = "t"
-version = "5.3.1"
+version = "0.1.0"
 dependencies = [
  "indexmap 2.14.0",
  "serde",
@@ -8946,6 +8925,27 @@ name = "unicode-xid"
 version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
+
+[[package]]
+name = "unlucky_launcher"
+version = "0.1.0"
+dependencies = [
+ "backend",
+ "backtrace",
+ "bridge",
+ "clap",
+ "command",
+ "directories",
+ "fern",
+ "frontend",
+ "humantime",
+ "log",
+ "native-dialog",
+ "parking_lot",
+ "tokio",
+ "tokio-util",
+ "winresource",
+]
 
 [[package]]
 name = "untrusted"

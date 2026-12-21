@@ -196,7 +196,7 @@ pub fn start_instance(
             LiveGameOutputDisplay::Hidden => {},
             LiveGameOutputDisplay::SeparateWindow => {
                 let options = WindowOptions {
-                    app_id: Some("PandoraLauncher".into()),
+                    app_id: Some("UnluckyLauncher".into()),
                     window_min_size: Some(size(px(360.0), px(240.0))),
                     titlebar: Some(TitlebarOptions {
                         title: Some(t::system::game_output().into()),
@@ -271,7 +271,7 @@ pub fn start_quickplay(
         };
 
         let options = WindowOptions {
-            app_id: Some("PandoraLauncher".into()),
+            app_id: Some("UnluckyLauncher".into()),
             window_min_size: Some(size(px(360.0), px(240.0))),
             titlebar: Some(TitlebarOptions {
                 title: Some(t::system::game_output().into()),

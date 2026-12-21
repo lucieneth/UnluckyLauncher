@@ -50,7 +50,7 @@ fn main() {
         base_dirs.data_dir().into()
     };
 
-    let launcher_dir: Arc<Path> = data_dir.join("PandoraLauncher").into();
+    let launcher_dir: Arc<Path> = data_dir.join("UnluckyLauncher").into();
     _ = std::fs::create_dir_all(&launcher_dir);
 
     if !launcher_dir.is_dir() {
@@ -88,7 +88,7 @@ fn main() {
         #[cfg(unix)]
         let bind = PlatformListener::bind(&socket);
         #[cfg(windows)]
-        let bind = PlatformListener::bind(std::ffi::OsStr::new("pandora-launcher-socket"));
+        let bind = PlatformListener::bind(std::ffi::OsStr::new("unlucky-launcher-socket"));
 
         let mut listener = match bind {
             Ok(listener) => listener,
@@ -211,7 +211,7 @@ fn main() {
             #[cfg(unix)]
             let connect = PlatformClientStream::connect(&socket).await;
             #[cfg(windows)]
-            let connect = PlatformClientStream::connect(std::ffi::OsStr::new("pandora-launcher-socket")).await;
+            let connect = PlatformClientStream::connect(std::ffi::OsStr::new("unlucky-launcher-socket")).await;
 
             let mut conn = match connect {
                 Ok(conn) => conn,

@@ -1,12 +1,12 @@
 [workspace]
 resolver = "3"
-members = ["crates/backend", "crates/bridge", "crates/reqwest_client", "crates/frontend", "crates/pandora_launcher", "crates/nbt", "crates/schema", "crates/auth"]
+members = ["crates/backend", "crates/bridge", "crates/reqwest_client", "crates/frontend", "crates/unlucky_launcher", "crates/nbt", "crates/schema", "crates/auth"]
 
-default-members = ["crates/pandora_launcher"]
+default-members = ["crates/unlucky_launcher"]
 
 [workspace.package]
 edition = "2024"
-version = "5.3.1"
+version = "0.1.0"
 
 [profile.release]
 debug = "limited"

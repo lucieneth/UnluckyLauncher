@@ -1,41 +1,23 @@
-# Pandora Launcher
+# Unlucky Launcher
 
-Work in progress
+A fast, native Minecraft launcher written in Rust (GPUI), with two things other
+launchers don't do properly:
 
-## Features
-- (Optional) sandboxing, to prevent mods from harming your system
-- Cross-instance file syncing (options, saves, etc.) (https://youtu.be/wb5EY2VsMKg)
-- Mod deduplication when installed through launcher (using reflinks or hard links)
-- Secure account credential management using platform keyrings
-- Uncapped live game log output
-- Content browser providing mods from Modrinth and CurseForge
-- Unique approach to modpack management (https://youtu.be/cdRVqd7b2BQ)
-- Native application (no Electron/Tauri)
-- No third-party metadata servers (no downtime, no delay when MC updates)
-- Automatic redaction of sensitive information (i.e. access tokens) in logs
+- **Forking an instance onto a different Minecraft version**, carrying its mods
+  across and re-resolving each one against the new version.
+- **Shared, content-addressed mod storage** with full provenance, so storage can
+  be accounted for, cleaned, and restored later.
 
-## FAQ
+Work in progress. See [plan.md](plan.md) for what is being built and
+[memories.md](memories.md) for the project rules.
 
-### Discord Server
+## Built on Pandora Launcher
 
-https://pandora.moulberry.com/discord
+Unlucky Launcher is a fork of [Pandora Launcher](https://github.com/Moulberry/PandoraLauncher)
+by Moulberry, used under the MIT License (see [LICENSE](LICENSE)). Most of the
+launcher's foundations are Pandora's work, including accounts, instance
+management, the Modrinth and CurseForge browsers, deduplication, sync and
+sandboxing. If you like what it does, go give Pandora a star.
 
-### Where can I suggest a feature/report a bug?
-
-Please use GitHub issues.
-
-### Why should I use Pandora over other launchers?
-
-1. If you like one of the features above
-2. If you like the general design/ux of the launcher, personally I find it very easy to use
-3. The launcher is designed to be performant, from storage space to cpu and memory usage
-
-### Will Pandora be monetized?
-
-Unlikely, for a few reasons:
-- I believe that it is wrong for launchers to be monetized without distributing revenue back to mod creators that give the launcher value in the first place. Since I don't have the infrastructure to be able to redistribute revenue to mod creators, this is a big barrier.
-- Dealing with monetization takes a lot of (ongoing) work, probably more work than creating the launcher itself.
-- I personally dislike advertisements.
-
-## Instance Page
-![Instance Page](https://raw.githubusercontent.com/Moulberry/PandoraLauncher/refs/heads/master/screenshots/instance.png)
+Unlucky Launcher is not affiliated with or endorsed by Pandora Launcher or its
+author. Please report Unlucky Launcher bugs to us, not upstream.

@@ -7,7 +7,7 @@ if [ -z "$1" ]; then
 fi
 
 version=${1#v}
-export PANDORA_RELEASE_VERSION=$version
+export UNLUCKY_RELEASE_VERSION=$version
 
 cargo build --release --frozen --target x86_64-pc-windows-msvc
 strip target/x86_64-pc-windows-msvc/release/pandora_launcher.exe

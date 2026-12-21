@@ -42,7 +42,7 @@ fn create_root_folder_widget(_window: &mut Window, cx: &mut App) -> SettingItemW
         path_label.button("root-folder").on_click(cx.listener(move |root, _, window, cx| {
             let receiver = cx.prompt_for_new_path(
                 root_path.parent().unwrap_or(std::path::Path::new(".")),
-                Some(root_path.file_name().and_then(OsStr::to_str).unwrap_or("PandoraLauncher"))
+                Some(root_path.file_name().and_then(OsStr::to_str).unwrap_or("UnluckyLauncher"))
             );
 
             let handle = root.backend_handle.clone();

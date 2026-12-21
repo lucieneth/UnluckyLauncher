@@ -7,7 +7,7 @@ if [ -z "$1" ]; then
 fi
 
 version=${1#v}
-export PANDORA_RELEASE_VERSION=$version
+export UNLUCKY_RELEASE_VERSION=$version
 
 cargo build --release --frozen --target aarch64-apple-darwin
 cargo build --release --frozen --target x86_64-apple-darwin
