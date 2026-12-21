@@ -8,7 +8,7 @@ use schema::{instance::InstanceConfiguration, loader::Loader};
 use crate::BackendState;
 
 struct ModrinthInstanceToImport {
-    pandora_path: PathBuf,
+    unlucky_path: PathBuf,
     instance_configuration: InstanceConfiguration,
     icon_path: Option<String>,
     minecraft_folder: Arc<Path>,
@@ -66,8 +66,8 @@ pub fn import_instances_from_modrinth(backend: &BackendState, import_job: Import
     while let Ok(Some(row)) = query.next() {
         let filename: String = row.get(0)?;
 
-        let pandora_path = backend.directories.instances_dir.join(&filename);
-        if pandora_path.exists() {
+        let unlucky_path = backend.directories.instances_dir.join(&filename);
+        if unlucky_path.exists() {
            continue;
         }
 
@@ -87,7 +87,7 @@ pub fn import_instances_from_modrinth(backend: &BackendState, import_job: Import
         let instance_configuration = InstanceConfiguration::new(game_version.into(), loader);
 
         to_import.push(ModrinthInstanceToImport {
-            pandora_path,
+            unlucky_path,
             instance_configuration,
             icon_path,
             minecraft_folder: profile.clone(),
@@ -97,7 +97,7 @@ pub fn import_instances_from_modrinth(backend: &BackendState, import_job: Import
     all_tracker.set_total(to_import.len());
 
     for to_import in to_import {
-        let title = format!("Importing {}", to_import.pandora_path.file_name().unwrap().to_string_lossy());
+        let title = format!("Importing {}", to_import.unlucky_path.file_name().unwrap().to_string_lossy());
         let tracker = modal_action.push_tracker(title.into());
 
         let Ok(configuration_bytes) = serde_json::to_vec(&to_import.instance_configuration) else {
@@ -105,10 +105,10 @@ pub fn import_instances_from_modrinth(backend: &BackendState, import_job: Import
             continue;
         };
 
-        _ = std::fs::create_dir_all(&to_import.pandora_path);
+        _ = std::fs::create_dir_all(&to_import.unlucky_path);
 
         // Copy .minecraft folder
-        let target_dot_minecraft = to_import.pandora_path.join(".minecraft");
+        let target_dot_minecraft = to_import.unlucky_path.join(".minecraft");
 
         _ = std::fs::create_dir_all(&target_dot_minecraft);
         _ = crate::fs::copy_content_recursive(&to_import.minecraft_folder, &target_dot_minecraft, false, &|copied, total| {
@@ -123,12 +123,12 @@ pub fn import_instances_from_modrinth(backend: &BackendState, import_job: Import
             if let Ok(icon_bytes) = std::fs::read(icon_path) {
                 if let Ok(format) = image::guess_format(&icon_bytes) {
                     if format == ImageFormat::Png {
-                        _ = crate::fs::write_safe(&to_import.pandora_path.join("icon.png"), &icon_bytes);
+                        _ = crate::fs::write_safe(&to_import.unlucky_path.join("icon.png"), &icon_bytes);
                     } else if let Ok(image) = image::load_from_memory_with_format(&icon_bytes, format) {
                         let mut png_bytes = Vec::new();
                         let mut cursor = Cursor::new(&mut png_bytes);
                         if image.write_to(&mut cursor, image::ImageFormat::Png).is_ok() {
-                            _ = crate::fs::write_safe(&to_import.pandora_path.join("icon.png"), &png_bytes);
+                            _ = crate::fs::write_safe(&to_import.unlucky_path.join("icon.png"), &png_bytes);
                         }
                     }
                 }
@@ -136,7 +136,7 @@ pub fn import_instances_from_modrinth(backend: &BackendState, import_job: Import
         }
 
         // Write info_v1.json
-        let info_path = to_import.pandora_path.join("info_v1.json");
+        let info_path = to_import.unlucky_path.join("info_v1.json");
         _ = crate::fs::write_safe(&info_path, &configuration_bytes);
 
         all_tracker.add_count(1);

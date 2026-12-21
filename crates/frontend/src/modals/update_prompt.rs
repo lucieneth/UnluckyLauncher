@@ -4,7 +4,7 @@ use gpui::{prelude::*, *};
 use gpui_component::{
     WindowExt, button::{Button, ButtonVariants}, h_flex, v_flex
 };
-use schema::pandora_update::UpdatePrompt;
+use schema::unlucky_update::UpdatePrompt;
 
 
 pub fn open_update_prompt(

@@ -8,7 +8,7 @@ use schema::{
     instance::{InstanceJvmBinaryConfiguration, InstanceJvmFlagsConfiguration, InstanceMemoryConfiguration},
 };
 
-use crate::{component::{generic_title_bar::TitleBar, resize_panel::{ResizePanel, ResizePanelState}, setting_component::SettingComponent}, entity::DataEntities, icon::PandoraIcon, interface_config::InterfaceConfig};
+use crate::{component::{generic_title_bar::TitleBar, resize_panel::{ResizePanel, ResizePanelState}, setting_component::SettingComponent}, entity::DataEntities, icon::UnluckyIcon, interface_config::InterfaceConfig};
 
 mod appearance;
 mod files;
@@ -171,9 +171,9 @@ impl Render for SettingsRoot {
             version.into()
         };
         let version_icon = if version == "Dev" {
-            PandoraIcon::GitBranch
+            UnluckyIcon::GitBranch
         } else {
-            PandoraIcon::Rocket
+            UnluckyIcon::Rocket
         };
 
         let sidebar = v_flex()
@@ -181,7 +181,7 @@ impl Render for SettingsRoot {
             .p_3()
             .when(cfg!(target_os = "macos"), |this| this.pt_8())
             .gap_3()
-            .child(Input::new(&self.search_state).prefix(PandoraIcon::Search).w_full())
+            .child(Input::new(&self.search_state).prefix(UnluckyIcon::Search).w_full())
             .children(self.render_sidebar_items(cx))
             .child(div().flex_1())
             .child(h_flex().text_sm().gap_2().child(version_icon.clone()).child(version_string.clone()));

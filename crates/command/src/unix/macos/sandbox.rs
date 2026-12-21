@@ -3,9 +3,9 @@ use std::{ffi::{CString, OsStr, OsString}, io::{Error, ErrorKind}, os::unix::ffi
 use once_cell::sync::Lazy;
 use rustc_hash::FxHashSet;
 
-use crate::{PandoraChild, PandoraCommand, PandoraSandbox, spawner::SpawnContext, unix::unix_helpers::RawStringVec};
+use crate::{UnluckyChild, UnluckyCommand, UnluckySandbox, spawner::SpawnContext, unix::unix_helpers::RawStringVec};
 
-pub fn spawn(mut command: PandoraCommand, sandbox: PandoraSandbox, context: &mut SpawnContext) -> std::io::Result<PandoraChild> {
+pub fn spawn(mut command: UnluckyCommand, sandbox: UnluckySandbox, context: &mut SpawnContext) -> std::io::Result<UnluckyChild> {
     let mut profile = OsString::from(BASE_PROFILE);
 
     let resolved_executable = command.resolve_executable_path()?;

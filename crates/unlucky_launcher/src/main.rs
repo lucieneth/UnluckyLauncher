@@ -461,7 +461,7 @@ fn start_deadlock_detection(deadlock_message: &Arc<parking_lot::lock_api::RwLock
 
 fn init_logging(level: log::LevelFilter, log_file: &Path) -> Result<(), fern::InitError> {
     let base_config = fern::Dispatch::new()
-        .level_for("pandora_launcher", level)
+        .level_for("unlucky_launcher", level)
         .level_for("auth", level)
         .level_for("backend", level)
         .level_for("frontend", level)

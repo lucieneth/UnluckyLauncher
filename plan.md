@@ -74,6 +74,55 @@ a skins page, and a sandbox. Rebuilding all of that would have taken months.
       fixing: GPUI isn't pinned to a rev in `Cargo.toml`, only in
       `Cargo.lock`; the CF key is in source; and so on.
 
+### Optimizations found (code review 2026-12-21, not measured yet)
+
+Measure before and after each one (baseline above). Order = expected impact.
+
+- [ ] **O1 Backend stalls on long handlers.** `backend.rs` `handle()` awaits
+      `handle_message` inline in the `select!` loop, so StartInstance,
+      StartQuickplayInstance, login_flow (waits minutes for OAuth),
+      UpdateCheck, UpdateContent, UnzipModpack, DownloadAllMetadata,
+      UploadLogFile, Set skin/cape, ImportFromOtherLauncher, RenameInstance
+      block watcher events and the 1s tick. `tokio::spawn` them like
+      InstallContent already is; add a per-instance guard against double launch.
+- [ ] **O2 Every launch re-hashes Java runtime, assets and libraries**
+      (`launch/mod.rs` ~1421-1844, `check_sha1_hash`). Store a "verified"
+      marker per asset index / library set / runtime and check only existence
+      and size; full SHA1 only on first install or "Repair instance". Create
+      the 256 asset prefix dirs once; stream downloads to disk instead of
+      `response.bytes()`.
+- [ ] **O3 Mod jars hashed and parsed serially on each scan, no persisted
+      cache** (`instance.rs` `load_content_all` has `// todo: multithread?`;
+      `mod_metadata.rs` `get_file`). Persist (path, size, mtime) → sha1,
+      parallelize with rayon, 256 KB read buffer. Also `get_file` does
+      `std::io::copy(..).ok().unwrap()`: a read error panics.
+- [ ] **O4 Startup blocks before first window**: `main.rs` runs
+      `backend::start` (config, keyring, whole CurseForge cache, all instances
+      incl. icon.png) before `frontend::start`; tokio has `worker_threads(1)`
+      while lots of std::fs runs in async code. Show window first, load lazily,
+      2-4 workers or move fs work to spawn_blocking.
+- [ ] **O5 Prelaunch renames and copies the whole mods folder every launch**
+      (`backend.rs` `prelaunch_setup_mods`), reading non-library mods into RAM
+      (`FromBytes`). Copy from path or hardlink/reflink, skip when nothing
+      changed, run in spawn_blocking.
+- [ ] **O6 Content install**: blocking `File::create`/`write_all` in the async
+      download loop and a second hash via `get_path` right after download
+      (`install_content.rs`). Reuse the known hash.
+- [ ] **O7 Icons decoded on the UI thread, cache expiry 1 s**
+      (`png_render_cache.rs` `EXPIRY_SECONDS = 1`). Decode on the background
+      executor, size-bounded LRU, cheaper resize filter.
+- [ ] **O8 Release profile**: `lto = "fat"`, strip debug info for shipping.
+      `panic = "abort"` only after checking `catch_unwind` in `log_reader.rs`.
+- [ ] **O9 1 s tick**: `check_child_processes` stats `original_mods` for
+      every instance; playtime update + `cx.notify()` every second per
+      running instance.
+- [ ] **O10 Small stuff**: `fs.rs` `get_sha1_hash` 8 KB buffer; content list
+      re-lowercases and clones on update (`content_list.rs`); instance cards
+      regrouped every render (`instance_list.rs`); interface config serialized
+      on the main thread.
+- [ ] Possible upstream bug: `scripts/build_windows.sh` moves
+      `release/unlucky_launcher` without `.exe`.
+
 ## Phase F2 — Provenance gap
 
 Pandora already stores `ContentSource` (Modrinth/CF project id, manual) and

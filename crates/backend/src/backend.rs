@@ -864,7 +864,7 @@ impl BackendState {
         let mut known_files: FxHashSet<SafePath> = FxHashSet::with_capacity_and_hasher(mods.len() * 2, FxBuildHasher);
         for content in mods.iter() {
             known_files.insert(content.relative_path.clone());
-            if let Some(aux) = crate::fs::pandora_relative_aux_path_for_content(&content) {
+            if let Some(aux) = crate::fs::unlucky_relative_aux_path_for_content(&content) {
                 known_files.insert(aux);
             }
         }
@@ -877,10 +877,10 @@ impl BackendState {
                 };
                 let path = entry.path();
 
-                // Remove .pandora.filename mods (todo: get rid of this)
+                // Remove .unlucky.filename mods (todo: get rid of this)
                 if let Some(file_name) = path.file_name() {
                     let file_name = file_name.as_encoded_bytes();
-                    if file_name.starts_with(b".pandora.") {
+                    if file_name.starts_with(b".unlucky.") {
                         log::trace!("Removing temporary mod file {:?}", &file_name);
                         _ = std::fs::remove_file(entry.path());
                         continue;
@@ -1024,7 +1024,7 @@ impl BackendState {
                 }).cloned().collect::<Vec<_>>();
 
                 modpack_installs.push(ModpackInstall {
-                    aux_path: crate::fs::pandora_aux_path_for_content(directories, &summary),
+                    aux_path: crate::fs::unlucky_aux_path_for_content(directories, &summary),
                     files: filtered_files
                 });
             }

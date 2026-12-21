@@ -124,7 +124,7 @@ pub(crate) fn write_safe(path: &Path, content: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
-pub(crate) fn pandora_aux_path(id: &Option<Arc<str>>, name: &Option<Arc<str>>, path: &Path) -> Option<PathBuf> {
+pub(crate) fn unlucky_aux_path(id: &Option<Arc<str>>, name: &Option<Arc<str>>, path: &Path) -> Option<PathBuf> {
     let name = id.as_ref().or(name.as_ref());
 
     if let Some(name) = name {
@@ -156,7 +156,7 @@ pub(crate) fn pandora_aux_path(id: &Option<Arc<str>>, name: &Option<Arc<str>>, p
     Some(new_path)
 }
 
-pub(crate) fn pandora_relative_aux_path(id: &Option<Arc<str>>, name: &Option<Arc<str>>, path: &SafePath) -> Option<SafePath> {
+pub(crate) fn unlucky_relative_aux_path(id: &Option<Arc<str>>, name: &Option<Arc<str>>, path: &SafePath) -> Option<SafePath> {
     let name = id.as_ref().or(name.as_ref());
 
     if let Some(name) = name {
@@ -179,13 +179,13 @@ pub(crate) fn pandora_relative_aux_path(id: &Option<Arc<str>>, name: &Option<Arc
     new_path.with_file_name(&new_filename)
 }
 
-pub(crate) fn pandora_aux_path_for_content(directories: &InstanceContentDirectories, content: &InstanceContentSummary) -> Option<PathBuf> {
-    let relative = pandora_relative_aux_path_for_content(content)?;
+pub(crate) fn unlucky_aux_path_for_content(directories: &InstanceContentDirectories, content: &InstanceContentSummary) -> Option<PathBuf> {
+    let relative = unlucky_relative_aux_path_for_content(content)?;
     Some(relative.to_path(&directories.content_folders[content.content_folder]))
 }
 
-pub(crate) fn pandora_relative_aux_path_for_content(content: &InstanceContentSummary) -> Option<SafePath> {
-    pandora_relative_aux_path(&content.content_summary.id, &content.content_summary.name, &content.relative_path)
+pub(crate) fn unlucky_relative_aux_path_for_content(content: &InstanceContentSummary) -> Option<SafePath> {
+    unlucky_relative_aux_path(&content.content_summary.id, &content.content_summary.name, &content.relative_path)
 }
 
 pub(crate) fn create_content_library_path(content_library_dir: &Path, expected_hash: [u8; 20], extension: Option<&str>) -> PathBuf {

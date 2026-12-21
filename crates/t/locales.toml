@@ -5151,3 +5151,15 @@ hu = "mp"
 ru = "с"
 fr = "s"
 it = "s"
+
+[sidebar.library]
+en = "Library"
+
+[sidebar.discover]
+en = "Discover"
+
+[sidebar.tools]
+en = "Tools"
+
+[instance.last_played]
+en = "Last played"

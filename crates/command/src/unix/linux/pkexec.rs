@@ -1,8 +1,8 @@
 use std::{ffi::OsStr, io::Error};
 
-use crate::{PandoraChild, PandoraCommand, spawner::SpawnContext};
+use crate::{UnluckyChild, UnluckyCommand, spawner::SpawnContext};
 
-pub fn spawn(mut cmd: PandoraCommand, context: &mut SpawnContext) -> std::io::Result<PandoraChild> {
+pub fn spawn(mut cmd: UnluckyCommand, context: &mut SpawnContext) -> std::io::Result<UnluckyChild> {
     let Some(pkexec) = crate::path_cache::get_command_path(OsStr::new("pkexec")) else {
         return Err(Error::new(std::io::ErrorKind::NotFound, "cannot find 'pkexec'"));
     };

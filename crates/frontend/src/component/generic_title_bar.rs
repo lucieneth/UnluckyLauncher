@@ -1,7 +1,7 @@
 use gpui::{prelude::FluentBuilder, *};
 use gpui_component::{ActiveTheme, Colorize, InteractiveElementExt, h_flex};
 
-use crate::icon::PandoraIcon;
+use crate::icon::UnluckyIcon;
 
 #[derive(IntoElement)]
 pub struct TitleBar {
@@ -162,10 +162,10 @@ impl RenderOnce for WindowControl {
                     WindowControl::Close => window.remove_window(),
                 }
             }).child(match self {
-                WindowControl::Minimize => PandoraIcon::WindowMinimize,
-                WindowControl::Maximize => PandoraIcon::WindowMaximize,
-                WindowControl::Restore => PandoraIcon::WindowRestore,
-                WindowControl::Close => PandoraIcon::WindowClose,
+                WindowControl::Minimize => UnluckyIcon::WindowMinimize,
+                WindowControl::Maximize => UnluckyIcon::WindowMaximize,
+                WindowControl::Restore => UnluckyIcon::WindowRestore,
+                WindowControl::Close => UnluckyIcon::WindowClose,
             });
     }
 }

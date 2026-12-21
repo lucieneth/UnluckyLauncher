@@ -14,7 +14,7 @@ use uuid::Uuid;
 use crate::{
 	component::{horizontal_sections::HorizontalSections, named_dropdown::{DropdownName, NamedDropdown, NamedDropdownItem}, path_label::PathLabel},
 	entity::{DataEntities, account::{AccountEntries, AccountExt}, instance::InstanceEntry, metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult, FrontendMetadataState, TypelessFrontendMetadataResult}},
-	icon::PandoraIcon, interface_config::InterfaceConfig, pages::instances_page::VersionList, png_render_cache,
+	icon::UnluckyIcon, interface_config::InterfaceConfig, pages::instances_page::VersionList, png_render_cache,
 };
 
 #[derive(PartialEq, Eq)]
@@ -802,7 +802,7 @@ impl Render for InstanceSettingsSubpage {
                 t::common::icon(),
                 {
                     let mut row = h_flex().gap_2()
-                        .child(Button::new("icon").icon(crate::icon::PandoraIcon::Plus).label(t::instance::select_icon()).on_click({
+                        .child(Button::new("icon").icon(crate::icon::UnluckyIcon::Plus).label(t::instance::select_icon()).on_click({
                             let entity = cx.entity();
                             move |_, window, cx| {
                                 let entity = entity.clone();
@@ -1129,7 +1129,7 @@ impl Render for InstanceSettingsSubpage {
                     }
                 })
             ))
-            .child(Button::new("shortcut").label(t::instance::create_shortcut()).icon(PandoraIcon::ExternalLink).overflow_x_hidden().success().on_click({
+            .child(Button::new("shortcut").label(t::instance::create_shortcut()).icon(UnluckyIcon::ExternalLink).overflow_x_hidden().success().on_click({
                 let instance = self.instance.clone();
                 let backend_handle = self.backend_handle.clone();
                 move |_: &ClickEvent, _, cx| {
@@ -1159,7 +1159,7 @@ impl Render for InstanceSettingsSubpage {
             }))
             .child(Button::new("duplicate")
                 .label(t::instance::duplicate::action())
-                .icon(PandoraIcon::Copy)
+                .icon(UnluckyIcon::Copy)
                 .overflow_x_hidden()
                 .on_click({
                     let instance = self.instance.clone();
@@ -1173,7 +1173,7 @@ impl Render for InstanceSettingsSubpage {
             )
             .child(Button::new("export")
                 .label(t::instance::export::action())
-                .icon(PandoraIcon::Archive)
+                .icon(UnluckyIcon::Archive)
                 .overflow_x_hidden()
                 .on_click({
                     let instance = self.instance.clone();
@@ -1184,7 +1184,7 @@ impl Render for InstanceSettingsSubpage {
                     }
                 })
             )
-            .child(Button::new("delete").label(t::instance::delete()).icon(PandoraIcon::Trash2).overflow_x_hidden().danger().on_click({
+            .child(Button::new("delete").label(t::instance::delete()).icon(UnluckyIcon::Trash2).overflow_x_hidden().danger().on_click({
                 let instance = self.instance.clone();
                 let backend_handle = self.backend_handle.clone();
                 move |click: &ClickEvent, window, cx| {

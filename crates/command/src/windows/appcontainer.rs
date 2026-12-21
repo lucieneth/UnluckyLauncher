@@ -3,9 +3,9 @@ use std::{ffi::OsString, io::{Error, ErrorKind}, os::windows::ffi::{OsStrExt, Os
 use rustc_hash::FxHashSet;
 use windows::{Win32::{Foundation::{ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS, GetLastError, HANDLE, LocalFree}, Security::{ACE_HEADER, ACL, Authorization::{ConvertSidToStringSidW, ConvertStringSidToSidW, EXPLICIT_ACCESS_W, GRANT_ACCESS, GetNamedSecurityInfoW, GetSecurityInfo, NO_MULTIPLE_TRUSTEE, SE_FILE_OBJECT, SE_WINDOW_OBJECT, SetEntriesInAclW, SetNamedSecurityInfoW, SetSecurityInfo, TRUSTEE_IS_GROUP, TRUSTEE_IS_SID}, CONTAINER_INHERIT_ACE, CreateWellKnownSid, DACL_SECURITY_INFORMATION, DeriveCapabilitySidsFromName, FreeSid, GetAce, InitializeSecurityDescriptor, Isolation::{CreateAppContainerProfile, DeriveAppContainerSidFromAppContainerName}, NO_INHERITANCE, OBJECT_INHERIT_ACE, PSECURITY_DESCRIPTOR, PSID, SECURITY_CAPABILITIES, SID_AND_ATTRIBUTES, SetFileSecurityW, SetSecurityDescriptorDacl, WELL_KNOWN_SID_TYPE, WinCapabilityInternetClientServerSid, WinCapabilityInternetClientSid, WinCapabilityPrivateNetworkClientServerSid}, Storage::FileSystem::{FILE_ALL_ACCESS, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, FILE_TRAVERSE, READ_CONTROL, WRITE_DAC}, System::{StationsAndDesktops::OpenWindowStationW, SystemServices::{SE_GROUP_ENABLED, SECURITY_DESCRIPTOR_REVISION}, Threading::{DeleteProcThreadAttributeList, InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, UpdateProcThreadAttribute}}, UI::WindowsAndMessaging::WINSTA_WRITEATTRIBUTES}, core::{HRESULT, PCWSTR, PWSTR}};
 
-use crate::{PandoraChild, PandoraCommand, PandoraSandbox, spawner::SpawnContext, windows::windows_spawn};
+use crate::{UnluckyChild, UnluckyCommand, UnluckySandbox, spawner::SpawnContext, windows::windows_spawn};
 
-pub fn spawn(command: PandoraCommand, sandbox: PandoraSandbox, context: &mut SpawnContext) -> std::io::Result<PandoraChild> {
+pub fn spawn(command: UnluckyCommand, sandbox: UnluckySandbox, context: &mut SpawnContext) -> std::io::Result<UnluckyChild> {
     let app_container_sid = create_app_container(&sandbox)?;
     scopeguard::defer! {
         unsafe { FreeSid(app_container_sid) };
@@ -41,7 +41,7 @@ pub fn spawn(command: PandoraCommand, sandbox: PandoraSandbox, context: &mut Spa
     let winsta_sids = if sandbox.grant_winsta_writeattributes {
         // Ideally we could just add the appcontainer's sid to winsta0 directly,
         // but for some reason this triggers a bug in chrome.
-        // See https://github.com/Moulberry/PandoraLauncher/issues/415
+        // See upstream issue PandoraLauncher#415
 
         let mut group_sids = std::ptr::null_mut();
         let mut group_sid_count = 0;
@@ -173,7 +173,7 @@ pub fn spawn(command: PandoraCommand, sandbox: PandoraSandbox, context: &mut Spa
         assert!(!stringsid.is_null());
         let app_container_osstring = OsString::from_wide(unsafe { stringsid.as_wide() });
 
-        let mut command = PandoraCommand::new(std::env::current_exe()?);
+        let mut command = UnluckyCommand::new(std::env::current_exe()?);
         command.arg(self_elevate_for_acl_arg);
         command.arg(app_container_osstring);
 
@@ -216,7 +216,7 @@ impl OwnedCapability {
     }
 }
 
-fn create_app_container(sandbox: &PandoraSandbox) -> windows::core::Result<PSID> {
+fn create_app_container(sandbox: &UnluckySandbox) -> windows::core::Result<PSID> {
     let encoded_name = sandbox.name.encode_wide()
         .chain([0])
         .collect::<Vec<_>>();

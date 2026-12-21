@@ -396,7 +396,7 @@ async fn import_accounts_from_multimc(backend: &BackendState, import_job: &Impor
 }
 
 struct MultiMCInstanceToImport {
-    pandora_path: PathBuf,
+    unlucky_path: PathBuf,
     multimc_instance_cfg: PathBuf,
     multimc_mmc_pack: PathBuf,
     folder: Arc<Path>,
@@ -420,8 +420,8 @@ fn import_instances_from_multimc(backend: &BackendState, import_job: &ImportFrom
             continue;
         };
 
-        let pandora_path = backend.directories.instances_dir.join(filename);
-        if pandora_path.exists() {
+        let unlucky_path = backend.directories.instances_dir.join(filename);
+        if unlucky_path.exists() {
            continue;
         }
 
@@ -432,7 +432,7 @@ fn import_instances_from_multimc(backend: &BackendState, import_job: &ImportFrom
         }
 
         to_import.push(MultiMCInstanceToImport {
-            pandora_path,
+            unlucky_path,
             multimc_instance_cfg,
             multimc_mmc_pack,
             folder: folder.clone(),
@@ -454,12 +454,12 @@ fn import_instances_from_multimc(backend: &BackendState, import_job: &ImportFrom
             continue;
         };
 
-        _ = std::fs::create_dir_all(&to_import.pandora_path);
+        _ = std::fs::create_dir_all(&to_import.unlucky_path);
 
         // Copy .minecraft folder
         let mmc_dot_minecraft = to_import.folder.join(".minecraft");
         let mmc_minecraft = to_import.folder.join("minecraft");
-        let target_dot_minecraft = to_import.pandora_path.join(".minecraft");
+        let target_dot_minecraft = to_import.unlucky_path.join(".minecraft");
         if mmc_minecraft.exists() {
             _ = std::fs::create_dir_all(&target_dot_minecraft);
             _ = crate::fs::copy_content_recursive(&mmc_minecraft, &target_dot_minecraft, false, &|copied, total| {
@@ -475,15 +475,15 @@ fn import_instances_from_multimc(backend: &BackendState, import_job: &ImportFrom
         }
 
         // Copy icon
-        _ = crate::fs::fastcopy(&to_import.folder.join("icon.png"), &to_import.pandora_path.join("icon.png"), true, false);
+        _ = crate::fs::fastcopy(&to_import.folder.join("icon.png"), &to_import.unlucky_path.join("icon.png"), true, false);
 
         // Write info_v1.json
-        let info_path = to_import.pandora_path.join("info_v1.json");
+        let info_path = to_import.unlucky_path.join("info_v1.json");
         _ = crate::fs::write_safe(&info_path, &configuration_bytes);
 
         // Write stats_v1.json if we have some stats
         if stats != InstanceStats::default() {
-            let stats_path = to_import.pandora_path.join("stats_v1.json");
+            let stats_path = to_import.unlucky_path.join("stats_v1.json");
             if let Ok(stats_bytes) = serde_json::to_vec(&stats) {
                 _ = crate::fs::write_safe(&stats_path, &stats_bytes);
             }

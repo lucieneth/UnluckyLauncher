@@ -356,7 +356,7 @@ impl InstallDialog {
                             .find(|loader| single_loader_set.contains(loader.as_curseforge_loader()))
                             .unwrap_or(Loader::Vanilla)
                     } else {
-                        CurseforgeModLoaderType::from_name(&selected_loader_string).as_pandora().unwrap_or(Loader::Vanilla)
+                        CurseforgeModLoaderType::from_name(&selected_loader_string).as_loader().unwrap_or(Loader::Vanilla)
                     };
 
                     let mut target = install_target.clone();

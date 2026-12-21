@@ -1,10 +1,10 @@
 [Desktop Entry]
 Categories=Game;LauncherStore;GameTool
-Exec=pandora_launcher
-Icon=com.moulberry.PandoraLauncher
-Name=Pandora Launcher
+Exec=unlucky_launcher
+Icon=life.unlucky.UnluckyLauncher
+Name=Unlucky Launcher
 Terminal=false
 Type=Application
 X-Desktop-File-Install-Version=0.28
 Keywords=Games;Minecraft;ModManager;Launcher;RustLang
-X-Flatpak=com.moulberry.PandoraLauncher
+X-Flatpak=life.unlucky.UnluckyLauncher

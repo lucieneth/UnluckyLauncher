@@ -12,7 +12,7 @@ use gpui_component::{
 };
 
 use crate::{
-    entity::{DataEntities, instance::InstanceEntry}, icon::PandoraIcon, interface_config::InterfaceConfig, png_render_cache, root,
+    entity::{DataEntities, instance::InstanceEntry}, icon::UnluckyIcon, interface_config::InterfaceConfig, png_render_cache, root,
 };
 
 pub struct InstanceQuickplaySubpage {
@@ -198,7 +198,7 @@ fn card(label: impl Into<SharedString>, value: SharedString, theme: &Theme) -> D
         .child(div().text_lg().child(value))
 }
 
-fn format_playtime(total_secs: u64) -> SharedString {
+pub(crate) fn format_playtime(total_secs: u64) -> SharedString {
     let hours = total_secs / 3600;
     let minutes = (total_secs % 3600) / 60;
     let seconds = total_secs % 60;
@@ -279,7 +279,7 @@ impl ListDelegate for WorldsListDelegate {
                 .gap_1()
                 .child(
                     div()
-                        .child(Button::new(ix).success().icon(PandoraIcon::Play).on_click(move |_, window, cx| {
+                        .child(Button::new(ix).success().icon(UnluckyIcon::Play).on_click(move |_, window, cx| {
                             root::start_instance(
                                 id,
                                 name.clone(),
@@ -437,7 +437,7 @@ impl ListDelegate for ServersListDelegate {
         let move_up = Button::new(("server-up", row_index))
             .compact()
             .small()
-            .icon(PandoraIcon::ArrowUp)
+            .icon(UnluckyIcon::ArrowUp)
             .disabled(!can_reorder || row_index == 0)
             .on_click(cx.listener(move |this, _, _, cx| {
                 let delegate = this.delegate_mut();
@@ -450,7 +450,7 @@ impl ListDelegate for ServersListDelegate {
         let move_down = Button::new(("server-down", row_index))
             .compact()
             .small()
-            .icon(PandoraIcon::ArrowDown)
+            .icon(UnluckyIcon::ArrowDown)
             .disabled(!can_reorder || row_index + 1 >= self.searched.len())
             .on_click(cx.listener(move |this, _, _, cx| {
                 let delegate = this.delegate_mut();
@@ -467,7 +467,7 @@ impl ListDelegate for ServersListDelegate {
                     .gap_1()
                     .child(
                         div()
-                            .child(Button::new(ix).success().icon(PandoraIcon::Play).on_click(move |_, window, cx| {
+                            .child(Button::new(ix).success().icon(UnluckyIcon::Play).on_click(move |_, window, cx| {
                                 root::start_instance(
                                     id,
                                     name.clone(),

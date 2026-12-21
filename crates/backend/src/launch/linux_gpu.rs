@@ -38,7 +38,7 @@ struct GpuDevice {
     driver: GpuDriver,
 }
 
-pub fn use_discrete_gpu(command: &mut command::PandoraCommand) -> std::io::Result<()> {
+pub fn use_discrete_gpu(command: &mut command::UnluckyCommand) -> std::io::Result<()> {
     let Some(best_gpu) = determine_best_gpu()? else {
         return Ok(());
     };

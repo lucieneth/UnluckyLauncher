@@ -450,8 +450,8 @@ fn is_export_junk(rel: &SafePath) -> bool {
         return true;
     }
 
-    // Pandora internal metadata/temp files.
-    if file_name.starts_with(".pandora.") {
+    // Launcher internal metadata/temp files.
+    if file_name.starts_with(".unlucky.") {
         return true;
     }
     if file_name.starts_with(".") && file_name.ends_with(".aux.json") {

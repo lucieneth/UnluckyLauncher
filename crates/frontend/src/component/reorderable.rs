@@ -2,7 +2,7 @@ use gpui::{CursorStyle, DragMoveEvent, Hitbox, LayoutId, Point, prelude::*};
 use gpui::{AnyElement, App, AppContext, Bounds, Element, Entity, InteractiveElement, Interactivity, IntoElement, ParentElement, Pixels, Render, SharedString, StyleRefinement, Styled, Window, div, px};
 use gpui_component::{ActiveTheme, h_flex};
 
-use crate::icon::PandoraIcon;
+use crate::icon::UnluckyIcon;
 
 pub struct ReorderableState {
     dragging_from_index: Option<usize>,
@@ -60,7 +60,7 @@ impl Render for SimpleDragPreview {
                     .justify_center()
                     .size_6()
                     .min_w_6()
-                    .child(PandoraIcon::GripVertical))
+                    .child(UnluckyIcon::GripVertical))
                 .child(self.name.clone()))
     }
 }
@@ -86,7 +86,7 @@ impl ReorderableDragInfo {
             .min_w_6()
             .text_color(cx.theme().muted_foreground)
             .hover(|style| style.text_color(cx.theme().foreground))
-            .child(PandoraIcon::GripVertical)
+            .child(UnluckyIcon::GripVertical)
             .cursor_grab()
             .on_drag(self, constructor)
     }

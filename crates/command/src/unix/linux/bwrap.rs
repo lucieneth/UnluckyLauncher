@@ -4,7 +4,7 @@ use libseccomp::{ScmpAction, ScmpArgCompare, ScmpCompareOp, ScmpFilterContext, S
 use once_cell::sync::Lazy;
 use rustc_hash::FxHashSet;
 
-use crate::{PandoraArg, PandoraChild, PandoraCommand, PandoraSandbox, spawner::SpawnContext, unix::unix_helpers::cvt};
+use crate::{UnluckyArg, UnluckyChild, UnluckyCommand, UnluckySandbox, spawner::SpawnContext, unix::unix_helpers::cvt};
 
 const DEV_BINDS: &[&str] = &[
     // Graphics
@@ -96,12 +96,12 @@ enum BindType {
 
 #[derive(Default)]
 struct BwrapBuilder {
-    command: Vec<PandoraArg>,
+    command: Vec<UnluckyArg>,
     bound_paths: Vec<PathBuf>,
 }
 
 impl BwrapBuilder {
-    fn set_env_var(&mut self, key: impl Into<PandoraArg>, value: impl Into<PandoraArg>) {
+    fn set_env_var(&mut self, key: impl Into<UnluckyArg>, value: impl Into<UnluckyArg>) {
         self.push_str("--setenv");
         self.command.push(key.into());
         self.command.push(value.into());
@@ -184,7 +184,7 @@ fn get_card_names() -> Vec<OsString> {
     card_names
 }
 
-pub fn spawn(mut command: PandoraCommand, sandbox: PandoraSandbox, context: &mut SpawnContext) -> std::io::Result<PandoraChild> {
+pub fn spawn(mut command: UnluckyCommand, sandbox: UnluckySandbox, context: &mut SpawnContext) -> std::io::Result<UnluckyChild> {
     let resolved_executable = if command.executable.0.as_encoded_bytes().contains(&b'/') {
         let path = Path::new(&command.executable.0);
         let Ok(path) = path.canonicalize() else {
@@ -411,7 +411,7 @@ fn start_dbus_proxy(sandbox_dir: &Path, context: &mut SpawnContext) -> std::io::
 
     let session_bus_proxy = proxy_path.join("session.sock");
 
-    let mut command = PandoraCommand::new(proxy_executable.as_os_str().to_os_string());
+    let mut command = UnluckyCommand::new(proxy_executable.as_os_str().to_os_string());
     command.arg(session_bus_address);
     command.arg(session_bus_proxy.clone().into_os_string());
     command.arg("--filter");

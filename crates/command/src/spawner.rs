@@ -2,18 +2,18 @@ use std::{io::{Error, ErrorKind}, sync::mpsc};
 
 use once_cell::sync::OnceCell;
 
-use crate::{PandoraChild, PandoraCommand, PandoraSandbox};
+use crate::{UnluckyChild, UnluckyCommand, UnluckySandbox};
 
 pub enum SpawnType {
     Normal,
     Elevated,
-    Sandboxed(PandoraSandbox),
+    Sandboxed(UnluckySandbox),
 }
 
 struct SpawnInfo {
-    command: PandoraCommand,
+    command: UnluckyCommand,
     spawn_type: SpawnType,
-    sender: tokio::sync::oneshot::Sender<std::io::Result<PandoraChild>>,
+    sender: tokio::sync::oneshot::Sender<std::io::Result<UnluckyChild>>,
 }
 
 // We use a special thread for spawning commands, this is for a few reasons:
@@ -38,7 +38,7 @@ fn illegal_filename_char(b: u8) -> bool {
     b < 0x1f || matches!(b, b'/' | b'?' | b'<' | b'>' | b'\\' | b':' | b'*' | b'|' | b'"')
 }
 
-pub fn spawn(command: PandoraCommand, spawn_type: SpawnType) -> tokio::sync::oneshot::Receiver<std::io::Result<PandoraChild>> {
+pub fn spawn(command: UnluckyCommand, spawn_type: SpawnType) -> tokio::sync::oneshot::Receiver<std::io::Result<UnluckyChild>> {
     let (sender, receiver) = tokio::sync::oneshot::channel();
 
     static SPAWNING_CHANNEL: OnceCell<mpsc::Sender<SpawnInfo>> = OnceCell::new();
@@ -73,7 +73,7 @@ pub fn spawn(command: PandoraCommand, spawn_type: SpawnType) -> tokio::sync::one
     receiver
 }
 
-fn handle_spawn(mut command: PandoraCommand, spawn_type: SpawnType, context: &mut SpawnContext) -> std::io::Result<PandoraChild> {
+fn handle_spawn(mut command: UnluckyCommand, spawn_type: SpawnType, context: &mut SpawnContext) -> std::io::Result<UnluckyChild> {
     match spawn_type {
         SpawnType::Normal => {
             #[cfg(unix)]
@@ -82,9 +82,9 @@ fn handle_spawn(mut command: PandoraCommand, spawn_type: SpawnType, context: &mu
             return crate::windows::windows_spawn::spawn(command, context);
         },
         SpawnType::Elevated => {
-            command.stdin = crate::PandoraStdioWriteMode::Null;
-            command.stdout = crate::PandoraStdioReadMode::Null;
-            command.stderr = crate::PandoraStdioReadMode::Null;
+            command.stdin = crate::UnluckyStdioWriteMode::Null;
+            command.stdout = crate::UnluckyStdioReadMode::Null;
+            command.stderr = crate::UnluckyStdioReadMode::Null;
 
             if command.inherit_env.is_some() || !command.env.is_empty() {
                 return Err(Error::new(ErrorKind::InvalidInput, "cannot set custom environment for elevated process"));

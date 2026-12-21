@@ -388,7 +388,7 @@ impl BackendState {
                 {
                     let directories = instance.get_active_content_directories();
 
-                    let aux_path = crate::fs::pandora_aux_path_for_content(&directories, instance_mod);
+                    let aux_path = crate::fs::unlucky_aux_path_for_content(&directories, instance_mod);
                     let Some(aux_path) = aux_path else {
                         return;
                     };
@@ -567,7 +567,7 @@ impl BackendState {
                     let content_path = directories.resolve(instance_mod.instance_path());
                     _ = std::fs::remove_file(&content_path);
 
-                    let aux_path = crate::fs::pandora_aux_path_for_content(&directories, instance_mod);
+                    let aux_path = crate::fs::unlucky_aux_path_for_content(&directories, instance_mod);
                     if let Some(aux_path) = aux_path {
                         _ = std::fs::remove_file(aux_path);
                     }

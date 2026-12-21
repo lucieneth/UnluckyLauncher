@@ -432,7 +432,7 @@ impl InstallDialog {
                             .find(|loader| single_loader_set.contains(loader.as_modrinth_loader()))
                             .unwrap_or(Loader::Vanilla)
                     } else {
-                        ModrinthLoader::from_name(&selected_loader_string).as_pandora().unwrap_or(Loader::Vanilla)
+                        ModrinthLoader::from_name(&selected_loader_string).as_loader().unwrap_or(Loader::Vanilla)
                     };
 
                     let mut target = install_target.clone();

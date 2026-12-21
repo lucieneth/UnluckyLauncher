@@ -226,7 +226,7 @@ impl ModrinthLoader {
         }
     }
 
-    pub fn as_pandora(self) -> Option<Loader> {
+    pub fn as_loader(self) -> Option<Loader> {
         match self {
             ModrinthLoader::Fabric => Some(Loader::Fabric),
             ModrinthLoader::Forge => Some(Loader::Forge),

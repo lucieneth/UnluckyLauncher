@@ -2,18 +2,18 @@ use std::{borrow::Cow, collections::BTreeMap, ffi::{OsStr, OsString}, io::{Error
 
 #[cfg(target_os = "macos")]
 use crate::unix::unix_helpers::RawStringVec;
-use crate::{process::PandoraProcess, spawner::SpawnType};
+use crate::{process::UnluckyProcess, spawner::SpawnType};
 
 #[derive(Debug)]
-pub struct PandoraCommand {
-    pub(crate) executable: PandoraArg,
-    pub(crate) args: Vec<PandoraArg>,
+pub struct UnluckyCommand {
+    pub(crate) executable: UnluckyArg,
+    pub(crate) args: Vec<UnluckyArg>,
     pub(crate) inherit_env: Option<fn(&OsStr) -> bool>,
-    pub(crate) env: BTreeMap<PandoraArg, PandoraArg>,
+    pub(crate) env: BTreeMap<UnluckyArg, UnluckyArg>,
     pub(crate) current_dir: Option<PathBuf>,
-    pub(crate) stdin: PandoraStdioWriteMode,
-    pub(crate) stdout: PandoraStdioReadMode,
-    pub(crate) stderr: PandoraStdioReadMode,
+    pub(crate) stdin: UnluckyStdioWriteMode,
+    pub(crate) stdout: UnluckyStdioReadMode,
+    pub(crate) stderr: UnluckyStdioReadMode,
     #[cfg(windows)]
     pub(crate) force_feedback: bool,
     #[cfg(unix)]
@@ -24,8 +24,8 @@ pub struct PandoraCommand {
     pub(crate) sandbox_params: Option<RawStringVec>,
 }
 
-impl PandoraCommand {
-    pub fn new(executable: impl Into<PandoraArg>) -> Self {
+impl UnluckyCommand {
+    pub fn new(executable: impl Into<UnluckyArg>) -> Self {
         let executable = executable.into();
         assert!(!executable.0.is_empty());
         Self {
@@ -48,11 +48,11 @@ impl PandoraCommand {
         }
     }
 
-    pub fn arg(&mut self, arg: impl Into<PandoraArg>) {
+    pub fn arg(&mut self, arg: impl Into<UnluckyArg>) {
         self.args.push(arg.into());
     }
 
-    pub fn env(&mut self, k: impl Into<PandoraArg>, v: impl Into<PandoraArg>) {
+    pub fn env(&mut self, k: impl Into<UnluckyArg>, v: impl Into<UnluckyArg>) {
         self.env.insert(k.into(), v.into());
     }
 
@@ -60,15 +60,15 @@ impl PandoraCommand {
         self.current_dir = Some(current_dir.to_path_buf());
     }
 
-    pub fn stdin(&mut self, stdin: PandoraStdioWriteMode) {
+    pub fn stdin(&mut self, stdin: UnluckyStdioWriteMode) {
         self.stdin = stdin;
     }
 
-    pub fn stdout(&mut self, stdout: PandoraStdioReadMode) {
+    pub fn stdout(&mut self, stdout: UnluckyStdioReadMode) {
         self.stdout = stdout;
     }
 
-    pub fn stderr(&mut self, stderr: PandoraStdioReadMode) {
+    pub fn stderr(&mut self, stderr: UnluckyStdioReadMode) {
         self.stderr = stderr;
     }
 
@@ -77,14 +77,14 @@ impl PandoraCommand {
         self.force_feedback = force_feedback;
     }
 
-    pub async fn spawn(self) -> std::io::Result<PandoraChild> {
+    pub async fn spawn(self) -> std::io::Result<UnluckyChild> {
         crate::spawner::spawn(self, SpawnType::Normal)
             .await
             .map_err(|_| std::io::Error::new(std::io::ErrorKind::BrokenPipe, "spawning thread has shutdown"))
             .flatten()
     }
 
-    pub async fn spawn_elevated(self) -> std::io::Result<PandoraProcess> {
+    pub async fn spawn_elevated(self) -> std::io::Result<UnluckyProcess> {
         crate::spawner::spawn(self, SpawnType::Elevated)
             .await
             .map_err(|_| std::io::Error::new(std::io::ErrorKind::BrokenPipe, "spawning thread has shutdown"))
@@ -92,7 +92,7 @@ impl PandoraCommand {
             .map(|child| child.process)
     }
 
-    pub async fn spawn_sandboxed(self, sandbox: PandoraSandbox) -> std::io::Result<PandoraChild> {
+    pub async fn spawn_sandboxed(self, sandbox: UnluckySandbox) -> std::io::Result<UnluckyChild> {
         crate::spawner::spawn(self, SpawnType::Sandboxed(sandbox))
             .await
             .map_err(|_| std::io::Error::new(std::io::ErrorKind::BrokenPipe, "spawning thread has shutdown"))
@@ -126,10 +126,10 @@ impl PandoraCommand {
         Ok(path)
     }
 
-    pub(crate) fn take_final_env(&mut self) -> BTreeMap<PandoraArg, PandoraArg> {
+    pub(crate) fn take_final_env(&mut self) -> BTreeMap<UnluckyArg, UnluckyArg> {
         if let Some(inherit_env) = self.inherit_env {
             for (k, v) in std::env::vars_os() {
-                let k: PandoraArg = k.into();
+                let k: UnluckyArg = k.into();
                 if self.env.contains_key(&k) {
                     continue;
                 }
@@ -140,7 +140,7 @@ impl PandoraCommand {
             }
         } else {
             for (k, v) in std::env::vars_os() {
-                let k: PandoraArg = k.into();
+                let k: UnluckyArg = k.into();
                 if self.env.contains_key(&k) {
                     continue;
                 }
@@ -152,7 +152,7 @@ impl PandoraCommand {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum PandoraStdioReadMode {
+pub enum UnluckyStdioReadMode {
     Null,
     #[default]
     Inherit,
@@ -160,7 +160,7 @@ pub enum PandoraStdioReadMode {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum PandoraStdioWriteMode {
+pub enum UnluckyStdioWriteMode {
     #[default]
     Null,
     Inherit,
@@ -168,39 +168,39 @@ pub enum PandoraStdioWriteMode {
 }
 
 #[derive(Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
-pub struct PandoraArg(pub(crate) Cow<'static, OsStr>);
+pub struct UnluckyArg(pub(crate) Cow<'static, OsStr>);
 
-impl From<&'static str> for PandoraArg {
+impl From<&'static str> for UnluckyArg {
     fn from(value: &'static str) -> Self {
-        PandoraArg(Cow::Borrowed(OsStr::new(value)))
+        UnluckyArg(Cow::Borrowed(OsStr::new(value)))
     }
 }
 
-impl From<&'static OsStr> for PandoraArg {
+impl From<&'static OsStr> for UnluckyArg {
     fn from(value: &'static OsStr) -> Self {
-        PandoraArg(Cow::Borrowed(value))
+        UnluckyArg(Cow::Borrowed(value))
     }
 }
 
-impl From<OsString> for PandoraArg {
+impl From<OsString> for UnluckyArg {
     fn from(value: OsString) -> Self {
-        PandoraArg(Cow::Owned(value))
+        UnluckyArg(Cow::Owned(value))
     }
 }
 
-impl From<String> for PandoraArg {
+impl From<String> for UnluckyArg {
     fn from(value: String) -> Self {
-        PandoraArg(Cow::Owned(value.into()))
+        UnluckyArg(Cow::Owned(value.into()))
     }
 }
 
-impl From<PathBuf> for PandoraArg {
+impl From<PathBuf> for UnluckyArg {
     fn from(value: PathBuf) -> Self {
-        PandoraArg(Cow::Owned(value.into_os_string()))
+        UnluckyArg(Cow::Owned(value.into_os_string()))
     }
 }
 
-pub struct PandoraSandbox {
+pub struct UnluckySandbox {
     pub allow_read: Vec<Arc<Path>>,
     pub allow_write: Vec<Arc<Path>>,
     pub is_jvm: bool,
@@ -214,14 +214,14 @@ pub struct PandoraSandbox {
     #[cfg(windows)]
     pub description: Arc<OsStr>,
     #[cfg(windows)]
-    pub self_elevate_for_acl_arg: Option<PandoraArg>,
+    pub self_elevate_for_acl_arg: Option<UnluckyArg>,
     #[cfg(windows)]
     pub grant_winsta_writeattributes: bool,
 }
 
 #[derive(Debug)]
-pub struct PandoraChild {
-    pub process: PandoraProcess,
+pub struct UnluckyChild {
+    pub process: UnluckyProcess,
     pub stdin: Option<PipeWriter>,
     pub stdout: Option<PipeReader>,
     pub stderr: Option<PipeReader>,

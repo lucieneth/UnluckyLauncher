@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::*;
 use gpui_component::{ActiveTheme, ThemeRegistry, button::{Button, ButtonVariants}, select::{Select, SelectEvent}};
 
-use crate::{FrontendDirectories, component::named_dropdown::{DropdownName, NamedDropdownItem, SearchableNamedDropdown}, icon::PandoraIcon, interface_config::InterfaceConfig, settings::{SettingGroup, SettingItem, SettingItemWidget, SettingPage}};
+use crate::{FrontendDirectories, component::named_dropdown::{DropdownName, NamedDropdownItem, SearchableNamedDropdown}, icon::UnluckyIcon, interface_config::InterfaceConfig, settings::{SettingGroup, SettingItem, SettingItemWidget, SettingPage}};
 
 pub(super) fn create_page(window: &mut Window, cx: &mut App) -> SettingPage {
     SettingPage {
@@ -23,7 +23,7 @@ pub(super) fn create_page(window: &mut Window, cx: &mut App) -> SettingPage {
                         description: t::settings::appearance::theme::open_theme_folder_desc,
                         widget: SettingItemWidget::Any(Rc::new({
                             move |_, _| {
-                                Button::new("open-theme-folder").info().icon(PandoraIcon::FolderOpen).label(t::settings::appearance::theme::open_theme_folder()).on_click({
+                                Button::new("open-theme-folder").info().icon(UnluckyIcon::FolderOpen).label(t::settings::appearance::theme::open_theme_folder()).on_click({
                                     move |_, window, cx| {
                                         let theme_folder = cx.global::<FrontendDirectories>().theme_folder.clone();
                                         crate::open_folder(&theme_folder, window, cx);

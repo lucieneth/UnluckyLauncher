@@ -55,9 +55,9 @@ fn try_load_from_curseforge(config_path: &Path) -> Option<InstanceConfiguration>
             } else {
                 loader_version.into()
             };
-            (loader.as_pandora().unwrap_or(Loader::Vanilla), Some(preferred_loader_version))
+            (loader.as_loader().unwrap_or(Loader::Vanilla), Some(preferred_loader_version))
         } else {
-            (loader.as_pandora().unwrap_or(Loader::Vanilla), None)
+            (loader.as_loader().unwrap_or(Loader::Vanilla), None)
         }
     } else {
         (Loader::Vanilla, None)
@@ -82,7 +82,7 @@ pub fn import_from_curseforge(backend: &BackendState, import_job: ImportFromOthe
 
 #[derive(Debug)]
 struct CurseforgeInstanceToImport {
-    pandora_path: PathBuf,
+    unlucky_path: PathBuf,
     config_path: PathBuf,
     folder: Arc<Path>,
 }
@@ -105,8 +105,8 @@ pub fn import_instances_from_curseforge(backend: &BackendState, import_job: &Imp
             continue;
         };
 
-        let pandora_path = backend.directories.instances_dir.join(filename);
-        if pandora_path.exists() {
+        let unlucky_path = backend.directories.instances_dir.join(filename);
+        if unlucky_path.exists() {
             continue;
         }
 
@@ -116,7 +116,7 @@ pub fn import_instances_from_curseforge(backend: &BackendState, import_job: &Imp
         }
 
         to_import.push(CurseforgeInstanceToImport {
-            pandora_path,
+            unlucky_path,
             config_path: curseforge_config,
             folder: folder.clone()
         });
@@ -139,8 +139,8 @@ pub fn import_instances_from_curseforge(backend: &BackendState, import_job: &Imp
             continue;
         };
 
-        _ = std::fs::create_dir_all(&to_import.pandora_path);
-        let target_dot_minecraft = to_import.pandora_path.join(".minecraft");
+        _ = std::fs::create_dir_all(&to_import.unlucky_path);
+        let target_dot_minecraft = to_import.unlucky_path.join(".minecraft");
 
         _ = std::fs::create_dir_all(&target_dot_minecraft);
         _ = crate::fs::copy_content_recursive(&to_import.folder, &target_dot_minecraft, false, &|copied, total| {
@@ -152,12 +152,12 @@ pub fn import_instances_from_curseforge(backend: &BackendState, import_job: &Imp
         // if this errors we just fall back on default icon, it's fine.
         if let Ok(mut logo_dir) = target_dot_minecraft.join("profileImage").read_dir() {
             if let Some(file_path) = logo_dir.next() {
-                _ = std::fs::rename(&file_path.unwrap().path(), &to_import.pandora_path.join("icon.png"));
+                _ = std::fs::rename(&file_path.unwrap().path(), &to_import.unlucky_path.join("icon.png"));
             }
         }
         _ = std::fs::remove_file(&target_dot_minecraft.join("minecraftinstance.json"));
 
-        let info_path = to_import.pandora_path.join("info_v1.json");
+        let info_path = to_import.unlucky_path.join("info_v1.json");
         _ = crate::fs::write_safe(&info_path, &configuration_bytes);
 
         all_tracker.add_count(1);

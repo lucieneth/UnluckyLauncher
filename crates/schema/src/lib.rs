@@ -20,7 +20,7 @@ pub mod minecraft_profile;
 pub mod modification;
 pub mod modrinth;
 pub mod mrpack;
-pub mod pandora_update;
+pub mod unlucky_update;
 pub mod quickplay;
 pub mod resourcepack;
 pub mod server_status;
@@ -31,9 +31,9 @@ pub mod version_manifest;
 
 pub static USER_AGENT: Lazy<String> = Lazy::new(|| {
     if let Some(version) = option_env!("UNLUCKY_RELEASE_VERSION") {
-        format!("UnluckyLauncher/{version} (https://unlucky.life; based on PandoraLauncher)")
+        format!("UnluckyLauncher/{version} (https://unlucky.life)")
     } else {
-        "UnluckyLauncher/dev (https://unlucky.life; based on PandoraLauncher)".to_string()
+        "UnluckyLauncher/dev (https://unlucky.life)".to_string()
     }
 });
 

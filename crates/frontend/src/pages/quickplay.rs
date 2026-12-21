@@ -7,7 +7,7 @@ use gpui_component::{
 };
 use schema::{quickplay::QuickplayPreset, version_manifest::{MinecraftVersionManifest, MinecraftVersionType}};
 
-use crate::{entity::{DataEntities, metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult, FrontendMetadataState}}, icon::PandoraIcon, interface_config::InterfaceConfig, pages::{instances_page::VersionList, page::Page}};
+use crate::{entity::{DataEntities, metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult, FrontendMetadataState}}, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{instances_page::VersionList, page::Page}};
 
 pub struct QuickplayPage {
     backend_handle: BackendHandle,
@@ -215,9 +215,9 @@ impl RenderOnce for Preset {
             QuickplayPreset::Expanded => "expanded",
         };
         let icon = match self.0 {
-            QuickplayPreset::Vanilla => PandoraIcon::Box,
-            QuickplayPreset::Performance => PandoraIcon::Rocket,
-            QuickplayPreset::Expanded => PandoraIcon::Galaxy,
+            QuickplayPreset::Vanilla => UnluckyIcon::Box,
+            QuickplayPreset::Performance => UnluckyIcon::Rocket,
+            QuickplayPreset::Expanded => UnluckyIcon::Galaxy,
         };
         let title = match self.0 {
             QuickplayPreset::Vanilla => "Vanilla",
@@ -258,7 +258,7 @@ impl RenderOnce for Preset {
                     .text_sm()
                     .open_delay(Duration::default())
                     .close_delay(Duration::default())
-                    .trigger(Icon::new(PandoraIcon::Info).size_4())
+                    .trigger(Icon::new(UnluckyIcon::Info).size_4())
                     .child(description)))
     }
 }

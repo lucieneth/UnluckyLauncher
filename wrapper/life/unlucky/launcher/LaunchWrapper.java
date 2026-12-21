@@ -1,4 +1,4 @@
-package com.moulberry.pandora;
+package life.unlucky.launcher;
 
 import java.util.Scanner;
 import java.util.List;

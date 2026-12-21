@@ -5,13 +5,13 @@ use gpui_component::{
     ActiveTheme as _, Icon, InteractiveElementExt, WindowExt, h_flex, notification::{Notification, NotificationType}, scroll::ScrollableElement, tooltip::Tooltip, v_flex
 };
 use rustc_hash::FxHashMap;
-use schema::pandora_update::UpdatePrompt;
+use schema::unlucky_update::UpdatePrompt;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     component::{generic_title_bar::TitleBarState, main_title_bar::MainTitleBar, menu::{MenuGroup, MenuGroupItem}, page_path::PagePath, resize_panel::{ResizePanel, ResizePanelState}, shrinking_text::ShrinkingText}, entity::{
         DataEntities, account::AccountExt, instance::{InstanceAddedEvent, InstanceEntries, InstanceEntry, InstanceModifiedEvent, InstanceMovedToTopEvent, InstanceRemovedEvent}
-    }, icon::PandoraIcon, interface_config::InterfaceConfig, pages::{curseforge_page::CurseforgeSearchPage, import::ImportPage, instance::instance_page::InstancePage, instances_page::InstancesPage, modrinth_page::ModrinthSearchPage, modrinth_project_page::ModrinthProjectPage, page::Page, quickplay::QuickplayPage, skins_page::SkinsPage, syncing_page::SyncingPage}, png_render_cache,
+    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{curseforge_page::CurseforgeSearchPage, import::ImportPage, instance::instance_page::InstancePage, instances_page::InstancesPage, modrinth_page::ModrinthSearchPage, modrinth_project_page::ModrinthProjectPage, page::Page, quickplay::QuickplayPage, skins_page::SkinsPage, syncing_page::SyncingPage}, png_render_cache,
 };
 
 pub struct LauncherUI {
@@ -445,19 +445,19 @@ impl Render for LauncherUI {
             (config.main_page.clone(), !config.hide_skins, config.sidebar_width == ICONIZED_SIDEBAR_WIDTH, config.show_sidebar_icons, config.show_quickplay_page)
         };
 
-        let page_groups: &[(&'static str, &[(bool, &'static str, PandoraIcon, PageType)])] = &[
-            ("Minecraft", &[
-                (show_quickplay_page, t::quickplay::title(), PandoraIcon::Rocket, PageType::Quickplay),
-                (true, t::instance::title(), PandoraIcon::Box, PageType::Instances),
-                (show_skins, t::skins::title(), PandoraIcon::FaceSlightlySmiling, PageType::Skins),
+        let page_groups: &[(&'static str, &[(bool, &'static str, UnluckyIcon, PageType)])] = &[
+            (t::sidebar::library(), &[
+                (show_quickplay_page, t::quickplay::title(), UnluckyIcon::Rocket, PageType::Quickplay),
+                (true, t::instance::title(), UnluckyIcon::Box, PageType::Instances),
+                (show_skins, t::skins::title(), UnluckyIcon::FaceSlightlySmiling, PageType::Skins),
             ]),
-            (t::instance::content::title(), &[
-                (true, t::modrinth::name(), PandoraIcon::CircleCheck, PageType::Modrinth { installing_for: None }),
-                (true, t::curseforge::name(), PandoraIcon::Anvil, PageType::Curseforge { installing_for: None }),
+            (t::sidebar::discover(), &[
+                (true, t::modrinth::name(), UnluckyIcon::CircleCheck, PageType::Modrinth { installing_for: None }),
+                (true, t::curseforge::name(), UnluckyIcon::Anvil, PageType::Curseforge { installing_for: None }),
             ]),
-            (t::instance::sync::files(), &[
-                (true, t::import::label(), PandoraIcon::Download, PageType::Import),
-                (true, t::instance::sync::label(), PandoraIcon::RefreshCcw, PageType::Syncing),
+            (t::sidebar::tools(), &[
+                (true, t::import::label(), UnluckyIcon::Download, PageType::Import),
+                (true, t::instance::sync::label(), UnluckyIcon::RefreshCcw, PageType::Syncing),
             ]),
         ];
 
@@ -644,20 +644,29 @@ impl Render for LauncherUI {
 
         let account_button = h_flex()
             .id("account-button")
-            .flex_1()
+            .w_full()
             .p_2()
             .max_w_full()
             .gap_2()
-            .justify_center()
+            .when_else(iconized_sidebar, |this| this.justify_center(), |this| this.justify_start())
             .text_size(rems(0.9375))
             .line_height(rems(1.0))
-            .rounded(cx.theme().radius)
+            .rounded(cx.theme().radius_lg)
+            .when(!iconized_sidebar, |this| {
+                this.bg(cx.theme().secondary.opacity(0.6))
+                    .border_1()
+                    .border_color(cx.theme().border)
+            })
             .hover(|this| {
                 this.bg(cx.theme().sidebar_accent)
                     .text_color(cx.theme().sidebar_accent_foreground)
             })
-            .child(account_head.size_8().min_w_8().min_h_8())
-            .when(!iconized_sidebar, |this| this.child(ShrinkingText::new(account_name)))
+            .child(account_head.size_8().min_w_8().min_h_8().rounded(cx.theme().radius))
+            .when(!iconized_sidebar, |this| this.child(v_flex()
+                .min_w_0()
+                .gap_0p5()
+                .child(ShrinkingText::new(account_name))
+                .child(div().text_xs().text_color(cx.theme().muted_foreground).child(t::account::title()))))
             .on_click({
                 let data = self.data.clone();
                 move |_, window, cx| {
@@ -679,7 +688,7 @@ impl Render for LauncherUI {
                 this.bg(cx.theme().sidebar_accent)
                     .text_color(cx.theme().sidebar_accent_foreground)
             })
-            .child(PandoraIcon::Settings)
+            .child(UnluckyIcon::Settings)
             .on_click({
                 let data = self.data.clone();
                 move |_, window, cx| {
@@ -694,7 +703,7 @@ impl Render for LauncherUI {
                 this.bg(cx.theme().sidebar_accent)
                     .text_color(cx.theme().sidebar_accent_foreground)
             })
-            .child(PandoraIcon::Bug)
+            .child(UnluckyIcon::Bug)
             .tooltip(move |window, cx| {
                 Tooltip::new(t::system::report_bug()).build(window, cx)
             })
@@ -703,7 +712,7 @@ impl Render for LauncherUI {
                     open_bug_report_url(window, cx);
                 }
             });
-        let discord_invite = option_env!("DISCORD_INVITE").unwrap_or("https://pandora.moulberry.com/discord");
+        let discord_invite = option_env!("DISCORD_INVITE").unwrap_or("");
         let discord_button = div()
             .id("discord-button")
             .p_2()
@@ -712,7 +721,7 @@ impl Render for LauncherUI {
                 this.bg(cx.theme().sidebar_accent)
                     .text_color(cx.theme().sidebar_accent_foreground)
             })
-            .child(PandoraIcon::Discord)
+            .child(UnluckyIcon::Discord)
             .tooltip(move |window, cx| {
                 Tooltip::new(t::system::join_discord()).build(window, cx)
             })
@@ -754,20 +763,48 @@ impl Render for LauncherUI {
                 }
             }))
             .when_else(cfg!(target_os = "macos"), |this| this.pt(px(41.0)), |this| this.pt(px(14.0)))
-            .px_5()
-            .pb_2()
-            .gap_2()
+            .px_4()
+            .pb_4()
+            .gap_3()
             .w_full()
-            .justify_center()
-            .text_size(rems(0.9375))
-            .child(Icon::new(PandoraIcon::Pandora).size_8().min_w_8().min_h_8())
-            .when(!iconized_sidebar, |this| this.child(t::common::app_name()));
+            .when_else(iconized_sidebar, |this| this.justify_center(), |this| this.justify_start())
+            .child(div()
+                .p_1p5()
+                .rounded(cx.theme().radius)
+                .bg(cx.theme().sidebar_primary.opacity(0.18))
+                .child(Icon::new(UnluckyIcon::Unlucky).size_7().min_w_7().min_h_7().text_color(cx.theme().sidebar_primary)))
+            .when(!iconized_sidebar, |this| this.child(v_flex()
+                .font_family("Minecraft Default")
+                .line_height(rems(1.1))
+                .child(div().text_size(rems(1.0)).text_color(cx.theme().foreground).child("UNLUCKY"))
+                .child(div().text_size(rems(0.75)).text_color(cx.theme().sidebar_primary).child("LAUNCHER"))));
         let footer_buttons = h_flex()
             .when(iconized_sidebar, |this| this.flex_col())
-            .child(settings_button)
+            .when_else(iconized_sidebar, |this| this.justify_center(), |this| this.justify_end())
+            .w_full()
+            .when(iconized_sidebar, |this| this.child(settings_button))
             .child(bug_report_button)
             .when(!discord_invite.is_empty(), |this| this.child(discord_button));
-        let footer = v_flex().pb_2().px_2().items_center().min_w_full().max_w_full().w_full().child(footer_buttons).child(account_button);
+        let settings_item = (!iconized_sidebar).then(|| {
+            let data = self.data.clone();
+            MenuGroupItem::new(t::settings::title())
+                .when(show_sidebar_icons, |this| this.icon(UnluckyIcon::Settings))
+                .on_click(move |_, window, cx| {
+                    crate::settings::open_settings_window(window, &data, cx);
+                })
+        });
+        let footer = v_flex()
+            .pb_3()
+            .pt_2()
+            .px_3()
+            .gap_1()
+            .items_center()
+            .min_w_full().max_w_full().w_full()
+            .border_t_1()
+            .border_color(cx.theme().sidebar_border)
+            .children(settings_item.map(|item| div().w_full().child(item)))
+            .child(footer_buttons)
+            .child(account_button);
         let sidebar = v_flex()
             .size_full()
             .min_size_full()

@@ -1,4 +1,4 @@
-use crate::PandoraExitStatus;
+use crate::UnluckyExitStatus;
 #[cfg(unix)]
 use crate::unix::unix_helpers::cvt_r;
 
@@ -10,21 +10,21 @@ enum ProcessTerminateState {
 }
 
 #[derive(Debug)]
-pub struct PandoraProcess {
+pub struct UnluckyProcess {
     #[cfg(unix)]
     pub(crate) pid: libc::pid_t,
     #[cfg(windows)]
     pub(crate) process_handle: windows::Win32::Foundation::HANDLE,
 
     terminate_state: ProcessTerminateState,
-    exit_status: Option<PandoraExitStatus>,
+    exit_status: Option<UnluckyExitStatus>,
 }
 
-unsafe impl Send for PandoraProcess {}
-unsafe impl Sync for PandoraProcess {}
+unsafe impl Send for UnluckyProcess {}
+unsafe impl Sync for UnluckyProcess {}
 
 #[cfg(windows)]
-impl Drop for PandoraProcess {
+impl Drop for UnluckyProcess {
     fn drop(&mut self) {
         use windows::core::Free;
         unsafe {
@@ -33,7 +33,7 @@ impl Drop for PandoraProcess {
     }
 }
 
-impl PandoraProcess {
+impl UnluckyProcess {
     #[cfg(unix)]
     pub(crate) fn new(pid: libc::pid_t) -> Self {
         Self {
@@ -116,7 +116,7 @@ impl PandoraProcess {
         Ok(())
     }
 
-    pub fn wait(self) -> std::io::Result<PandoraExitStatus> {
+    pub fn wait(self) -> std::io::Result<UnluckyExitStatus> {
         // Need to remember the exit status due to waitpid at-most-once semantics
         if let Some(exit_status) = self.exit_status {
             return Ok(exit_status);
@@ -126,7 +126,7 @@ impl PandoraProcess {
         {
             let mut status = 0 as libc::c_int;
             cvt_r(|| unsafe { libc::waitpid(self.pid, &mut status, 0) })?;
-            return Ok(PandoraExitStatus(status));
+            return Ok(UnluckyExitStatus(status));
         }
 
         #[cfg(windows)]
@@ -138,11 +138,11 @@ impl PandoraProcess {
 
             let mut code = 0;
             windows::Win32::System::Threading::GetExitCodeProcess(self.process_handle, &mut code)?;
-            return Ok(PandoraExitStatus(code));
+            return Ok(UnluckyExitStatus(code));
         }
     }
 
-    pub fn try_wait(&mut self) -> std::io::Result<Option<PandoraExitStatus>> {
+    pub fn try_wait(&mut self) -> std::io::Result<Option<UnluckyExitStatus>> {
         // Need to remember the exit status due to waitpid at-most-once semantics
         if let Some(exit_status) = self.exit_status {
             return Ok(Some(exit_status));
@@ -155,7 +155,7 @@ impl PandoraProcess {
             if pid == 0 {
                 return Ok(None);
             } else {
-                self.exit_status = Some(PandoraExitStatus(status));
+                self.exit_status = Some(UnluckyExitStatus(status));
                 return Ok(self.exit_status);
             }
         }
@@ -171,7 +171,7 @@ impl PandoraProcess {
 
             let mut code = 0;
             windows::Win32::System::Threading::GetExitCodeProcess(self.process_handle, &mut code)?;
-            self.exit_status = Some(PandoraExitStatus(code));
+            self.exit_status = Some(UnluckyExitStatus(code));
             return Ok(self.exit_status);
         }
     }

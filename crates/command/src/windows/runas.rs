@@ -2,9 +2,9 @@ use std::{io::{Error, ErrorKind}, os::windows::io::AsRawHandle, path::Path};
 
 use windows::Win32::{Foundation::HANDLE, System::JobObjects::AssignProcessToJobObject, UI::Shell::SHELLEXECUTEINFOW};
 
-use crate::{PandoraChild, PandoraCommand, process::PandoraProcess, spawner::SpawnContext, windows::windows_helpers};
+use crate::{UnluckyChild, UnluckyCommand, process::UnluckyProcess, spawner::SpawnContext, windows::windows_helpers};
 
-pub fn spawn(command: PandoraCommand, context: &mut SpawnContext) -> std::io::Result<PandoraChild> {
+pub fn spawn(command: UnluckyCommand, context: &mut SpawnContext) -> std::io::Result<UnluckyChild> {
     if command.inherit_env.is_some() || !command.env.is_empty() {
         return Err(Error::new(ErrorKind::InvalidInput, "cannot set custom environment for elevated process"));
     }
@@ -57,8 +57,8 @@ pub fn spawn(command: PandoraCommand, context: &mut SpawnContext) -> std::io::Re
         _ = AssignProcessToJobObject(job_handle, sei.hProcess);
     }
 
-    Ok(PandoraChild {
-        process: PandoraProcess::new(sei.hProcess),
+    Ok(UnluckyChild {
+        process: UnluckyProcess::new(sei.hProcess),
         stdin: None,
         stdout: None,
         stderr: None

@@ -3,7 +3,7 @@ use std::{ffi::{OsStr, OsString}, io::Cursor, path::{Path, PathBuf}, sync::Arc};
 use base64::Engine;
 use bridge::{handle::FrontendHandle, message::MessageToFrontend, modal_action::ModalAction};
 use reqwest::StatusCode;
-use schema::pandora_update::{UpdateInstallType, UpdateManifest, UpdatePrompt};
+use schema::unlucky_update::{UpdateInstallType, UpdateManifest, UpdatePrompt};
 use sha1::{Digest, Sha1};
 use rand::RngCore;
 

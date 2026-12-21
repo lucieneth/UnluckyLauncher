@@ -1,12 +1,12 @@
 use bridge::handle::BackendHandle;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    IndexPath, button::{Button, ButtonVariants}, h_flex, select::{Select, SelectDelegate, SelectEvent, SelectItem, SelectState}, table::{DataTable, TableState}
+    ActiveTheme, IndexPath, StyledExt, button::{Button, ButtonVariants}, h_flex, v_flex, select::{Select, SelectDelegate, SelectEvent, SelectItem, SelectState}, table::{DataTable, TableState}
 };
 use strum::IntoEnumIterator;
 
 use crate::{
-    component::{instance_list::InstanceList, named_dropdown::{NamedDropdown, NamedDropdownItem}}, entity::{DataEntities, instance::InstanceEntries, metadata::FrontendMetadata}, icon::PandoraIcon, interface_config::{InstancesViewMode, InterfaceConfig}, pages::page::Page,
+    component::{instance_list::InstanceList, named_dropdown::{NamedDropdown, NamedDropdownItem}}, entity::{DataEntities, instance::InstanceEntries, metadata::FrontendMetadata}, icon::UnluckyIcon, interface_config::{InstancesViewMode, InterfaceConfig}, pages::page::Page,
 };
 
 pub struct InstancesPage {
@@ -51,8 +51,8 @@ impl InstancesPage {
 impl Page for InstancesPage {
     fn controls(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let create_instance = Button::new("create_instance")
-            .success()
-            .icon(PandoraIcon::Plus)
+            .primary()
+            .icon(UnluckyIcon::Plus)
             .label(t::instance::create())
             .on_click(cx.listener(|this, _, window, cx| {
                 crate::modals::create_instance::open_create_instance(this.metadata.clone(), this.instances.clone(),
@@ -77,10 +77,22 @@ impl Render for InstancesPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         match InterfaceConfig::get(cx).instances_view_mode {
             InstancesViewMode::Cards => {
-                let cards = self.instance_table.update(cx, |table, cx| {
-                    table.delegate().render_cards(cx)
+                let (hero, cards, count) = self.instance_table.update(cx, |table, cx| {
+                    let delegate = table.delegate();
+                    (delegate.render_hero(cx), delegate.render_cards(cx), delegate.instance_count())
                 });
-                div().size_full().p_4().child(cards).into_any_element()
+                let heading = h_flex()
+                    .gap_2()
+                    .items_baseline()
+                    .child(div().text_lg().font_semibold().child(t::instance::title()))
+                    .child(div().text_sm().text_color(cx.theme().muted_foreground).child(format!("({count})")));
+                v_flex()
+                    .size_full()
+                    .p_6()
+                    .gap_6()
+                    .children(hero)
+                    .child(v_flex().gap_3().child(heading).child(cards))
+                    .into_any_element()
             },
             InstancesViewMode::List => {
                 DataTable::new(&self.instance_table).bordered(false).into_any_element()

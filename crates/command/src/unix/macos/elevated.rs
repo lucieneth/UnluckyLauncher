@@ -2,9 +2,9 @@ use std::{ffi::CString, io::{Error, ErrorKind}, os::unix::ffi::OsStringExt};
 
 use security_framework_sys::authorization::{AuthorizationCreate, AuthorizationExecuteWithPrivileges, AuthorizationFree, AuthorizationRef, errAuthorizationSuccess, kAuthorizationFlagDefaults};
 
-use crate::{PandoraChild, PandoraCommand, PandoraProcess, unix::unix_helpers::{RawStringVec, cvt_r}};
+use crate::{UnluckyChild, UnluckyCommand, UnluckyProcess, unix::unix_helpers::{RawStringVec, cvt_r}};
 
-pub fn spawn(mut command: PandoraCommand) -> std::io::Result<PandoraChild> {
+pub fn spawn(mut command: UnluckyCommand) -> std::io::Result<UnluckyChild> {
     // Program
     let resolved = command.resolve_executable_path()?;
     let Ok(program) = CString::new(resolved.clone().into_os_string().into_vec()) else {
@@ -47,8 +47,8 @@ pub fn spawn(mut command: PandoraCommand) -> std::io::Result<PandoraChild> {
     let fileno = unsafe { cvt_r(|| libc::fileno(stdout)) }?;
     let pid = unsafe { libc::fcntl(fileno, libc::F_GETOWN, 0) };
 
-    return Ok(PandoraChild {
-        process: PandoraProcess::new(pid),
+    return Ok(UnluckyChild {
+        process: UnluckyProcess::new(pid),
         stdin: None,
         stdout: None,
         stderr: None

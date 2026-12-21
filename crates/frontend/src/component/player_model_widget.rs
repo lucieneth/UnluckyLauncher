@@ -4,7 +4,7 @@ use gpui::{prelude::*, *};
 use gpui_component::{Selectable, Sizable, button::Button, h_flex, slider::{Slider, SliderEvent, SliderState}, v_flex};
 use schema::{minecraft_profile::SkinVariant, unique_bytes::UniqueBytes};
 
-use crate::{component::player_model::{self, PlayerModel, PlayerModelState}, icon::PandoraIcon, interface_config::InterfaceConfig};
+use crate::{component::player_model::{self, PlayerModel, PlayerModelState}, icon::UnluckyIcon, interface_config::InterfaceConfig};
 
 pub struct PlayerModelWidget {
     player_model_state: Entity<PlayerModelState>,
@@ -272,7 +272,7 @@ impl Render for PlayerModelWidget {
                     .child(h_flex().w_full().justify_between().text_sm()
                         .child(t::skins::player_model::yaw(yaw as i32))
                         .child(Button::new("play-yaw").compact().small()
-                            .icon(PandoraIcon::pause_play(self.animating_yaw))
+                            .icon(UnluckyIcon::pause_play(self.animating_yaw))
                             .on_click(cx.listener(|widget, _, _, cx| {
                                 widget.animating_yaw = !widget.animating_yaw;
                                 widget.last_render = Instant::now();
@@ -283,7 +283,7 @@ impl Render for PlayerModelWidget {
                     .child(h_flex().w_full().justify_between().text_sm()
                         .child(t::skins::player_model::pitch(pitch as i32))
                         .child(Button::new("play-pitch").compact().small()
-                            .icon(PandoraIcon::pause_play(self.animating_pitch))
+                            .icon(UnluckyIcon::pause_play(self.animating_pitch))
                             .on_click(cx.listener(|widget, _, _, cx| {
                                 widget.animating_pitch = !widget.animating_pitch;
                                 widget.last_render = Instant::now();
@@ -294,7 +294,7 @@ impl Render for PlayerModelWidget {
                     .child(h_flex().w_full().justify_between().text_sm()
                         .child(t::skins::player_model::animation())
                         .child(Button::new("play-anim").compact().small()
-                            .icon(PandoraIcon::pause_play(self.animating_animation))
+                            .icon(UnluckyIcon::pause_play(self.animating_animation))
                             .on_click(cx.listener(|widget, _, _, cx| {
                                 widget.animating_animation = !widget.animating_animation;
                                 widget.last_render = Instant::now();

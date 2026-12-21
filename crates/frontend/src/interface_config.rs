@@ -121,7 +121,10 @@ pub struct InterfaceConfig {
     pub quickplay_minecraft_version: Option<SharedString>,
 }
 
-pub const DEFAULT_THEME: &'static str = "Default Dark";
+pub const DEFAULT_THEME: &'static str = "Unlucky Dark";
+
+/// Bundled Unlucky theme set, registered at startup by [`InterfaceConfig::register_bundled_themes`].
+const UNLUCKY_THEME_JSON: &str = include_str!("unlucky_theme.json");
 
 #[cfg(windows)]
 pub const DEFAULT_FONT: &'static str = "Inter 24pt 24pt";
@@ -155,9 +158,17 @@ impl InterfaceConfig {
         }
     }
 
+    pub fn register_bundled_themes(cx: &mut App) {
+        if let Err(err) = gpui_component::ThemeRegistry::global_mut(cx).load_themes_from_str(UNLUCKY_THEME_JSON) {
+            log::error!("Failed to load bundled Unlucky theme: {err}");
+        }
+    }
+
     pub fn apply_theme(cx: &mut App, log: bool) {
         cx.update_global::<InterfaceConfigHolder, _>(|holder, cx| {
             let registry = gpui_component::ThemeRegistry::global(cx);
+            let default_theme = || registry.themes().get(DEFAULT_THEME).cloned()
+                .unwrap_or_else(|| registry.default_dark_theme().clone());
             let theme_config = if let Some(active_theme) = &holder.config.active_theme {
                 if let Some(theme_config) = registry.themes().get(active_theme).cloned() {
                     theme_config
@@ -165,10 +176,10 @@ impl InterfaceConfig {
                     if log {
                         log::warn!("Unable to find theme with name {}, using default theme", active_theme);
                     }
-                    registry.default_dark_theme().clone()
+                    default_theme()
                 }
             } else {
-                registry.default_dark_theme().clone()
+                default_theme()
             };
 
             let theme = gpui_component::Theme::global_mut(cx);

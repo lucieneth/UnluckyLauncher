@@ -9,7 +9,7 @@ use gpui_component::{
 use crate::{component::{
     error_alert::ErrorAlert,
     progress_bar::{ProgressBar, ProgressBarColor},
-}, icon::PandoraIcon};
+}, icon::UnluckyIcon};
 
 pub fn show_notification(
     window: &mut Window,
@@ -142,7 +142,7 @@ impl ModalRoot {
             if let Some(visit_url) = visit_url {
                 let message = SharedString::new(Arc::clone(&visit_url.message));
                 let url = Arc::clone(&visit_url.url);
-                progress_entries.push(div().p_3().child(Button::new("visit").info().icon(PandoraIcon::Globe).label(message).on_click(
+                progress_entries.push(div().p_3().child(Button::new("visit").info().icon(UnluckyIcon::Globe).label(message).on_click(
                     move |_, _, cx| {
                         cx.open_url(&url);
                     },

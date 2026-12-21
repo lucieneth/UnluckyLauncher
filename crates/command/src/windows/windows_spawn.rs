@@ -2,13 +2,13 @@ use std::{ffi::c_void, io::{Error, ErrorKind}, os::windows::{ffi::OsStrExt, io::
 
 use windows::{Win32::{Foundation::{HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation}, System::{Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE}, JobObjects::AssignProcessToJobObject, Threading::{CREATE_UNICODE_ENVIRONMENT, CreateProcessW, EXTENDED_STARTUPINFO_PRESENT, LPPROC_THREAD_ATTRIBUTE_LIST, PROCESS_CREATION_FLAGS, PROCESS_INFORMATION, STARTF_FORCEONFEEDBACK, STARTF_USESTDHANDLES, STARTUPINFOEXW, STARTUPINFOW}}}, core::Free};
 
-use crate::{PandoraChild, PandoraCommand, PandoraStdioReadMode, PandoraStdioWriteMode, process::PandoraProcess, spawner::SpawnContext, windows::windows_helpers};
+use crate::{UnluckyChild, UnluckyCommand, UnluckyStdioReadMode, UnluckyStdioWriteMode, process::UnluckyProcess, spawner::SpawnContext, windows::windows_helpers};
 
-pub fn spawn(command: PandoraCommand, context: &mut SpawnContext) -> std::io::Result<PandoraChild> {
+pub fn spawn(command: UnluckyCommand, context: &mut SpawnContext) -> std::io::Result<UnluckyChild> {
     spawn_with_attributes(command, context, None)
 }
 
-pub(crate) fn spawn_with_attributes(mut command: PandoraCommand, context: &mut SpawnContext, attributes: Option<LPPROC_THREAD_ATTRIBUTE_LIST>) -> std::io::Result<PandoraChild> {
+pub(crate) fn spawn_with_attributes(mut command: UnluckyCommand, context: &mut SpawnContext, attributes: Option<LPPROC_THREAD_ATTRIBUTE_LIST>) -> std::io::Result<UnluckyChild> {
     if context.job_handle.is_none() {
         context.job_handle = Some(windows_helpers::to_owned_handle(windows_helpers::create_job_object()?)?);
     }
@@ -51,13 +51,13 @@ pub(crate) fn spawn_with_attributes(mut command: PandoraCommand, context: &mut S
     let mut stderr_write = None;
 
     match command.stdin {
-        PandoraStdioWriteMode::Null => {
+        UnluckyStdioWriteMode::Null => {
             if context.null_device.is_none() {
                 context.null_device = Some(windows_helpers::open_null_device()?);
             }
             stdin_read = context.null_device.as_ref().map(|d| HANDLE(d.as_raw_handle()));
         },
-        PandoraStdioWriteMode::Inherit => {
+        UnluckyStdioWriteMode::Inherit => {
             let handle = unsafe { GetStdHandle(STD_INPUT_HANDLE) }?;
             if !handle.is_invalid() {
                 let handle = windows_helpers::duplicate_handle_as_inheritable(handle)?;
@@ -65,7 +65,7 @@ pub(crate) fn spawn_with_attributes(mut command: PandoraCommand, context: &mut S
                 stdin_read = Some(handle);
             }
         },
-        PandoraStdioWriteMode::Pipe => {
+        UnluckyStdioWriteMode::Pipe => {
             let (read, write) = std::io::pipe()?;
             let owned: OwnedHandle = read.into();
 
@@ -76,7 +76,7 @@ pub(crate) fn spawn_with_attributes(mut command: PandoraCommand, context: &mut S
         }
     }
     match command.stdout {
-        PandoraStdioReadMode::Pipe => {
+        UnluckyStdioReadMode::Pipe => {
             let (read, write) = std::io::pipe()?;
             let owned: OwnedHandle = write.into();
 
@@ -85,13 +85,13 @@ pub(crate) fn spawn_with_attributes(mut command: PandoraCommand, context: &mut S
             stdout_write = Some(HANDLE(owned.as_raw_handle()));
             handles_to_close.push(owned);
         },
-        PandoraStdioReadMode::Null => {
+        UnluckyStdioReadMode::Null => {
             if context.null_device.is_none() {
                 context.null_device = Some(windows_helpers::open_null_device()?);
             }
             stdout_write = context.null_device.as_ref().map(|d| HANDLE(d.as_raw_handle()));
         },
-        PandoraStdioReadMode::Inherit => {
+        UnluckyStdioReadMode::Inherit => {
             let handle = unsafe { GetStdHandle(STD_OUTPUT_HANDLE) }?;
             if !handle.is_invalid() {
                 let handle = windows_helpers::duplicate_handle_as_inheritable(handle)?;
@@ -101,7 +101,7 @@ pub(crate) fn spawn_with_attributes(mut command: PandoraCommand, context: &mut S
         },
     }
     match command.stderr {
-        PandoraStdioReadMode::Pipe => {
+        UnluckyStdioReadMode::Pipe => {
             let (read, write) = std::io::pipe()?;
             let owned: OwnedHandle = write.into();
 
@@ -110,13 +110,13 @@ pub(crate) fn spawn_with_attributes(mut command: PandoraCommand, context: &mut S
             stderr_write = Some(HANDLE(owned.as_raw_handle()));
             handles_to_close.push(owned);
         },
-        PandoraStdioReadMode::Null => {
+        UnluckyStdioReadMode::Null => {
             if context.null_device.is_none() {
                 context.null_device = Some(windows_helpers::open_null_device()?);
             }
             stderr_write = context.null_device.as_ref().map(|d| HANDLE(d.as_raw_handle()));
         },
-        PandoraStdioReadMode::Inherit => {
+        UnluckyStdioReadMode::Inherit => {
             let handle = unsafe { GetStdHandle(STD_ERROR_HANDLE) }?;
             if !handle.is_invalid() {
                 let handle = windows_helpers::duplicate_handle_as_inheritable(handle)?;
@@ -193,8 +193,8 @@ pub(crate) fn spawn_with_attributes(mut command: PandoraCommand, context: &mut S
         _ = AssignProcessToJobObject(job_handle, pi.hProcess);
     }
 
-    return Ok(PandoraChild {
-        process: PandoraProcess::new(pi.hProcess),
+    return Ok(UnluckyChild {
+        process: UnluckyProcess::new(pi.hProcess),
         stdin: stdin_write,
         stdout: stdout_read,
         stderr: stderr_read

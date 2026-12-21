@@ -1,9 +1,9 @@
 use bridge::handle::BackendHandle;
 use gpui::*;
 use gpui_component::{Sizable, button::{Button, ButtonVariants}};
-use schema::pandora_update::UpdatePrompt;
+use schema::unlucky_update::UpdatePrompt;
 
-use crate::{component::{generic_title_bar::TitleBar, page_path::PagePath}, icon::PandoraIcon};
+use crate::{component::{generic_title_bar::TitleBar, page_path::PagePath}, icon::UnluckyIcon};
 
 #[derive(IntoElement)]
 pub struct MainTitleBar {
@@ -28,7 +28,7 @@ impl RenderOnce for MainTitleBar {
                         .compact()
                         .small()
                         .ml_2()
-                        .icon(PandoraIcon::Download)
+                        .icon(UnluckyIcon::Download)
                         .on_click({
                             let send = self.send.clone();
                             move |_, window, cx| {

@@ -2,9 +2,9 @@ use std::{ffi::CString, io::{Error, ErrorKind}, os::{fd::{AsRawFd, OwnedFd, RawF
 
 use libc::c_char;
 
-use crate::{PandoraChild, PandoraCommand, PandoraStdioReadMode, PandoraStdioWriteMode, process::PandoraProcess, spawner::SpawnContext, unix::unix_helpers::{RawStringVec, cvt, cvt_r, environ}};
+use crate::{UnluckyChild, UnluckyCommand, UnluckyStdioReadMode, UnluckyStdioWriteMode, process::UnluckyProcess, spawner::SpawnContext, unix::unix_helpers::{RawStringVec, cvt, cvt_r, environ}};
 
-pub fn spawn(mut command: PandoraCommand, context: &mut SpawnContext) -> std::io::Result<PandoraChild> {
+pub fn spawn(mut command: UnluckyCommand, context: &mut SpawnContext) -> std::io::Result<UnluckyChild> {
     // Program
     let resolved = command.resolve_executable_path()?;
     let Ok(program) = CString::new(resolved.clone().into_os_string().into_vec()) else {
@@ -44,15 +44,15 @@ pub fn spawn(mut command: PandoraCommand, context: &mut SpawnContext) -> std::io
     let mut stderr_write = None;
 
     match command.stdin {
-        PandoraStdioWriteMode::Null => {
+        UnluckyStdioWriteMode::Null => {
             if context.dev_null_fd.is_none() {
                 let dev_null = unsafe { cvt(libc::open(c"/dev/null".as_ptr(), libc::O_RDWR))? };
                 context.dev_null_fd = Some(dev_null);
             }
             stdin_read = context.dev_null_fd.clone();
         },
-        PandoraStdioWriteMode::Inherit => {},
-        PandoraStdioWriteMode::Pipe => {
+        UnluckyStdioWriteMode::Inherit => {},
+        UnluckyStdioWriteMode::Pipe => {
             let (read, write) = std::io::pipe()?;
             stdin_write = Some(write);
             stdin_read = Some(read.as_raw_fd());
@@ -60,36 +60,36 @@ pub fn spawn(mut command: PandoraCommand, context: &mut SpawnContext) -> std::io
         }
     }
     match command.stdout {
-        PandoraStdioReadMode::Pipe => {
+        UnluckyStdioReadMode::Pipe => {
             let (read, write) = std::io::pipe()?;
             stdout_read = Some(read);
             stdout_write = Some(write.as_raw_fd());
             fds_to_drop.push(write.into());
         },
-        PandoraStdioReadMode::Null => {
+        UnluckyStdioReadMode::Null => {
             if context.dev_null_fd.is_none() {
                 let dev_null = unsafe { cvt(libc::open(c"/dev/null".as_ptr(), libc::O_RDWR))? };
                 context.dev_null_fd = Some(dev_null);
             }
             stdout_write = context.dev_null_fd.clone();
         },
-        PandoraStdioReadMode::Inherit => {},
+        UnluckyStdioReadMode::Inherit => {},
     }
     match command.stderr {
-        PandoraStdioReadMode::Pipe => {
+        UnluckyStdioReadMode::Pipe => {
             let (read, write) = std::io::pipe()?;
             stderr_read = Some(read);
             stderr_write = Some(write.as_raw_fd());
             fds_to_drop.push(write.into());
         },
-        PandoraStdioReadMode::Null => {
+        UnluckyStdioReadMode::Null => {
             if context.dev_null_fd.is_none() {
                 let dev_null = unsafe { cvt(libc::open(c"/dev/null".as_ptr(), libc::O_RDWR))? };
                 context.dev_null_fd = Some(dev_null);
             }
             stderr_write = context.dev_null_fd.clone();
         },
-        PandoraStdioReadMode::Inherit => {},
+        UnluckyStdioReadMode::Inherit => {},
     }
 
     let workdir = if let Some(current_dir) = command.current_dir {
@@ -128,8 +128,8 @@ pub fn spawn(mut command: PandoraCommand, context: &mut SpawnContext) -> std::io
         unsafe { libc::_exit(1) }
     }
 
-    Ok(PandoraChild {
-        process: PandoraProcess::new(pid),
+    Ok(UnluckyChild {
+        process: UnluckyProcess::new(pid),
         stdin: stdin_write,
         stdout: stdout_read,
         stderr: stderr_read

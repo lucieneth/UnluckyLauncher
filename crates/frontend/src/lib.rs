@@ -106,6 +106,7 @@ pub fn start(
         init_launcher_dir(cx, launcher_dir);
 
         t::set_lang(&InterfaceConfig::get(cx).language);
+        InterfaceConfig::register_bundled_themes(cx);
         InterfaceConfig::apply_theme(cx, false);
 
         cx.set_quit_mode(QuitMode::Explicit);

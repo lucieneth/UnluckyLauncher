@@ -339,7 +339,7 @@ async fn import_accounts_from_atlauncher(backend: &BackendState, import_job: &Im
 }
 
 struct AtLauncherInstanceToImport {
-    pandora_path: PathBuf,
+    unlucky_path: PathBuf,
     config_path: PathBuf,
     folder: Arc<Path>,
 }
@@ -401,8 +401,8 @@ fn import_instances_from_atlauncher(backend: &BackendState, import_job: &ImportF
             continue;
         };
 
-        let pandora_path = backend.directories.instances_dir.join(filename);
-        if pandora_path.exists() {
+        let unlucky_path = backend.directories.instances_dir.join(filename);
+        if unlucky_path.exists() {
            continue;
         }
 
@@ -414,7 +414,7 @@ fn import_instances_from_atlauncher(backend: &BackendState, import_job: &ImportF
         debug!("Loading: {:?}", filename);
 
         to_import.push(AtLauncherInstanceToImport {
-            pandora_path,
+            unlucky_path,
             config_path: atlauncher_instance_cfg,
             folder: folder.clone(),
         });
@@ -437,8 +437,8 @@ fn import_instances_from_atlauncher(backend: &BackendState, import_job: &ImportF
             continue;
         };
 
-        _ = std::fs::create_dir_all(&to_import.pandora_path);
-        let target_dot_minecraft = to_import.pandora_path.join(".minecraft");
+        _ = std::fs::create_dir_all(&to_import.unlucky_path);
+        let target_dot_minecraft = to_import.unlucky_path.join(".minecraft");
 
         _ = std::fs::create_dir_all(&target_dot_minecraft);
         _ = crate::fs::copy_content_recursive(&to_import.folder, &target_dot_minecraft, false, &|copied, total| {
@@ -447,7 +447,7 @@ fn import_instances_from_atlauncher(backend: &BackendState, import_job: &ImportF
         });
 
         // remove old configuration, rename icon path.
-        _ = std::fs::rename(&target_dot_minecraft.join("instance.png"), &to_import.pandora_path.join("icon.png"));
+        _ = std::fs::rename(&target_dot_minecraft.join("instance.png"), &to_import.unlucky_path.join("icon.png"));
         _ = std::fs::remove_file(&target_dot_minecraft.join("instance.json"));
 
         // move disable mods
@@ -482,7 +482,7 @@ fn import_instances_from_atlauncher(backend: &BackendState, import_job: &ImportF
             _ = std::fs::remove_dir_all(&disabled_mods_path);
         }
 
-        let info_path = to_import.pandora_path.join("info_v1.json");
+        let info_path = to_import.unlucky_path.join("info_v1.json");
         _ = crate::fs::write_safe(&info_path, &configuration_bytes);
 
         all_tracker.add_count(1);

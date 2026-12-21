@@ -10,7 +10,7 @@ use indexmap::IndexMap;
 use crate::{
     component::{clipped_element::AnimatedClippedElement, reorderable::{Reorderable, ReorderableDragInfo, ReorderableState, SimpleDragPreview}, responsive_grid::ResponsiveGrid}, entity::{
         DataEntities, instance::{InstanceAddedEvent, InstanceEntry, InstanceModifiedEvent, InstanceRemovedEvent}
-    }, icon::PandoraIcon, interface_config::InterfaceConfig, png_render_cache, root, ui
+    }, icon::UnluckyIcon, interface_config::InterfaceConfig, png_render_cache, root, ui
 };
 
 pub struct InstanceList {
@@ -88,7 +88,7 @@ impl InstanceList {
     }
 
     pub fn render_cards(&self, cx: &mut App) -> AnyElement {
-        let mut by_group = IndexMap::<Option<Arc<str>>, Vec<Div>>::default();
+        let mut by_group = IndexMap::<Option<Arc<str>>, Vec<AnyElement>>::default();
 
         for item in &self.items {
             let group = item.configuration.group.clone();
@@ -174,7 +174,7 @@ impl InstanceList {
         }
     }
 
-    fn render_card_group(group_name: SharedString, children: Vec<Div>, cx: &mut App, drag_info: Option<ReorderableDragInfo>) -> AnyElement {
+    fn render_card_group(group_name: SharedString, children: Vec<AnyElement>, cx: &mut App, drag_info: Option<ReorderableDragInfo>) -> AnyElement {
         let size = Size::new(
             gpui::AvailableSpace::MinContent,
             gpui::AvailableSpace::MinContent
@@ -201,11 +201,11 @@ impl InstanceList {
                     .child(Button::new((group_name.clone(), 0x23B40E19))
                         .ghost()
                         .small()
-                        .icon(PandoraIcon::Menu))
+                        .icon(UnluckyIcon::Menu))
                     .child(Button::new((group_name.clone(), 0x23B40E18))
                         .ghost()
                         .small()
-                        .icon(if open { PandoraIcon::ChevronDown } else { PandoraIcon::ChevronLeft })
+                        .icon(if open { UnluckyIcon::ChevronDown } else { UnluckyIcon::ChevronLeft })
                         .on_click({
                             let group_name = group_name.clone();
                             move |_, _, cx| {
@@ -228,31 +228,104 @@ impl InstanceList {
             .into_any_element()
     }
 
-    fn render_card(&self, item: &InstanceEntry, cx: &mut App) -> Div {
+    pub fn instance_count(&self) -> usize {
+        self.items.len()
+    }
+
+    /// The most recently played instance (or the first one), shown in the hero section.
+    fn hero_instance(&self) -> Option<&InstanceEntry> {
+        self.items.iter()
+            .max_by_key(|item| item.playtime.last_played_unix_ms.unwrap_or(i64::MIN))
+    }
+
+    pub fn render_hero(&self, cx: &mut App) -> Option<AnyElement> {
+        let item = self.hero_instance()?;
+        let index = item.id.index;
+        let (from, to) = banner_colors(&item.name);
+
+        let icon = render_instance_icon(item, 96, cx).into_any_element();
+        let loader_and_version = format!(
+            "{} {}",
+            item.configuration.loader.pretty_name(),
+            item.configuration.minecraft_version.as_str(),
+        );
+        let playtime = crate::pages::instance::quickplay_subpage::format_playtime(item.playtime.total_secs);
+
+        let play_button = render_play_button(item, usize::MAX - index, self.data.clone()).large().min_w_32();
+        let view_button = Button::new(("hero-view", index))
+            .large()
+            .outline()
+            .label(t::instance::view())
+            .on_click({
+                let name = item.name.clone();
+                move |_, window, cx| {
+                    root::switch_page(ui::PageType::InstancePage { name: name.clone() },
+                        &[ui::PageType::Instances], window, cx);
+                }
+            });
+
+        let theme = cx.theme();
+        Some(h_flex()
+            .w_full()
+            .min_h(px(220.))
+            .p_8()
+            .gap_6()
+            .items_center()
+            .rounded(theme.radius_lg)
+            .overflow_hidden()
+            .border_1()
+            .border_color(theme.border)
+            .bg(linear_gradient(110., linear_color_stop(from, 0.), linear_color_stop(to, 1.)))
+            .child(div()
+                .p_3()
+                .rounded(theme.radius_lg)
+                .bg(gpui::black().opacity(0.25))
+                .child(icon))
+            .child(v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap_2()
+                .child(div()
+                    .text_xs()
+                    .font_semibold()
+                    .text_color(gpui::white().opacity(0.7))
+                    .child(t::instance::last_played().to_uppercase()))
+                .child(div()
+                    .font_family("Minecraft Default")
+                    .text_size(rems(2.25))
+                    .line_height(rems(2.5))
+                    .text_color(gpui::white())
+                    .truncate()
+                    .child(item.name.clone()))
+                .child(h_flex()
+                    .gap_4()
+                    .text_sm()
+                    .text_color(gpui::white().opacity(0.8))
+                    .child(loader_and_version)
+                    .child(h_flex().gap_1p5()
+                        .child(Icon::new(UnluckyIcon::Clock).small())
+                        .child(playtime)))
+                .child(h_flex().pt_3().gap_3().child(play_button).child(view_button)))
+            .into_any_element())
+    }
+
+    fn render_card(&self, item: &InstanceEntry, cx: &mut App) -> AnyElement {
         let index = item.id.index;
         let loader_and_version = format!(
             "{} {}",
             item.configuration.loader.pretty_name(),
             item.configuration.minecraft_version.as_str(),
         );
+        let (from, to) = banner_colors(&item.name);
 
-        let icon = if let Some(icon) = item.icon.clone() {
-            let transform = png_render_cache::ImageTransformation::Resize { width: 64, height: 64 };
-            png_render_cache::render_with_transform(icon, transform, cx)
-                .rounded(cx.theme().radius).size_16().min_w_16().min_h_16().into_any_element()
-        } else {
-            let icon_path = item.configuration.instance_fallback_icon
-                .map(|s| s.as_str())
-                .unwrap_or("icons/box.svg");
-            Icon::default().path(icon_path).size_16().min_w_16().min_h_16().into_any_element()
-        };
+        let icon = render_instance_icon(item, 64, cx);
 
         let play_button = render_play_button(item, index, self.data.clone());
 
         let menu = Button::new(("menu", index))
             .ghost()
             .small()
-            .icon(PandoraIcon::Menu)
+            .icon(UnluckyIcon::Menu)
             .dropdown_menu_with_anchor(Anchor::TopRight, {
                 let instance = item.clone();
                 let data = self.data.clone();
@@ -272,39 +345,77 @@ impl InstanceList {
             });
 
         let theme = cx.theme();
+        let playtime = crate::pages::instance::quickplay_subpage::format_playtime(item.playtime.total_secs);
         v_flex()
+            .id(("instance-card", index))
             .flex_1()
-            .p_2()
-            .gap_2()
             .w_full()
             .min_w_64()
+            .rounded(theme.radius_lg)
+            .overflow_hidden()
             .border_1()
             .border_color(theme.border)
-            .rounded(theme.radius_lg)
-            .child(div().absolute().right_2().top_2().child(menu))
-            .child(h_flex()
+            .bg(theme.secondary.opacity(0.5))
+            .hover(|this| this.border_color(theme.primary.opacity(0.6)))
+            .child(div()
+                .relative()
+                .h(px(104.))
                 .w_full()
-                .gap_2()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(linear_gradient(135., linear_color_stop(from, 0.), linear_color_stop(to, 1.)))
                 .child(icon)
+                .child(div().absolute().right_1().top_1().child(menu)))
+            .child(v_flex()
+                .p_3()
+                .gap_3()
                 .child(v_flex()
                     .truncate()
                     .w_full()
-                    .child(item.name.clone())
-                    .child(loader_and_version)
-                    .pr_6()
-                )
-            ).child(h_flex()
-                .gap_2()
-                .child(play_button.flex_1().small())
-                .child(Button::new(("view", index)).flex_1().small().info().label(t::instance::view()).on_click({
-                    let name = item.name.clone();
-                    move |_, window, cx| {
-                        root::switch_page(ui::PageType::InstancePage { name: name.clone() },
-                            &[ui::PageType::Instances], window, cx);
-                    }
-                })))
-
+                    .child(div().font_semibold().truncate().child(item.name.clone()))
+                    .child(h_flex()
+                        .justify_between()
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .child(loader_and_version)
+                        .child(playtime)))
+                .child(h_flex()
+                    .gap_2()
+                    .child(play_button.flex_1().small())
+                    .child(Button::new(("view", index)).flex_1().small().outline().label(t::instance::view()).on_click({
+                        let name = item.name.clone();
+                        move |_, window, cx| {
+                            root::switch_page(ui::PageType::InstancePage { name: name.clone() },
+                                &[ui::PageType::Instances], window, cx);
+                        }
+                    }))))
+            .into_any_element()
     }
+}
+
+/// Instance icon (custom PNG or fallback SVG) at the given pixel size.
+fn render_instance_icon(item: &InstanceEntry, size: u32, cx: &mut App) -> AnyElement {
+    let size_px = px(size as f32);
+    if let Some(icon) = item.icon.clone() {
+        let transform = png_render_cache::ImageTransformation::Resize { width: size, height: size };
+        png_render_cache::render_with_transform(icon, transform, cx)
+            .rounded(cx.theme().radius).size(size_px).min_w(size_px).min_h(size_px).into_any_element()
+    } else {
+        let icon_path = item.configuration.instance_fallback_icon
+            .map(|s| s.as_str())
+            .unwrap_or("icons/box.svg");
+        Icon::default().path(icon_path).size(size_px).min_w(size_px).min_h(size_px)
+            .text_color(gpui::white().opacity(0.9)).into_any_element()
+    }
+}
+
+/// Placeholder banner colours derived from the instance name, until instances can have a banner image.
+/// Hues stay in the purple-blue-teal range so cards match the Unlucky theme.
+fn banner_colors(name: &str) -> (Hsla, Hsla) {
+    let hash = name.bytes().fold(0u32, |acc, b| acc.wrapping_mul(31).wrapping_add(b as u32));
+    let hue = 0.50 + (hash % 1000) as f32 / 1000.0 * 0.30;
+    (hsla(hue, 0.55, 0.32, 1.0), hsla((hue + 0.08) % 1.0, 0.60, 0.16, 1.0))
 }
 
 impl TableDelegate for InstanceList {
@@ -380,8 +491,9 @@ fn render_play_button(item: &InstanceEntry, index: usize, data: DataEntities) ->
     match item.status {
         InstanceStatus::NotRunning => {
             Button::new(("start_instance", index))
-                .success()
-                .label(t::instance::start::label())
+                .primary()
+                .icon(UnluckyIcon::Play)
+                .label(t::instance::play())
                 .on_click(
                 move |_, window, cx| {
                     root::start_instance(id, name.clone(), None, &data, window, cx);

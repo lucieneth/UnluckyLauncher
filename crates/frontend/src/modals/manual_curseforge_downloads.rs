@@ -4,7 +4,7 @@ use bridge::{manual_download::{ManualCurseforgeDownload, ManualCurseforgeDownloa
 use gpui::{prelude::*, *};
 use gpui_component::{ActiveTheme, Disableable, WindowExt, button::{Button, ButtonVariants}, dialog::Dialog, h_flex, scroll::ScrollableElement, v_flex};
 
-use crate::{component::{path_label::PathLabel, shrinking_text::ShrinkingText}, icon::PandoraIcon};
+use crate::{component::{path_label::PathLabel, shrinking_text::ShrinkingText}, icon::UnluckyIcon};
 
 struct ManualCurseforgeDownloadsDialog {
     files: Arc<[ManualCurseforgeDownload]>,
@@ -227,6 +227,6 @@ impl ManualCurseforgeDownloadsDialog {
                 .child(Button::new("skip").flex_1().warning().label(t::common::skip()).on_click(move |_, window, cx| {
                     window.close_dialog(cx);
                 }))
-                .child(Button::new("open-all").flex_1().info().icon(PandoraIcon::ExternalLink).label(t::instance::content::manual_curseforge_downloads::open_all()).on_click(open_all)))
+                .child(Button::new("open-all").flex_1().info().icon(UnluckyIcon::ExternalLink).label(t::instance::content::manual_curseforge_downloads::open_all()).on_click(open_all)))
     }
 }

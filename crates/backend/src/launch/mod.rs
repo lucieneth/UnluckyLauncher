@@ -6,8 +6,8 @@ use bridge::{
     handle::FrontendHandle, message::{MessageToFrontend, QuickPlayLaunch}, modal_action::{ModalAction, ProgressTracker, ProgressTrackerFinishType}, safe_path::SafePath
 };
 #[cfg(windows)]
-use command::PandoraArg;
-use command::{PandoraChild, PandoraCommand, PandoraSandbox};
+use command::UnluckyArg;
+use command::{UnluckyChild, UnluckyCommand, UnluckySandbox};
 use futures::{FutureExt, TryFutureExt};
 use rand::seq::SliceRandom;
 use rc_zip_sync::{ArchiveHandle, ReadZip, rc_zip::EntryKind};
@@ -104,7 +104,7 @@ impl Launcher {
         read_game_output: bool,
         launch_tracker: &ProgressTracker,
         modal_action: &ModalAction,
-    ) -> Result<PandoraChild, LaunchError> {
+    ) -> Result<UnluckyChild, LaunchError> {
         log::info!("Launching {:?}", dot_minecraft_path);
 
         launch_tracker.set_total(6);
@@ -2079,7 +2079,7 @@ pub struct LaunchContext {
 }
 
 impl LaunchContext {
-    pub async fn launch(mut self, version_info: &MinecraftVersion, read_game_output: bool) -> std::io::Result<PandoraChild> {
+    pub async fn launch(mut self, version_info: &MinecraftVersion, read_game_output: bool) -> std::io::Result<UnluckyChild> {
         let mut wrapping_command: Vec<Cow<'static, OsStr>> = Vec::new();
 
         if let Some(InstanceWrapperCommandConfiguration { enabled: true, ref flags }) = self.configuration.wrapper_command {
@@ -2121,7 +2121,7 @@ impl LaunchContext {
         wrapping_command.push(self.java_path.clone().into_os_string().into());
 
         let mut iter = wrapping_command.iter();
-        let mut command = PandoraCommand::new(iter.next().unwrap().to_os_string());
+        let mut command = UnluckyCommand::new(iter.next().unwrap().to_os_string());
         for arg in iter {
             command.arg(arg.to_os_string());
         }
@@ -2168,13 +2168,13 @@ impl LaunchContext {
         }
 
         command.current_dir(&self.game_dir);
-        command.stdin(command::PandoraStdioWriteMode::Pipe);
+        command.stdin(command::UnluckyStdioWriteMode::Pipe);
         if read_game_output {
-            command.stdout(command::PandoraStdioReadMode::Pipe);
-            command.stderr(command::PandoraStdioReadMode::Pipe);
+            command.stdout(command::UnluckyStdioReadMode::Pipe);
+            command.stderr(command::UnluckyStdioReadMode::Pipe);
         } else {
-            command.stdout(command::PandoraStdioReadMode::Null);
-            command.stderr(command::PandoraStdioReadMode::Null);
+            command.stdout(command::UnluckyStdioReadMode::Null);
+            command.stderr(command::UnluckyStdioReadMode::Null);
         }
 
         #[cfg(windows)]
@@ -2229,7 +2229,7 @@ impl LaunchContext {
             }
         }
 
-        command.arg("com.moulberry.pandora.LaunchWrapper");
+        command.arg("life.unlucky.launcher.LaunchWrapper");
 
         if let Some(path) = std::env::var_os("PATH") {
             let new_paths = std::env::split_paths(&path)
@@ -2264,7 +2264,7 @@ impl LaunchContext {
                 }
             }
 
-            command.spawn_sandboxed(PandoraSandbox {
+            command.spawn_sandboxed(UnluckySandbox {
                 allow_read,
                 allow_write: vec![
                     self.game_dir.clone(),
@@ -2281,7 +2281,7 @@ impl LaunchContext {
                 #[cfg(windows)]
                 description: Arc::from(OsStr::new("Sandbox for Minecraft instances run by Unlucky Launcher")),
                 #[cfg(windows)]
-                self_elevate_for_acl_arg: Some(PandoraArg::from(OsStr::new("--internal-set-traverse-acls"))),
+                self_elevate_for_acl_arg: Some(UnluckyArg::from(OsStr::new("--internal-set-traverse-acls"))),
                 #[cfg(windows)]
                 grant_winsta_writeattributes: true,
             }).await?

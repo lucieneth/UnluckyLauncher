@@ -9,7 +9,7 @@ use bridge::{
         ContentFolder, ContentSummary, ContentUpdateContext, ContentUpdateStatus, InstanceContentID, InstanceContentSummary, InstanceID, InstancePath, InstancePlaytime, InstanceServerSummary, InstanceStatus, InstanceWorldSummary
     }, keep_alive::KeepAliveHandle, message::{BridgeDataLoadState, MessageToFrontend}, notify_signal::{KeepAliveNotifySignal, KeepAliveNotifySignalHandle}, safe_path::SafePath,
 };
-use command::PandoraProcess;
+use command::UnluckyProcess;
 use enum_map::EnumMap;
 use futures::FutureExt;
 use rustc_hash::FxHashSet;
@@ -35,8 +35,8 @@ pub struct Instance {
     pub stats: Persistent<InstanceStats>,
 
     pub launch_keepalive: Option<KeepAliveHandle>,
-    pub processes: Vec<PandoraProcess>,
-    pub closing_processes: Vec<(PandoraProcess, Instant)>,
+    pub processes: Vec<UnluckyProcess>,
+    pub closing_processes: Vec<(UnluckyProcess, Instant)>,
     session_started_at: Option<Instant>,
 
     pub worlds_state: BridgeDataLoadState,
@@ -912,7 +912,7 @@ impl Instance {
                 let mut used_aux_paths = FxHashSet::default();
                 if let Some(summaries) = &state.summaries {
                     for summary in summaries.iter() {
-                        let Some(aux_path) = crate::fs::pandora_relative_aux_path_for_content(&summary) else {
+                        let Some(aux_path) = crate::fs::unlucky_relative_aux_path_for_content(&summary) else {
                             continue;
                         };
                         if paths.contains(&aux_path) {
@@ -1041,7 +1041,7 @@ fn create_instance_content_summary(folder: &Path, folder_type: ContentFolder, re
     let Some(filename) = relative_path.file_name() else {
         return None;
     };
-    if filename.starts_with(".pandora.") {
+    if filename.starts_with(".unlucky.") {
         return None;
     }
     let enabled = if filename.ends_with(".jar.disabled") || filename.ends_with(".mrpack.disabled") || filename.ends_with(".zip.disabled") {
@@ -1165,7 +1165,7 @@ fn read_disabled_children_for(
     summary: &ContentSummary,
     relative_path: &SafePath,
 ) -> Option<AuxDisabledChildren> {
-    let aux_path = crate::fs::pandora_relative_aux_path(&summary.id, &summary.name, relative_path)?;
+    let aux_path = crate::fs::unlucky_relative_aux_path(&summary.id, &summary.name, relative_path)?;
     let aux: AuxiliaryContentMeta = crate::fs::read_json(&aux_path.to_path(folder)).ok()?;
     Some(aux.disabled_children)
 }

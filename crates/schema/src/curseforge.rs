@@ -306,7 +306,7 @@ impl CurseforgeModLoaderType {
         }
     }
 
-    pub fn as_pandora(self) -> Option<Loader> {
+    pub fn as_loader(self) -> Option<Loader> {
         match self {
             CurseforgeModLoaderType::Forge => Some(Loader::Forge),
             CurseforgeModLoaderType::Cauldron => None,
@@ -410,7 +410,7 @@ impl CurseforgeModpackMinecraft {
             .find(|loader| loader.primary)
             .or_else(|| self.mod_loaders.first())
             .and_then(|loader| {
-                CurseforgeModLoaderType::from_id(&loader.id).and_then(CurseforgeModLoaderType::as_pandora)
+                CurseforgeModLoaderType::from_id(&loader.id).and_then(CurseforgeModLoaderType::as_loader)
             })
     }
 }

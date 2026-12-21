@@ -11,7 +11,7 @@ use rustc_hash::FxHashMap;
 use schema::{minecraft_profile::{SkinState, SkinVariant}, unique_bytes::UniqueBytes};
 use uuid::Uuid;
 use crate::{
-    component::{player_model_widget::PlayerModelWidget, shrinking_text::ShrinkingText}, data_asset_loader::DataAssetLoader, entity::{DataEntities, account::AccountExt}, icon::PandoraIcon, interface_config::InterfaceConfig, pages::page::Page, png_render_cache::ImageTransformation, skin_thumbnail_cache::SkinThumbnailCache, skin_renderer::determine_skin_variant,
+    component::{player_model_widget::PlayerModelWidget, shrinking_text::ShrinkingText}, data_asset_loader::DataAssetLoader, entity::{DataEntities, account::AccountExt}, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::page::Page, png_render_cache::ImageTransformation, skin_thumbnail_cache::SkinThumbnailCache, skin_renderer::determine_skin_variant,
 };
 use itertools::Either;
 
@@ -328,7 +328,7 @@ impl Render for SkinsPage {
                                 .id("toggle-capes")
                                 .mb_4()
                                 .child(t::skins::capes())
-                                .child(PandoraIcon::ChevronLeft)
+                                .child(UnluckyIcon::ChevronLeft)
                                 .on_click(|_, _, cx| {
                                     InterfaceConfig::get_mut(cx).collapse_capes_in_skins_page = false;
                                 })
@@ -372,7 +372,7 @@ impl Render for SkinsPage {
                                         .hover(|style| style.bg(secondary_hover))
                                 })
                                 .when(active, |this| {
-                                    this.child(Icon::new(PandoraIcon::Flag).absolute().right(padding).bottom(padding))
+                                    this.child(Icon::new(UnluckyIcon::Flag).absolute().right(padding).bottom(padding))
                                 })
                                 .child(ShrinkingText::new(cape.alias.clone().into()))
                                 .on_click({
@@ -403,7 +403,7 @@ impl Render for SkinsPage {
                                 .id("toggle-capes")
                                 .mb_1()
                                 .child(t::skins::capes())
-                                .child(PandoraIcon::ChevronDown)
+                                .child(UnluckyIcon::ChevronDown)
                                 .on_click(|_, _, cx| {
                                     InterfaceConfig::get_mut(cx).collapse_capes_in_skins_page = true;
                                 }))
@@ -435,7 +435,7 @@ impl Render for SkinsPage {
                 .child(h_flex().max_h_6().child(t::skins::title()))
                 .child(Button::new("add-file")
                     .label(t::skins::add_from_file())
-                    .icon(PandoraIcon::File)
+                    .icon(UnluckyIcon::File)
                     .success()
                     .small()
                     .compact()
@@ -478,7 +478,7 @@ impl Render for SkinsPage {
                         })
                     }))
                 .child(Popover::new("copy-skin-popover")
-                    .trigger(Button::new("copy-skin").label(t::skins::copy_from_player()).icon(PandoraIcon::Download).success().small().compact())
+                    .trigger(Button::new("copy-skin").label(t::skins::copy_from_player()).icon(UnluckyIcon::Download).success().small().compact())
                     .gap_2()
                     .w_full()
                     .items_start()
@@ -512,7 +512,7 @@ impl Render for SkinsPage {
                             })
                         })))
                 .child(Popover::new("add-url-popover")
-                    .trigger(Button::new("add-url").label(t::skins::add_from_url()).icon(PandoraIcon::Link).success().small().compact())
+                    .trigger(Button::new("add-url").label(t::skins::add_from_url()).icon(UnluckyIcon::Link).success().small().compact())
                     .gap_2()
                     .w_full()
                     .items_start()
@@ -545,7 +545,7 @@ impl Render for SkinsPage {
                         })))
                 .child(Button::new("open-folder")
                     .label(t::skins::open_folder())
-                    .icon(PandoraIcon::FolderOpen)
+                    .icon(UnluckyIcon::FolderOpen)
                     .info()
                     .small()
                     .compact()
@@ -556,7 +556,7 @@ impl Render for SkinsPage {
                         })
                     }))
                 .child(Button::new("toggle-sort")
-                    .icon(if InterfaceConfig::get(cx).skin_list_sort_desc { PandoraIcon::SortDescending } else { PandoraIcon::SortAscending })
+                    .icon(if InterfaceConfig::get(cx).skin_list_sort_desc { UnluckyIcon::SortDescending } else { UnluckyIcon::SortAscending })
                     .label(if InterfaceConfig::get(cx).skin_list_sort_desc { t::skins::sort::newest_first() } else { t::skins::sort::oldest_first() })
                     .small()
                     .compact()
@@ -564,7 +564,7 @@ impl Render for SkinsPage {
                         InterfaceConfig::get_mut(cx).skin_list_sort_desc ^= true;
                     })))
                 .child(Button::new("toggle-3d")
-                    .icon(if InterfaceConfig::get(cx).skin_list_show_3d { PandoraIcon::Image } else { PandoraIcon::Box })
+                    .icon(if InterfaceConfig::get(cx).skin_list_show_3d { UnluckyIcon::Image } else { UnluckyIcon::Box })
                     .label(if InterfaceConfig::get(cx).skin_list_show_3d { t::skins::switch_view::texture() } else { t::skins::switch_view::model() })
                     .small()
                     .compact()
@@ -641,10 +641,10 @@ impl Render for SkinsPage {
                     })
                     .child(skin_child)
                     .when_else(active, |this| {
-                        this.child(Icon::new(PandoraIcon::Flag).absolute().right(padding).bottom(padding))
+                        this.child(Icon::new(UnluckyIcon::Flag).absolute().right(padding).bottom(padding))
                     }, |this| {
                         this.child(Button::new("delete-skin")
-                            .icon(PandoraIcon::Trash2)
+                            .icon(UnluckyIcon::Trash2)
                             .block_mouse_except_scroll()
                             .danger()
                             .outline()

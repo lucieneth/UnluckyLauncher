@@ -26,12 +26,14 @@ impl MenuGroup {
 impl RenderOnce for MenuGroup {
     fn render(self, _window: &mut gpui::Window, cx: &mut gpui::App) -> impl gpui::IntoElement {
         let title = div()
-            .px_2()
+            .px_3()
+            .pb_1()
             .text_xs()
-            .text_color(cx.theme().sidebar_foreground.opacity(0.7))
-            .child(self.title);
+            .font_semibold()
+            .text_color(cx.theme().muted_foreground.opacity(0.8))
+            .child(self.title.to_uppercase());
 
-        v_flex().gap_0p5().overflow_x_hidden().child(title).children(self.children)
+        v_flex().gap_1().overflow_x_hidden().child(title).children(self.children)
     }
 }
 
@@ -74,9 +76,9 @@ impl RenderOnce for MenuGroupItem {
         let mut item = h_flex()
             .line_height(rems(1.0))
             .id(self.title.clone())
-            .px_2()
-            .py_1()
-            .gap_2()
+            .px_3()
+            .py_2()
+            .gap_3()
             .items_center()
             .text_sm()
             .overflow_x_hidden()
@@ -93,12 +95,17 @@ impl RenderOnce for MenuGroupItem {
         if self.active {
             item = item.font_medium()
                 .bg(cx.theme().sidebar_accent)
-                .text_color(cx.theme().sidebar_accent_foreground);
+                .text_color(cx.theme().sidebar_accent_foreground)
+                .border_1()
+                .border_color(cx.theme().sidebar_primary.opacity(0.35));
         } else {
-            item = item.hover(|this| {
-                this.bg(cx.theme().sidebar_accent.opacity(0.8))
-                    .text_color(cx.theme().sidebar_accent_foreground)
-            })
+            item = item
+                .border_1()
+                .border_color(gpui::transparent_black())
+                .hover(|this| {
+                    this.bg(cx.theme().sidebar_accent.opacity(0.5))
+                        .text_color(cx.theme().sidebar_accent_foreground)
+                })
         }
 
         item

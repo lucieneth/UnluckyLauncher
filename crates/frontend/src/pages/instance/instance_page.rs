@@ -10,7 +10,7 @@ use gpui_component::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    entity::{DataEntities, instance::InstanceEntry}, game_output::GameOutputRoot, icon::PandoraIcon, interface_config::InterfaceConfig, pages::{instance::{content_subpage::InstanceContentSubpage, logs_subpage::InstanceLogsSubpage, quickplay_subpage::InstanceQuickplaySubpage, settings_subpage::InstanceSettingsSubpage}, page::Page}, root
+    entity::{DataEntities, instance::InstanceEntry}, game_output::GameOutputRoot, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{instance::{content_subpage::InstanceContentSubpage, logs_subpage::InstanceLogsSubpage, quickplay_subpage::InstanceQuickplaySubpage, settings_subpage::InstanceSettingsSubpage}, page::Page}, root
 };
 
 use super::content_subpage::ContentType;
@@ -50,19 +50,19 @@ impl Page for InstancePage {
 
         let button = match instance.status {
             InstanceStatus::NotRunning => {
-                Button::new("start_instance").success().icon(PandoraIcon::Play).label(t::instance::start::label()).on_click(
+                Button::new("start_instance").success().icon(UnluckyIcon::Play).label(t::instance::start::label()).on_click(
                     move |_, window, cx| {
                         root::start_instance(id, name.clone(), None, &data, window, cx);
                     },
                 ).into_any_element()
             },
             InstanceStatus::Launching => {
-                Button::new("launching").warning().icon(PandoraIcon::Loader).label(t::instance::start::starting()).into_any_element()
+                Button::new("launching").warning().icon(UnluckyIcon::Loader).label(t::instance::start::starting()).into_any_element()
             },
             InstanceStatus::Stopping => {
                 Button::new("stopping")
                     .danger()
-                    .icon(PandoraIcon::Loader)
+                    .icon(UnluckyIcon::Loader)
                     .label(t::instance::start::stopping())
                     .on_click({
                         let backend_handle = data.backend_handle.clone();
@@ -76,7 +76,7 @@ impl Page for InstancePage {
                 ButtonGroup::new("running")
                     .child(Button::new("kill_instance")
                         .danger()
-                        .icon(PandoraIcon::Close)
+                        .icon(UnluckyIcon::Close)
                         .label(t::instance::kill_instance())
                         .on_click({
                             let backend_handle = data.backend_handle.clone();
@@ -86,7 +86,7 @@ impl Page for InstancePage {
                         }))
                     .child(Button::new("start_again")
                         .success()
-                        .icon(PandoraIcon::Play)
+                        .icon(UnluckyIcon::Play)
                         .on_click(move |_, window, cx| {
                             let name = name.clone();
                             let data = data.clone();
@@ -128,7 +128,7 @@ impl Page for InstancePage {
 
         let open_dot_minecraft_button = Button::new("open_dot_minecraft")
             .info()
-            .icon(PandoraIcon::FolderOpen)
+            .icon(UnluckyIcon::FolderOpen)
             .label(t::instance::open_folder())
             .on_click({
             let dot_minecraft = instance.dot_minecraft_folder.clone();

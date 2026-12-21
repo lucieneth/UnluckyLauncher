@@ -765,7 +765,7 @@ impl BackendState {
             return;
         }
 
-        let Some(old_aux_path) = crate::fs::pandora_aux_path(&old_summary.id, &old_summary.name, &replace) else {
+        let Some(old_aux_path) = crate::fs::unlucky_aux_path(&old_summary.id, &old_summary.name, &replace) else {
             return;
         };
 
@@ -778,7 +778,7 @@ impl BackendState {
             return;
         }
 
-        let Some(new_aux_path) = crate::fs::pandora_aux_path(&new_summary.id, &new_summary.name, new_path) else {
+        let Some(new_aux_path) = crate::fs::unlucky_aux_path(&new_summary.id, &new_summary.name, new_path) else {
             _ = std::fs::remove_file(&old_aux_path);
             return;
         };

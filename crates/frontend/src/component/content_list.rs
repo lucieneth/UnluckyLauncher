@@ -15,7 +15,7 @@ use schema::{content::ContentSource, loader::Loader, text_component::FlatTextCom
 use strum::IntoEnumIterator;
 use ustr::Ustr;
 
-use crate::{component::error_alert::ErrorAlert, entity::DataEntities, icon::PandoraIcon, interface_config::{InstanceContentSortKey, InterfaceConfig}, png_render_cache};
+use crate::{component::error_alert::ErrorAlert, entity::DataEntities, icon::UnluckyIcon, interface_config::{InstanceContentSortKey, InterfaceConfig}, png_render_cache};
 
 #[derive(Clone)]
 struct ContentEntryChild {
@@ -140,7 +140,7 @@ impl ContentListDelegate {
         let element_id = summary.filename_hash;
 
         let delete_button = if self.confirming_delete.lock().contains(&element_id) {
-            Button::new(("delete", element_id)).danger().icon(PandoraIcon::Check).on_click({
+            Button::new(("delete", element_id)).danger().icon(UnluckyIcon::Check).on_click({
                 let backend_handle = self.backend_handle.clone();
                 cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
@@ -159,7 +159,7 @@ impl ContentListDelegate {
         } else {
             let confirming_delete = self.confirming_delete.clone();
             let backend_handle = self.backend_handle.clone();
-            Button::new(("delete", element_id)).danger().icon(PandoraIcon::Trash2).on_click(cx.listener(move |this, click: &ClickEvent, _, cx| {
+            Button::new(("delete", element_id)).danger().icon(UnluckyIcon::Trash2).on_click(cx.listener(move |this, click: &ClickEvent, _, cx| {
                 cx.stop_propagation();
                 let delegate = this.delegate();
 
@@ -209,12 +209,12 @@ impl ContentListDelegate {
             bridge::instance::ContentUpdateStatus::Unknown | bridge::instance::ContentUpdateStatus::ManualInstall => {
                 if summary.content_source == ContentSource::Manual {
                     Some(
-                        Button::new(("update", element_id)).warning().icon(PandoraIcon::FileQuestionMark)
+                        Button::new(("update", element_id)).warning().icon(UnluckyIcon::FileQuestionMark)
                             .tooltip(t::instance::content::change_version::installed_manually())
                     )
                 } else {
                     Some(
-                        Button::new(("update", element_id)).icon(PandoraIcon::ArrowLeftRight)
+                        Button::new(("update", element_id)).icon(UnluckyIcon::ArrowLeftRight)
                             .loading(is_loading)
                             .tooltip(t::instance::content::change_version::button(source_name))
                             .on_click(open_change_version.clone())
@@ -223,7 +223,7 @@ impl ContentListDelegate {
             },
             bridge::instance::ContentUpdateStatus::ErrorNotFound => {
                 Some(
-                    Button::new(("update", element_id)).danger().icon(PandoraIcon::TriangleAlert)
+                    Button::new(("update", element_id)).danger().icon(UnluckyIcon::TriangleAlert)
                         .loading(is_loading)
                         .tooltip(t::instance::content::change_version::no_compatible_versions())
                         .on_click(open_change_version.clone())
@@ -231,7 +231,7 @@ impl ContentListDelegate {
             },
             bridge::instance::ContentUpdateStatus::ErrorInvalidHash => {
                 Some(
-                    Button::new(("update", element_id)).danger().icon(PandoraIcon::TriangleAlert)
+                    Button::new(("update", element_id)).danger().icon(UnluckyIcon::TriangleAlert)
                         .loading(is_loading)
                         .tooltip(t::instance::content::update::check::invalid_hash_error())
                         .on_click(open_change_version.clone())
@@ -239,7 +239,7 @@ impl ContentListDelegate {
             },
             bridge::instance::ContentUpdateStatus::AlreadyUpToDate => {
                 Some(
-                    Button::new(("update", element_id)).icon(PandoraIcon::ArrowLeftRight)
+                    Button::new(("update", element_id)).icon(UnluckyIcon::ArrowLeftRight)
                         .loading(is_loading)
                         .tooltip(t::instance::content::change_version::up_to_date())
                         .on_click(open_change_version.clone())
@@ -249,7 +249,7 @@ impl ContentListDelegate {
                 let updating = self.updating.clone();
                 let backend_handle = self.backend_handle.clone();
                 Some(
-                    Button::new(("update", element_id)).success().icon(PandoraIcon::Download)
+                    Button::new(("update", element_id)).success().icon(UnluckyIcon::Download)
                         .loading(is_loading)
                         .tooltip(t::instance::content::change_version::update_available(source_name))
                         .on_click(cx.listener(move |this, click: &ClickEvent, window, cx| {
@@ -283,7 +283,7 @@ impl ContentListDelegate {
         let unzip_button = if summary.content_summary.extra.modpack_files().is_some() {
             Some(Button::new(("unzip", element_id))
                 .outline()
-                .icon(PandoraIcon::PackageOpen)
+                .icon(UnluckyIcon::PackageOpen)
                 .tooltip(t::instance::content::unzip::tooltip())
                 .on_click({
                     let instance_id = self.id;
@@ -337,9 +337,9 @@ impl ContentListDelegate {
 
         let controls = if let Some(expand_index) = expand_index {
             let expand_icon = if self.expanded.load(Ordering::Relaxed) == expand_index {
-                PandoraIcon::ArrowDown
+                UnluckyIcon::ArrowDown
             } else {
-                PandoraIcon::ArrowRight
+                UnluckyIcon::ArrowRight
             };
 
             let expand_control = Button::new(("expand", element_id)).icon(expand_icon).compact().small().info().on_click({

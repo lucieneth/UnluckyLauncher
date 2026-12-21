@@ -1,10 +1,10 @@
 use std::{ffi::OsString, io::{Error, ErrorKind}, os::windows::io::{HandleOrInvalid, OwnedHandle}};
 
-use crate::PandoraArg;
+use crate::UnluckyArg;
 
 use windows::Win32::{Foundation::{DUPLICATE_SAME_ACCESS, DuplicateHandle, GENERIC_READ, GENERIC_WRITE, HANDLE, TRUE}, Security::SECURITY_ATTRIBUTES, Storage::FileSystem::{CreateFileW, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING}, System::{JobObjects::{CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation, SetInformationJobObject}, Threading::GetCurrentProcess}};
 
-pub fn join_windows_shell_arg(args: &[PandoraArg]) -> OsString {
+pub fn join_windows_shell_arg(args: &[UnluckyArg]) -> OsString {
     let mut string = Vec::new();
 
     let mut first = true;
