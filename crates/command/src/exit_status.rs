@@ -46,3 +46,27 @@ impl Debug for UnluckyExitStatus {
         debug.finish()
     }
 }
+
+impl UnluckyExitStatus {
+    /// True when the process exited normally with code 0.
+    #[cfg(windows)]
+    pub fn success(&self) -> bool {
+        self.0 == 0
+    }
+
+    #[cfg(unix)]
+    pub fn success(&self) -> bool {
+        libc::WIFEXITED(self.0) && libc::WEXITSTATUS(self.0) == 0
+    }
+
+    /// The exit code, or `None` when the process was ended by a signal.
+    #[cfg(windows)]
+    pub fn code(&self) -> Option<i32> {
+        Some(self.0 as i32)
+    }
+
+    #[cfg(unix)]
+    pub fn code(&self) -> Option<i32> {
+        libc::WIFEXITED(self.0).then(|| libc::WEXITSTATUS(self.0))
+    }
+}

@@ -45,6 +45,8 @@ impl InstanceEntries {
                 content_states,
                 content: enum_map::EnumMap::from_fn(|_| cx.new(|_| None)),
                 live_game_output: None,
+                launch: None,
+                crash: None,
             };
             instance.title = instance.create_title();
 
@@ -169,6 +171,24 @@ impl InstanceEntries {
         });
     }
 
+    pub fn set_crash(entity: &Entity<Self>, id: InstanceID, crash: Option<InstanceCrash>, cx: &mut App) {
+        if let Some(instance) = entity.read(cx).entries.get(&id).cloned() {
+            instance.update(cx, |instance, cx| {
+                instance.crash = crash;
+                cx.notify();
+            });
+        }
+    }
+
+    pub fn set_launch(entity: &Entity<Self>, id: InstanceID, launch: Option<bridge::modal_action::ModalAction>, cx: &mut App) {
+        if let Some(instance) = entity.read(cx).entries.get(&id).cloned() {
+            instance.update(cx, |instance, cx| {
+                instance.launch = launch;
+                cx.notify();
+            });
+        }
+    }
+
     pub fn set_playtime(entity: &Entity<Self>, id: InstanceID, playtime: InstancePlaytime, cx: &mut App) {
         entity.update(cx, |entries, cx| {
             if let Some(instance) = entries.entries.get_mut(&id) {
@@ -211,6 +231,17 @@ pub struct InstanceEntry {
     pub content_states: ContentStates,
     pub content: enum_map::EnumMap<ContentFolder, Entity<Option<Arc<[InstanceContentSummary]>>>>,
     pub live_game_output: Option<Entity<crate::game_output::GameOutputRoot>>,
+    /// Progress of a launch started from this window, shown inline instead of in a modal.
+    pub launch: Option<bridge::modal_action::ModalAction>,
+    /// Set when the game last exited with an error, until dismissed or relaunched.
+    pub crash: Option<InstanceCrash>,
+}
+
+#[derive(Clone, Debug)]
+pub struct InstanceCrash {
+    pub exit_code: Option<i32>,
+    pub reason: Option<SharedString>,
+    pub crash_report: Option<Arc<Path>>,
 }
 
 #[derive(Clone)]

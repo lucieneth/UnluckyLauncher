@@ -8,7 +8,7 @@ use bridge::{
 };
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Colorize, Disableable, IndexPath, Sizable, Theme, button::{Button, ButtonVariants}, h_flex, list::{List, ListDelegate, ListItem, ListState}, spinner::Spinner, v_flex
+    ActiveTheme as _, Colorize, Disableable, IndexPath, Sizable, Theme, button::{Button, ButtonVariants}, h_flex, list::{List, ListDelegate, ListItem, ListState}, v_flex
 };
 
 use crate::{
@@ -237,12 +237,7 @@ impl ListDelegate for WorldsListDelegate {
         _window: &mut Window,
         cx: &mut Context<ListState<Self>>,
     ) -> impl IntoElement {
-        v_flex()
-            .w_full()
-            .h_1_2()
-            .items_center()
-            .justify_center()
-            .child(Spinner::new().color(cx.theme().muted_foreground).with_size(px(36.0)))
+        div().w_full().pt_2().child(crate::component::skeleton::rows(6, cx))
     }
 
     fn render_item(
@@ -334,12 +329,7 @@ impl ListDelegate for ServersListDelegate {
         _window: &mut Window,
         cx: &mut Context<ListState<Self>>,
     ) -> impl IntoElement {
-        v_flex()
-            .w_full()
-            .h_1_2()
-            .items_center()
-            .justify_center()
-            .child(Spinner::new().color(cx.theme().muted_foreground).with_size(px(36.0)))
+        div().w_full().pt_2().child(crate::component::skeleton::rows(6, cx))
     }
 
     fn render_item(

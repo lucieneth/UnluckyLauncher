@@ -10,12 +10,12 @@ use bridge::{
     modal_action::ModalAction,
 };
 use gpui::{prelude::*, *};
-use gpui_component::{Root, Theme, scroll::ScrollableElement, v_flex};
+use gpui_component::{Root, Theme, WindowExt, scroll::ScrollableElement, v_flex};
 use rustc_hash::FxHashSet;
 use schema::quickplay::QuickplayPreset;
 use ustr::Ustr;
 
-use crate::{Backwards, CloseWindow, Forwards, OpenSettings, entity::DataEntities, game_output::{GameOutput, GameOutputRoot}, interface_config::{InterfaceConfig, LiveGameOutputDisplay}, modals, pages::instance::instance_page::InstanceSubpageType, ui::{LauncherUI, PageType}};
+use crate::{Backwards, CloseWindow, Confirm, Dismiss, Forwards, OpenPalette, OpenSettings, entity::{DataEntities, instance::InstanceEntries}, game_output::{GameOutput, GameOutputRoot}, interface_config::{InterfaceConfig, LiveGameOutputDisplay}, modals, pages::instance::instance_page::InstanceSubpageType, ui::{LauncherUI, PageType}};
 
 pub struct LauncherRootGlobal {
     pub root: Entity<LauncherRoot>,
@@ -89,8 +89,29 @@ impl Render for LauncherRoot {
             .children(dialog_layer)
             .children(notification_layer)
             .track_focus(&self.focus_handle)
+            .key_context("LauncherRoot")
             .on_action(|_: &CloseWindow, window, _| {
                 window.remove_window();
+            })
+            .on_action({
+                let data = self.data.clone();
+                move |_: &OpenPalette, window, cx| {
+                    crate::component::palette::open(&data, window, cx);
+                }
+            })
+            .on_action({
+                let ui = self.ui.clone();
+                move |_: &Dismiss, _, cx| {
+                    ui.update(cx, |ui, cx| ui.dismiss(cx));
+                }
+            })
+            .on_action({
+                let ui = self.ui.clone();
+                move |_: &Confirm, window, cx| {
+                    if !window.has_active_dialog(cx) {
+                        ui.update(cx, |ui, cx| ui.confirm(window, cx));
+                    }
+                }
             })
             .on_action({
                 let data = self.data.clone();
@@ -183,7 +204,15 @@ pub fn start_instance(
     });
 
     let title: SharedString = t::instance::start::title(&name).into();
-    modals::generic::show_modal(window, cx, title, t::instance::start::error().into(), modal_action);
+    InstanceEntries::set_crash(&data.instances, id, None, cx);
+    if matches!(InterfaceConfig::get(cx).main_page, PageType::Quickplay) {
+        // Quickplay shows progress on the Play button. A modal only appears when the
+        // launch needs the user (a sign-in link) or fails.
+        InstanceEntries::set_launch(&data.instances, id, Some(modal_action.clone()), cx);
+        watch_inline_launch(id, title, modal_action, data, window, cx);
+    } else {
+        modals::generic::show_modal(window, cx, title, t::instance::start::error().into(), modal_action);
+    }
 
     let window_handle = window.window_handle();
     let data = data.clone();
@@ -231,6 +260,33 @@ pub fn start_instance(
                     }
                 });
             },
+        }
+    }).detach();
+}
+
+fn watch_inline_launch(id: InstanceID, title: SharedString, modal_action: ModalAction, data: &DataEntities, window: &mut Window, cx: &mut App) {
+    let notify = modal_action.get_notify();
+    let instances = data.instances.clone();
+    window.spawn(cx, async move |cx| {
+        loop {
+            let needs_modal = modal_action.get_visit_url().is_some() || modal_action.get_error_message().is_some();
+            let finished = modal_action.get_finished_at().is_some();
+            if needs_modal || finished {
+                let modal_action = modal_action.clone();
+                let title = title.clone();
+                let instances = instances.clone();
+                _ = cx.update(move |window, cx| {
+                    InstanceEntries::set_launch(&instances, id, None, cx);
+                    if needs_modal {
+                        modals::generic::show_modal(window, cx, title, t::instance::start::error().into(), modal_action);
+                    }
+                });
+                return;
+            }
+            // Wake on progress, and at least a few times a second so the bar stays smooth.
+            let timeout = cx.background_executor().timer(std::time::Duration::from_millis(250));
+            futures::future::select(Box::pin(notify.notified()), Box::pin(timeout)).await;
+            _ = cx.update(|window, _| window.refresh());
         }
     }).detach();
 }

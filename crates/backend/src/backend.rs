@@ -505,6 +505,7 @@ impl BackendState {
     fn check_child_processes(&self) {
         let mut any_process_alive = false;
 
+        let mut crashed = Vec::new();
         let mut instance_state = self.instance_state.write();
         for instance in instance_state.instances.iter_mut() {
             let mut killed = false;
@@ -514,6 +515,9 @@ impl BackendState {
                     Ok(None) => true,
                     Ok(Some(status)) => {
                         log::info!("Child process {} is no longer alive: {}", process.id(), status);
+                        if !status.success() {
+                            crashed.push((instance.id, status.code(), instance.dot_minecraft_path.clone()));
+                        }
                         killed = true;
                         false
                     }
@@ -568,6 +572,14 @@ impl BackendState {
 
             self.restore_mods_folder_if_stopped(instance);
             any_process_alive |= !instance.processes.is_empty() || !instance.closing_processes.is_empty();
+        }
+
+        drop(instance_state);
+
+        for (id, exit_code, dot_minecraft) in crashed.into_iter() {
+            let dot_minecraft: Arc<Path> = dot_minecraft;
+            let (reason, crash_report) = crate::crash_report::find_recent(&dot_minecraft);
+            self.send.send(MessageToFrontend::InstanceCrashed { id, exit_code, reason, crash_report });
         }
 
         self.quit_coordinator.set_can_quit(!any_process_alive);

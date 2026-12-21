@@ -60,7 +60,7 @@ impl AssetSource for Assets {
     }
 }
 
-actions!([Quit, CloseWindow, OpenSettings, Forwards, Backwards, Confirm]);
+actions!([Quit, CloseWindow, OpenSettings, Forwards, Backwards, Confirm, OpenPalette, Dismiss]);
 
 pub fn init_launcher_dir(cx: &mut App, launcher_dir: Arc<Path>) {
     InterfaceConfig::init(cx, launcher_dir.join("interface.json").into());
@@ -160,6 +160,8 @@ pub fn start(
             KeyBinding::new("secondary-[", Backwards, None),
             KeyBinding::new("secondary-]", Forwards, None),
             KeyBinding::new("enter", Confirm, None),
+            KeyBinding::new("secondary-k", OpenPalette, None),
+            KeyBinding::new("escape", Dismiss, Some("LauncherRoot")),
         ]);
 
         cx.on_action(|_: &Quit, cx| {

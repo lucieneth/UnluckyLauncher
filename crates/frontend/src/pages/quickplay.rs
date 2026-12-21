@@ -104,6 +104,25 @@ impl QuickplayPage {
         this
     }
 
+    /// The decoded screenshot behind the hero, if the selected instance has any.
+    pub fn cover(&self, cx: &mut App) -> Option<std::sync::Arc<gpui::RenderImage>> {
+        let instances = self.instances(cx);
+        let entry = self.selected_instance(&instances, cx)?.read(cx).clone();
+        crate::component::covers::cover(&entry, crate::component::covers::HERO_WIDTH, cx)
+    }
+
+    /// Launch the instance shown in the hero, if it is idle.
+    pub fn play_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let instances = self.instances(cx);
+        let Some(entry) = self.selected_instance(&instances, cx) else { return };
+        let entry = entry.read(cx);
+        if entry.status != InstanceStatus::NotRunning || entry.launch.is_some() {
+            return;
+        }
+        let (id, name) = (entry.id, entry.name.clone());
+        root::start_instance(id, name, None, &self.data, window, cx);
+    }
+
     /// Real instances, i.e. everything except the hidden instance used by preset quickplay.
     fn instances(&self, cx: &App) -> Vec<Entity<InstanceEntry>> {
         self.data.instances.read(cx).entries.values()
@@ -333,11 +352,15 @@ impl QuickplayPage {
                 menu.max_h(px(320.)).scrollable(true)
             });
 
-        let play_button = if entry.status == InstanceStatus::NotRunning {
+        let play_button = if let Some(launch) = entry.launch.clone() {
+            render_launch_progress(launch, cx)
+        } else if entry.status == InstanceStatus::Running || entry.status == InstanceStatus::Stopping {
+            render_running(entry, &self.data, cx)
+        } else if entry.status == InstanceStatus::NotRunning {
             let id = entry.id;
             let name = entry.name.clone();
             let data = self.data.clone();
-            lavender_button("quickplay-hero-play", true, move |_, window, cx| {
+            let button = lavender_button("quickplay-hero-play", true, move |_, window, cx| {
                 root::start_instance(id, name.clone(), None, &data, window, cx);
             })
             .h(px(40.))
@@ -347,8 +370,8 @@ impl QuickplayPage {
             .rounded(cx.theme().radius)
             .font_weight(FontWeight::BOLD)
             .child(Icon::new(UnluckyIcon::Play).size_5())
-            .child(SharedString::from(t::instance::play()))
-            .into_any_element()
+            .child(SharedString::from(t::instance::play()));
+            crate::component::depth::glow(button, cx.theme().radius, cx).into_any_element()
         } else {
             render_play_button(entry, usize::MAX, self.data.clone()).large().min_w(px(150.)).into_any_element()
         };
@@ -396,7 +419,8 @@ impl QuickplayPage {
                 .child(h_flex().gap_1p5()
                     .child(Icon::new(UnluckyIcon::Clock).small())
                     .child(played)))
-            .child(h_flex().pt_3().gap_3().child(play_button).child(settings_button))
+            .child(h_flex().pt_3().gap_3().items_center().child(play_button).child(settings_button))
+            .when_some(entry.crash.clone(), |this, crash| this.child(render_crash(entry, crash, &self.data, cx)))
             .into_any_element()
     }
 
@@ -480,9 +504,8 @@ impl QuickplayPage {
             .child(Icon::new(UnluckyIcon::Play).size_4());
 
         let theme = cx.theme();
-        div()
-            .id(("quickplay-world", index))
-            .relative()
+        let card_id = ElementId::NamedInteger("quickplay-world".into(), index as u64);
+        let card = div()
             .w_full()
             .h(px(150.))
             .rounded(theme.radius_lg)
@@ -490,7 +513,6 @@ impl QuickplayPage {
             .border_1()
             .border_color(theme.border)
             .bg(gpui::black().opacity(0.3))
-            .hover(|this| this.border_color(theme.primary.opacity(0.8)))
             .child(image.absolute().inset_0().size_full().rounded(theme.radius_lg).object_fit(ObjectFit::Cover))
             .child(div().absolute().inset_0().rounded(theme.radius_lg).bg(linear_gradient(180.,
                 linear_color_stop(gpui::black().opacity(0.0), 0.35),
@@ -508,8 +530,7 @@ impl QuickplayPage {
                     .min_w_0()
                     .gap_0p5()
                     .child(div()
-                        .font_family(crate::interface_config::HEADING_FONT)
-                        .font_weight(FontWeight::BOLD)
+                        .font_weight(FontWeight::SEMIBOLD)
                         .text_color(gpui::white())
                         .truncate()
                         .child(SharedString::from(world.title.clone())))
@@ -519,7 +540,8 @@ impl QuickplayPage {
                         .truncate()
                         .child(details.join(" · "))))
                 .child(play))
-            .into_any_element()
+            .child(crate::component::depth::top_highlight(theme.radius_lg));
+        crate::component::depth::lift(card_id, card, cx)
     }
 
     fn render_servers(&self, entry: &InstanceEntry, cx: &mut Context<Self>) -> AnyElement {
@@ -600,8 +622,8 @@ impl QuickplayPage {
             None
         };
 
-        h_flex()
-            .id(("quickplay-server", index))
+        let card_id = ElementId::NamedInteger("quickplay-server".into(), index as u64);
+        let row = h_flex()
             .w_full()
             .px_3()
             .py_2p5()
@@ -610,7 +632,6 @@ impl QuickplayPage {
             .border_1()
             .border_color(theme.border)
             .bg(theme.secondary.opacity(0.5))
-            .hover(|this| this.border_color(theme.primary.opacity(0.8)))
             .child(icon.size_11().min_w_11().rounded(theme.radius))
             .child(v_flex()
                 .flex_1()
@@ -642,11 +663,11 @@ impl QuickplayPage {
                 .text_color(color)
                 .child(Icon::new(UnluckyIcon::Signal).small())
                 .child(text)))
-            .child(play)
-            .into_any_element()
+            .child(play);
+        crate::component::depth::lift(card_id, row, cx)
     }
 
-    /// Pandora's preset quickplay: a fresh temporary instance with a preset mod list.
+    /// Unlucky's preset quickplay: a fresh temporary instance with a preset mod list.
     fn render_new_game(&self, cx: &mut Context<Self>) -> AnyElement {
         let (version_dropdown, show_snapshots_button, play) = self.new_game_widgets(cx);
         let theme = cx.theme();
@@ -959,4 +980,151 @@ impl RenderOnce for Preset {
                 .trigger(Icon::new(UnluckyIcon::Info).size_4())
                 .child(description))
     }
+}
+
+
+/// The Play button while a launch is in progress: current step, a bar and a cancel button.
+fn render_launch_progress(launch: bridge::modal_action::ModalAction, cx: &App) -> AnyElement {
+    let theme = cx.theme();
+    let (title, amount) = launch.write_trackers(|trackers| {
+        trackers.iter().rev()
+            .find(|t| t.get_finished_at().is_none())
+            .or(trackers.last())
+            .map(|t| (SharedString::from(t.get_title()), t.get_float()))
+    }).unwrap_or_else(|| (t::quickplay::launch::preparing().into(), None));
+
+    let bar = match amount {
+        Some(amount) => div()
+            .h_full()
+            .w(relative(amount.clamp(0.02, 1.0)))
+            .rounded_full()
+            .bg(rgb(0xc4b5fd))
+            .into_any_element(),
+        // Unknown length: a short segment sweeps across.
+        None => div()
+            .absolute()
+            .h_full()
+            .w(relative(0.3))
+            .rounded_full()
+            .bg(rgb(0xc4b5fd))
+            .with_animation("launch-indeterminate", Animation::new(Duration::from_millis(1400)).repeat()
+                .with_easing(ease_in_out), |this, t| this.left(relative(-0.3 + 1.3 * t)))
+            .into_any_element(),
+    };
+
+    let cancel = {
+        let launch = launch.clone();
+        Button::new("quickplay-cancel-launch")
+            .small()
+            .ghost()
+            .icon(UnluckyIcon::Close)
+            .tooltip(t::quickplay::launch::cancel())
+            .on_click(move |_, _, _| launch.request_cancel.cancel())
+    };
+
+    h_flex()
+        .h(px(40.))
+        .w(px(260.))
+        .pl_4()
+        .pr_1()
+        .gap_3()
+        .rounded(theme.radius)
+        .bg(gpui::black().opacity(0.45))
+        .border_1()
+        .border_color(Hsla::from(rgb(0xc4b5fd)).opacity(0.4))
+        .child(v_flex()
+            .flex_1()
+            .min_w_0()
+            .gap_1()
+            .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).truncate().child(title))
+            .child(div().relative().overflow_hidden().h(px(4.)).w_full().rounded_full().bg(gpui::white().opacity(0.15)).child(bar)))
+        .child(cancel)
+        .into_any_element()
+}
+
+fn format_session(secs: u64) -> String {
+    format!("{}:{:02}:{:02}", secs / 3600, (secs / 60) % 60, secs % 60)
+}
+
+/// Shown instead of Play while the game runs: a live session clock and a stop button.
+fn render_running(entry: &InstanceEntry, data: &DataEntities, cx: &App) -> AnyElement {
+    let theme = cx.theme();
+    let stopping = entry.status == InstanceStatus::Stopping;
+    let id = entry.id;
+    let pulse = div()
+        .size(px(8.))
+        .rounded_full()
+        .bg(rgb(0x4ade80))
+        .with_animation("running-pulse", Animation::new(Duration::from_millis(1600)).repeat()
+            .with_easing(pulsating_between(0.45, 1.0)), |this, t| this.opacity(t));
+    let label: SharedString = if stopping {
+        t::quickplay::running::stopping().into()
+    } else {
+        t::quickplay::running::playing(&format_session(entry.playtime.current_session_secs)).into()
+    };
+    h_flex()
+        .h(px(40.))
+        .pl_4()
+        .pr_1()
+        .gap_3()
+        .rounded(theme.radius)
+        .bg(gpui::black().opacity(0.45))
+        .border_1()
+        .border_color(Hsla::from(rgb(0x4ade80)).opacity(0.35))
+        .child(pulse)
+        .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).font_features(FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]))).child(label))
+        .child(Button::new("quickplay-stop")
+            .small()
+            .danger()
+            .icon(UnluckyIcon::CircleX)
+            .label(t::quickplay::running::stop())
+            .disabled(stopping)
+            .on_click({
+                let backend_handle = data.backend_handle.clone();
+                move |_, _, _| backend_handle.send(MessageToBackend::KillInstance { id })
+            }))
+        .into_any_element()
+}
+
+fn render_crash(entry: &InstanceEntry, crash: crate::entity::instance::InstanceCrash, data: &DataEntities, cx: &App) -> AnyElement {
+    let theme = cx.theme();
+    let id = entry.id;
+    let name = entry.name.clone();
+    let detail: SharedString = match (&crash.reason, crash.exit_code) {
+        (Some(reason), _) => reason.clone(),
+        (None, Some(code)) => format!("{} · {}", t::quickplay::crash::exit_code(code), t::quickplay::crash::unknown()).into(),
+        (None, None) => t::quickplay::crash::unknown().into(),
+    };
+    let report = crash.crash_report.clone();
+    let instances = data.instances.clone();
+    v_flex()
+        .mt_3()
+        .max_w(px(560.))
+        .p_4()
+        .gap_2()
+        .rounded(theme.radius_lg)
+        .bg(Hsla::from(rgb(0x2a0f1a)).opacity(0.85))
+        .border_1()
+        .border_color(theme.danger.opacity(0.5))
+        .child(h_flex().gap_2().items_center()
+            .child(Icon::new(UnluckyIcon::TriangleAlert).text_color(theme.danger))
+            .child(div().font_weight(FontWeight::BOLD).child(SharedString::from(t::quickplay::crash::title()))))
+        .child(div().text_sm().text_color(gpui::white().opacity(0.8)).line_clamp(3).child(detail))
+        .child(h_flex().gap_2().pt_1()
+            .child(Button::new("crash-view-log").small().outline().icon(UnluckyIcon::Scroll)
+                .label(t::quickplay::crash::view_log())
+                .on_click(move |_, window, cx| {
+                    InterfaceConfig::get_mut(cx).instance_subpage = crate::pages::instance::instance_page::InstanceSubpageType::Logs;
+                    root::switch_page(ui::PageType::InstancePage { name: name.clone() }, &[ui::PageType::Quickplay], window, cx);
+                }))
+            .when_some(report, |this, report| this.child(Button::new("crash-open-report").small().ghost()
+                .icon(UnluckyIcon::File)
+                .label(t::quickplay::crash::open_report())
+                .on_click(move |_, _, cx| cx.open_with_system(&report))))
+            .child(Button::new("crash-dismiss").small().ghost()
+                .label(t::quickplay::crash::dismiss())
+                .on_click(move |_, _, cx| {
+                    crate::entity::instance::InstanceEntries::set_crash(&instances, id, None, cx);
+                })))
+        .into_any_element()
 }

@@ -5274,3 +5274,84 @@ en = "Import"
 
 [quickplay.welcome.bring.browse]
 en = "Browse modpacks"
+
+[quickplay.launch.preparing]
+en = "Preparing"
+
+[quickplay.launch.cancel]
+en = "Cancel launch"
+
+[quickplay.running.playing]
+en = "Playing · ${time: &str}"
+
+[quickplay.running.stop]
+en = "Stop"
+
+[quickplay.running.stopping]
+en = "Stopping…"
+
+[quickplay.crash.title]
+en = "The game crashed"
+
+[quickplay.crash.exit_code]
+en = "Exited with code ${code: i32}"
+
+[quickplay.crash.unknown]
+en = "No crash report was written. The game log usually shows what went wrong."
+
+[quickplay.crash.view_log]
+en = "View log"
+
+[quickplay.crash.open_report]
+en = "Open crash report"
+
+[quickplay.crash.dismiss]
+en = "Dismiss"
+
+[instance.cover.choose]
+en = "Choose cover"
+
+[instance.cover.title]
+en = "Cover for ${name: &str}"
+
+[instance.cover.newest]
+en = "Newest screenshot"
+
+[instance.cover.loading]
+en = "Looking for screenshots…"
+
+[instance.cover.empty_title]
+en = "No screenshots yet"
+
+[instance.cover.empty_hint]
+en = "Press F2 in game. Your newest screenshot becomes this instance's cover."
+
+[palette.placeholder]
+en = "Search pages, instances and actions…"
+
+[palette.play]
+en = "Play ${name: &str}"
+
+[palette.open]
+en = "Open ${name: &str}"
+
+[palette.new_instance]
+en = "New instance"
+
+[palette.empty]
+en = "Nothing matches"
+
+[palette.footer]
+en = "↑↓ choose · Enter run · Esc close"
+
+[palette.kind.launch]
+en = "Launch"
+
+[palette.kind.page]
+en = "Page"
+
+[palette.kind.action]
+en = "Action"
+
+[palette.kind.instance]
+en = "Instance"

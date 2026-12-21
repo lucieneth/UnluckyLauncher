@@ -1,6 +1,6 @@
 use std::{collections::VecDeque, sync::Arc};
 
-use crate::component::{backdrop::{Backdrop, BACKDROPS}, motion};
+use crate::component::{backdrop::{Backdrop, BackdropSource, BACKDROPS}, motion};
 
 use gpui::{prelude::*, *};
 use gpui_component::{
@@ -120,11 +120,15 @@ impl LauncherPage {
             })
         }
 
-        let backdrop = match self {
-            LauncherPage::Quickplay(_) | LauncherPage::Modrinth(_) | LauncherPage::Curseforge(_)
-            | LauncherPage::Import(_) | LauncherPage::Syncing(_) => Some(ui.backdrop_index),
+        let bundled = BackdropSource::Bundled(ui.backdrop_index);
+        let backdrop = match &self {
+            // Quickplay shows the selected instance's own screenshot when it has one.
+            LauncherPage::Quickplay(page) => Some(page.update(cx, |page, cx| page.cover(cx)).map_or(bundled, BackdropSource::Cover)),
+            LauncherPage::Modrinth(_) | LauncherPage::Curseforge(_)
+            | LauncherPage::Import(_) | LauncherPage::Syncing(_) => Some(bundled),
             _ => None,
         };
+        let has_backdrop = backdrop.is_some();
         ui.backdrop.update(cx, |art, cx| art.show(backdrop, cx));
         let (scrollable, controls, page) = match self {
             LauncherPage::Quickplay(entity) => process(entity, window, cx),
@@ -145,7 +149,7 @@ impl LauncherPage {
             controls,
             update: ui.update.clone(),
             send: ui.data.backend_handle.clone(),
-            borderless: backdrop.is_some(),
+            borderless: has_backdrop,
         };
 
         let content = if scrollable {
@@ -169,6 +173,24 @@ impl LauncherUI {
         let Some((started, from)) = self.account_transition else { return target };
         let t = motion::progress(started, motion::PANEL, false);
         from + (target - from) * motion::ease_out(t)
+    }
+
+    /// Esc: close the account panel.
+    pub fn dismiss(&mut self, cx: &mut Context<Self>) {
+        if self.account_panel_open {
+            self.set_accounts_open(false);
+            cx.notify();
+        }
+    }
+
+    /// Enter with nothing focused: on Quickplay, launch the instance in the hero.
+    pub fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.account_panel_open {
+            return;
+        }
+        if let LauncherPage::Quickplay(page) = &self.page {
+            page.update(cx, |page, cx| page.play_selected(window, cx));
+        }
     }
 
     fn set_accounts_open(&mut self, open: bool) {

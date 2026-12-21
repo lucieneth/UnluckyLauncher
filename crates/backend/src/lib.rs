@@ -7,6 +7,7 @@ pub use backend::*;
 
 mod backend_filesystem;
 mod backend_handler;
+mod crash_report;
 mod account;
 mod arcfactory;
 mod curseforge_manual_download;

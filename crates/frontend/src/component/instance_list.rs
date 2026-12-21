@@ -251,7 +251,9 @@ impl InstanceList {
         );
         let playtime = crate::pages::instance::quickplay_subpage::format_playtime(item.playtime.total_secs);
 
-        let play_button = render_play_button(item, usize::MAX - index, self.data.clone()).large().min_w_32();
+        let play_button = super::depth::glow(
+            render_play_button(item, usize::MAX - index, self.data.clone()).large().min_w_32(),
+            cx.theme().radius, cx);
         let view_button = Button::new(("hero-view", index))
             .large()
             .outline()
@@ -264,6 +266,7 @@ impl InstanceList {
                 }
             });
 
+        let art = instance_art(item, true, cx);
         let theme = cx.theme();
         Some(h_flex()
             .w_full()
@@ -276,7 +279,9 @@ impl InstanceList {
             .overflow_hidden()
             .border_1()
             .border_color(theme.border)
-            .child(instance_art(&item.name, true, cx))
+            .shadow(super::depth::shadows(0.6))
+            .child(art)
+            .child(super::depth::top_highlight(theme.radius_lg))
             .child(div().absolute().inset_0().rounded(theme.radius_lg)
                 .bg(linear_gradient(90.,
                     linear_color_stop(rgb(0x101530).opacity(0.94), 0.),
@@ -325,7 +330,7 @@ impl InstanceList {
             item.configuration.minecraft_version.as_str(),
         );
 
-        let icon = render_instance_icon(item, 64, cx);
+        let icon = render_instance_icon(item, 28, cx);
 
         let play_button = render_play_button(item, index, self.data.clone());
 
@@ -338,6 +343,12 @@ impl InstanceList {
                 let data = self.data.clone();
                 move |this, _window, _cx| {
                     this
+                        .item(PopupMenuItem::new(t::instance::cover::choose()).on_click({
+                            let instance = instance.clone();
+                            move |_, window, cx| {
+                                crate::modals::choose_cover::open(&instance, window, cx);
+                            }
+                        }))
                         .item(PopupMenuItem::new("Move to Group").on_click({
                             let instance_id = instance.id;
                             let instance_name = instance.name.clone();
@@ -351,28 +362,31 @@ impl InstanceList {
                 }
             });
 
+        let art = instance_art(item, false, cx);
         let theme = cx.theme();
         let playtime = crate::pages::instance::quickplay_subpage::format_playtime(item.playtime.total_secs);
-        v_flex()
-            .id(("instance-card", index))
+        let radius = theme.radius_lg;
+        let card_id = ElementId::NamedInteger("instance-card".into(), index as u64);
+        let veil = super::depth::art_veil(card_id.clone(), radius, cx);
+        let theme = cx.theme();
+        let card = v_flex()
             .flex_1()
             .w_full()
             .min_w_64()
-            .rounded(theme.radius_lg)
-            .overflow_hidden()
+            .rounded(radius)
             .border_1()
             .border_color(theme.border)
             .bg(theme.popover)
-            .hover(|this| this.border_color(theme.primary.opacity(0.6)))
             .child(div()
                 .relative()
                 .h(px(124.))
                 .w_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(instance_art(&item.name, false, cx))
-                .child(div().rounded(theme.radius_lg).p_2().bg(gpui::black().opacity(0.42)).child(icon))
+                .rounded_tl(radius)
+                .rounded_tr(radius)
+                .overflow_hidden()
+                .child(art)
+                .child(veil)
+                .child(div().absolute().left_2().bottom_2().rounded(theme.radius).p_1().bg(gpui::black().opacity(0.45)).child(icon))
                 .child(div().absolute().right_2().top_2().rounded(theme.radius).bg(gpui::black().opacity(0.55)).child(menu)))
             .child(v_flex()
                 .p_3()
@@ -380,7 +394,7 @@ impl InstanceList {
                 .child(v_flex()
                     .truncate()
                     .w_full()
-                    .child(div().font_family(crate::interface_config::HEADING_FONT).font_semibold().truncate().child(item.name.clone()))
+                    .child(div().font_semibold().truncate().child(item.name.clone()))
                     .child(h_flex()
                         .justify_between()
                         .text_xs()
@@ -397,20 +411,39 @@ impl InstanceList {
                                 &[ui::PageType::Instances], window, cx);
                         }
                     }))))
-            .into_any_element()
+            .child(super::depth::top_highlight(radius));
+        super::depth::lift(card_id, card, cx)
     }
 }
 
-/// Keep a stable panorama for each instance across launches and list reordering.
-fn instance_art(name: &str, hero: bool, cx: &App) -> impl IntoElement {
-    let index = name.bytes().fold(0usize, |n, b| n.wrapping_mul(31).wrapping_add(b as usize));
-    let offset = if hero { 0 } else { 1 };
-    let path = super::backdrop::BACKDROPS[(index % super::backdrop::BACKDROPS.len() + offset) % super::backdrop::BACKDROPS.len()];
+/// The instance's own screenshot when it has one, otherwise a stable bundled panorama.
+fn instance_art(item: &InstanceEntry, hero: bool, cx: &mut App) -> AnyElement {
     let radius = cx.theme().radius_lg;
-    gpui::img(ImageSource::Resource(Resource::Embedded(path.into())))
+    let width = if hero { super::covers::HERO_WIDTH } else { super::covers::CARD_WIDTH };
+    let round = move |img: Img| img
         .absolute().inset_0().size_full().object_fit(ObjectFit::Cover)
         .rounded_tl(radius).rounded_tr(radius)
-        .when(hero, |img| img.rounded_bl(radius).rounded_br(radius))
+        .when(hero, |img| img.rounded_bl(radius).rounded_br(radius));
+
+    if let Some(path) = super::covers::cover_path(item, cx) {
+        if let Some(image) = super::covers::thumbnail(&path, width, cx) {
+            let id = SharedString::from(format!("cover-{}-{}", hero, path.display()));
+            let reduced = cx.reduce_motion();
+            return round(gpui::img(image))
+                .with_animation(ElementId::Name(id),
+                    Animation::new(if reduced { std::time::Duration::from_millis(1) } else { super::motion::SWAP })
+                        .with_easing(super::motion::ease_out),
+                    |img, t| img.opacity(t))
+                .into_any_element();
+        }
+    }
+
+    let name = &item.name;
+    let index = name.bytes().fold(0usize, |n, b| n.wrapping_mul(31).wrapping_add(b as usize));
+    let offset = if hero { 0 } else { 1 };
+    let backdrops = super::backdrop::BACKDROPS;
+    let path = backdrops[(index % backdrops.len() + offset) % backdrops.len()];
+    round(gpui::img(ImageSource::Resource(Resource::Embedded(path.into())))).into_any_element()
 }
 
 /// Instance icon (custom PNG or fallback SVG) at the given pixel size.

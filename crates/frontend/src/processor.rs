@@ -127,6 +127,14 @@ impl Processor {
                     cx,
                 );
             },
+            MessageToFrontend::InstanceCrashed { id, exit_code, reason, crash_report } => {
+                log::warn!("Instance {id:?} exited with {exit_code:?}: {reason:?}");
+                InstanceEntries::set_crash(&self.data.instances, id, Some(crate::entity::instance::InstanceCrash {
+                    exit_code,
+                    reason: reason.map(|r| r.as_ref().to_string().into()),
+                    crash_report,
+                }), cx);
+            },
             MessageToFrontend::InstancePlaytimeUpdated { id, playtime } => {
                 InstanceEntries::set_playtime(&self.data.instances, id, playtime, cx);
             },

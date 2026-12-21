@@ -1,6 +1,10 @@
 pub(crate) mod backdrop;
 pub mod clipped_element;
 pub mod content_list;
+pub(crate) mod covers;
+pub(crate) mod depth;
+pub(crate) mod skeleton;
+pub(crate) mod palette;
 pub mod error_alert;
 pub mod generic_title_bar;
 pub mod horizontal_sections;

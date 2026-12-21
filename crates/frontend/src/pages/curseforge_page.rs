@@ -472,14 +472,15 @@ impl CurseforgeSearchPage {
                         return div()
                             .pr_3()
                             .pt_3()
-                            .child(Skeleton::new().w_full().h(px(28.0 * 4.0)).rounded_lg());
+                            .child(crate::component::skeleton::result_card(index, cx));
                     }
                 };
 
 
                 let image = if let Some(logo) = &hit.logo && !logo.thumbnail_url.is_empty() {
                     gpui::img(SharedUri::from(logo.thumbnail_url.clone()))
-                        .with_fallback(|| Skeleton::new().rounded_lg().size_16().into_any_element())
+                        .with_loading(|| Skeleton::new().rounded_lg().size_16().into_any_element())
+                        .with_fallback(|| gpui::img(ImageSource::Resource(Resource::Embedded("images/default_mod.png".into()))).size_16().into_any_element())
                 } else {
                     gpui::img(ImageSource::Resource(Resource::Embedded(
                         "images/default_mod.png".into(),
@@ -645,7 +646,7 @@ impl CurseforgeSearchPage {
                                     .items_end()
                                     .line_clamp(1)
                                     .text_lg()
-                                    .child(div().font_family(crate::interface_config::HEADING_FONT).font_weight(FontWeight::BOLD).child(name))
+                                    .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(name))
                                     .child(author_line),
                             )
                             .child(

@@ -369,6 +369,14 @@ pub enum MessageToFrontend {
         id: InstanceID,
         playtime: InstancePlaytime,
     },
+    /// The game exited on its own with a failure exit code.
+    InstanceCrashed {
+        id: InstanceID,
+        exit_code: Option<i32>,
+        /// Short human readable cause taken from the newest crash report, if any.
+        reason: Option<Arc<str>>,
+        crash_report: Option<Arc<Path>>,
+    },
     InstanceWorldsUpdated {
         id: InstanceID,
         worlds: Arc<[InstanceWorldSummary]>,
