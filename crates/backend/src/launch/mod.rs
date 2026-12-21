@@ -629,7 +629,7 @@ impl Launcher {
                 if let Some(sha1) = &artifact.sha1 {
                     let mut expected_hash = [0u8; 20];
                     if hex::decode_to_slice(sha1.as_str(), &mut expected_hash).is_ok() {
-                        if crate::fs::check_sha1_hash(&path, expected_hash).unwrap_or(false) {
+                        if crate::verify_cache::check_sha1_hash(&path, expected_hash).unwrap_or(false) {
                             return None;
                         }
                     };
@@ -1113,7 +1113,7 @@ impl Launcher {
         let valid_hash_on_disk = {
             let path = path.clone();
             tokio::task::spawn_blocking(move || {
-                crate::fs::check_sha1_hash(&path, expected_hash).unwrap_or(false)
+                crate::verify_cache::check_sha1_hash(&path, expected_hash).unwrap_or(false)
             }).await.unwrap()
         };
 
@@ -1179,7 +1179,7 @@ impl Launcher {
                     return false;
                 };
 
-                if !crate::fs::check_sha1_hash(Path::new(&key), expected_hash).unwrap_or(false) {
+                if !crate::verify_cache::check_sha1_hash(Path::new(&key), expected_hash).unwrap_or(false) {
                     return false;
                 }
             }
@@ -1464,7 +1464,7 @@ async fn do_java_runtime_load(
                         let path = path.clone();
                         let permit = disk_semaphore.acquire().await.unwrap();
                         let result = tokio::task::spawn_blocking(move || {
-                            crate::fs::check_sha1_hash(&path, expected_hash).unwrap_or(false)
+                            crate::verify_cache::check_sha1_hash(&path, expected_hash).unwrap_or(false)
                         }).await.unwrap();
                         drop(permit);
                         result
@@ -1664,7 +1664,7 @@ async fn do_asset_objects_load(
                 let path = path.clone();
                 let permit = disk_semaphore.acquire().await.unwrap();
                 let result = tokio::task::spawn_blocking(move || {
-                    crate::fs::check_sha1_hash(&path, expected_hash).unwrap_or(false)
+                    crate::verify_cache::check_sha1_hash(&path, expected_hash).unwrap_or(false)
                 }).await.unwrap();
                 drop(permit);
                 result
@@ -1785,7 +1785,7 @@ async fn do_libraries_load(
                 let artifact_path = artifact_path.clone();
                 let permit = disk_semaphore.acquire().await.unwrap();
                 let result = tokio::task::spawn_blocking(move || {
-                    crate::fs::check_sha1_hash(&artifact_path, expected_hash).unwrap_or(false)
+                    crate::verify_cache::check_sha1_hash(&artifact_path, expected_hash).unwrap_or(false)
                 }).await.unwrap();
                 drop(permit);
                 result

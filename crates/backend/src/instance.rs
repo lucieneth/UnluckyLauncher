@@ -716,28 +716,26 @@ impl Instance {
             return Vec::new();
         };
 
-        let mut summaries = Vec::with_capacity(32);
-
-        // todo: multithread?
-
+        let mut file_names = Vec::with_capacity(32);
         for entry in directory {
             let Ok(entry) = entry else {
                 log::error!("Error reading file in content folder: {:?}", entry.unwrap_err());
                 continue;
             };
-
-            let file_name = entry.file_name();
-            let Some(file_name) = file_name.to_str() else {
-                continue;
-            };
-            let Some(relative_path) = SafePath::new(file_name) else {
-                continue;
-            };
-
-            if let Some(summary) = create_instance_content_summary(folder, content_folder, relative_path, &mod_metadata_manager, for_loader, for_version) {
-                summaries.push(summary);
+            if let Ok(file_name) = entry.file_name().into_string() {
+                file_names.push(file_name);
             }
         }
+
+        // Hashing and reading jar metadata is independent per file, so spread it over cores.
+        use rayon::prelude::*;
+        let mut summaries: Vec<InstanceContentSummary> = file_names
+            .par_iter()
+            .filter_map(|file_name| {
+                let relative_path = SafePath::new(file_name)?;
+                create_instance_content_summary(folder, content_folder, relative_path, &mod_metadata_manager, for_loader, for_version)
+            })
+            .collect();
 
         summaries.sort_by(|a, b| {
             a.content_summary.id.cmp(&b.content_summary.id)
@@ -1070,7 +1068,7 @@ fn create_instance_content_summary(folder: &Path, folder_type: ContentFolder, re
         0
     };
 
-    let summary = mod_metadata_manager.get_file(&mut file, metadata, path.extension());
+    let summary = mod_metadata_manager.get_file(&path, &mut file, metadata, path.extension());
 
     let filename_without_disabled = if !enabled {
         &filename[..filename.len()-".disabled".len()]

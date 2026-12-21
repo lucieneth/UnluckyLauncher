@@ -75,7 +75,8 @@ pub fn unique_name<'a>(parent: &Path, original_name: &'a str, is_dir: bool) -> C
 }
 
 pub(crate) fn get_sha1_hash(path: &Path) -> std::io::Result<[u8; 20]> {
-    let mut file = std::fs::File::open(path)?;
+    // 256 KB reads instead of io::copy's default 8 KB: far fewer syscalls on big jars.
+    let mut file = std::io::BufReader::with_capacity(256 * 1024, std::fs::File::open(path)?);
     let mut hasher = Sha1::new();
     let _ = std::io::copy(&mut file, &mut hasher)?;
     Ok(hasher.finalize().try_into().expect("expected sha1 hash to be 20 bytes"))

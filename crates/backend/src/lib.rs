@@ -15,6 +15,7 @@ mod directories;
 mod duplicate;
 mod export;
 mod fs;
+mod verify_cache;
 mod install_content;
 mod instance;
 mod java_manifest;

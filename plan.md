@@ -78,24 +78,30 @@ a skins page, and a sandbox. Rebuilding all of that would have taken months.
 
 Measure before and after each one (baseline above). Order = expected impact.
 
-- [ ] **O1 Backend stalls on long handlers.** `backend.rs` `handle()` awaits
+- [x] **O1 Backend stalls on long handlers.** `backend.rs` `handle()` awaits
       `handle_message` inline in the `select!` loop, so StartInstance,
       StartQuickplayInstance, login_flow (waits minutes for OAuth),
       UpdateCheck, UpdateContent, UnzipModpack, DownloadAllMetadata,
       UploadLogFile, Set skin/cape, ImportFromOtherLauncher, RenameInstance
       block watcher events and the 1s tick. `tokio::spawn` them like
       InstallContent already is; add a per-instance guard against double launch.
-- [ ] **O2 Every launch re-hashes Java runtime, assets and libraries**
+      Done: `is_long_running` in `backend.rs` spawns them (launch is already
+      guarded by `launch_keepalive`); main runtime now has 2-4 workers.
+- [x] **O2 Every launch re-hashes Java runtime, assets and libraries**
       (`launch/mod.rs` ~1421-1844, `check_sha1_hash`). Store a "verified"
       marker per asset index / library set / runtime and check only existence
       and size; full SHA1 only on first install or "Repair instance". Create
       the 256 asset prefix dirs once; stream downloads to disk instead of
       `response.bytes()`.
-- [ ] **O3 Mod jars hashed and parsed serially on each scan, no persisted
+      Done: `verify_cache.rs` keeps (path, size, mtime) → sha1 in
+      `verified_files.json`. Still open: stream downloads, asset prefix dirs.
+- [x] **O3 Mod jars hashed and parsed serially on each scan, no persisted
       cache** (`instance.rs` `load_content_all` has `// todo: multithread?`;
       `mod_metadata.rs` `get_file`). Persist (path, size, mtime) → sha1,
       parallelize with rayon, 256 KB read buffer. Also `get_file` does
       `std::io::copy(..).ok().unwrap()`: a read error panics.
+      Done: hashes go through `verify_cache`, rayon in `load_content_all`,
+      read error returns the unknown summary.
 - [ ] **O4 Startup blocks before first window**: `main.rs` runs
       `backend::start` (config, keyring, whole CurseForge cache, all instances
       incl. icon.png) before `frontend::start`; tokio has `worker_threads(1)`
@@ -108,15 +114,17 @@ Measure before and after each one (baseline above). Order = expected impact.
 - [ ] **O6 Content install**: blocking `File::create`/`write_all` in the async
       download loop and a second hash via `get_path` right after download
       (`install_content.rs`). Reuse the known hash.
-- [ ] **O7 Icons decoded on the UI thread, cache expiry 1 s**
+- [x] **O7 Icons decoded on the UI thread, cache expiry 1 s**
       (`png_render_cache.rs` `EXPIRY_SECONDS = 1`). Decode on the background
       executor, size-bounded LRU, cheaper resize filter.
+      Done: background decode with blank placeholder, 30 s expiry, CatmullRom.
+      No size bound yet (entries still expire after 30 s unused).
 - [ ] **O8 Release profile**: `lto = "fat"`, strip debug info for shipping.
       `panic = "abort"` only after checking `catch_unwind` in `log_reader.rs`.
 - [ ] **O9 1 s tick**: `check_child_processes` stats `original_mods` for
       every instance; playtime update + `cx.notify()` every second per
       running instance.
-- [ ] **O10 Small stuff**: `fs.rs` `get_sha1_hash` 8 KB buffer; content list
+- [ ] **O10 Small stuff**: ~~`fs.rs` `get_sha1_hash` 8 KB buffer~~ (now 256 KB); content list
       re-lowercases and clones on update (`content_list.rs`); instance cards
       regrouped every render (`instance_list.rs`); interface config serialized
       on the main thread.

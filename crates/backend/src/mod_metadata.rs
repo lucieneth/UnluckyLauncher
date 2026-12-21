@@ -268,13 +268,28 @@ impl ModMetadataManager {
             return UNKNOWN_CONTENT_SUMMARY.clone();
         };
         let metadata = file.metadata().ok();
-        self.get_file(&mut file, metadata, path.extension())
+        self.get_file(path, &mut file, metadata, path.extension())
     }
 
-    pub fn get_file(self: &Arc<Self>, file: &mut std::fs::File, metadata: Option<std::fs::Metadata>, extension: Option<&OsStr>) -> Arc<ContentSummary> {
-        let mut hasher = Sha1::new();
-        let _ = std::io::copy(file, &mut hasher).ok().unwrap();
-        let actual_hash: [u8; 20] = hasher.finalize().into();
+    pub fn get_file(self: &Arc<Self>, path: &Path, file: &mut std::fs::File, metadata: Option<std::fs::Metadata>, extension: Option<&OsStr>) -> Arc<ContentSummary> {
+        // Unchanged files (same size and mtime) reuse their hash from the persisted cache
+        // instead of being read in full on every launcher start.
+        let actual_hash = match metadata.as_ref().and_then(|m| crate::verify_cache::known_sha1(path, m)) {
+            Some(hash) => hash,
+            None => {
+                let mut hasher = Sha1::new();
+                let mut reader = std::io::BufReader::with_capacity(256 * 1024, &mut *file);
+                if let Err(err) = std::io::copy(&mut reader, &mut hasher) {
+                    log::warn!("Unable to read {path:?}: {err}");
+                    return UNKNOWN_CONTENT_SUMMARY.clone();
+                }
+                let hash: [u8; 20] = hasher.finalize().into();
+                if let Some(m) = metadata.as_ref() {
+                    crate::verify_cache::remember_sha1(path, m, hash);
+                }
+                hash
+            },
+        };
 
         if let Some(summary) = self.by_hash.read().get(&actual_hash) {
             return summary.clone();

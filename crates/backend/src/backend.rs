@@ -10,7 +10,7 @@ use auth::{
     serve_redirect::{self, ProcessAuthorizationError},
 };
 use bridge::{
-    handle::{BackendHandle, BackendReceiver, FrontendHandle}, install::{ContentDownload, ContentInstall, ContentInstallFile, ContentInstallPath}, instance::{ContentFolder, ContentType, InstanceContentSummary, InstanceID, InstancePath, ModpackFile, ModpackFileSource}, manual_download::ManualCurseforgeDownload, message::{EmbeddedOrRaw, MessageToFrontend}, modal_action::{ModalAction, ModalActionVisitUrl, ProgressTracker, ProgressTrackerFinishType}, quit::QuitCoordinator, safe_path::SafePath
+    handle::{BackendHandle, BackendReceiver, FrontendHandle}, install::{ContentDownload, ContentInstall, ContentInstallFile, ContentInstallPath}, instance::{ContentFolder, ContentType, InstanceContentSummary, InstanceID, InstancePath, ModpackFile, ModpackFileSource}, manual_download::ManualCurseforgeDownload, message::{EmbeddedOrRaw, MessageToBackend, MessageToFrontend}, modal_action::{ModalAction, ModalActionVisitUrl, ProgressTracker, ProgressTrackerFinishType}, quit::QuitCoordinator, safe_path::SafePath
 };
 use image::ImageFormat;
 use indexmap::IndexSet;
@@ -109,6 +109,7 @@ impl HttpClientProvider {
 
 pub fn start(runtime: tokio::runtime::Runtime, launcher_dir: Arc<Path>, send: FrontendHandle, self_handle: BackendHandle, recv: BackendReceiver, quit_handler: QuitCoordinator) {
     let directories = Arc::new(LauncherDirectories::new(launcher_dir));
+    crate::verify_cache::init(directories.root_launcher_dir.join("verified_files.json"));
     let secret_storage = Arc::new(OnceCell::new());
 
     let mut config: Persistent<BackendConfig> = Persistent::load(directories.config_json.clone());
@@ -462,7 +463,16 @@ impl BackendState {
             tokio::select! {
                 message = backend_recv.recv() => {
                     if let Some(message) = message {
-                        self.handle_message(message).await;
+                        if is_long_running(&message) {
+                            // Long handlers (launch, login, updates, uploads...) would otherwise
+                            // stall filesystem events, the tick and every other message.
+                            let backend = self.clone();
+                            tokio::task::spawn(async move {
+                                backend.handle_message(message).await;
+                            });
+                        } else {
+                            self.handle_message(message).await;
+                        }
                     } else {
                         log::info!("Backend receiver has shut down");
                         break;
@@ -499,6 +509,7 @@ impl BackendState {
     fn handle_tick(&self) {
         self.meta.expire();
         self.mod_metadata_manager.write_changes();
+        crate::verify_cache::save();
         self.check_child_processes();
     }
 
@@ -1773,4 +1784,31 @@ enum PrelaunchModCopySource {
     FromBytes {
         bytes: Arc<[u8]>,
     }
+}
+
+/// Messages whose handlers can wait on the network, the user or large file work.
+/// They run in their own task so the backend loop stays responsive. Each of them
+/// guards itself against running twice (launch keepalive, modal actions).
+fn is_long_running(message: &MessageToBackend) -> bool {
+    matches!(
+        message,
+        MessageToBackend::StartInstance { .. }
+            | MessageToBackend::StartInstanceByName { .. }
+            | MessageToBackend::StartQuickplayInstance { .. }
+            | MessageToBackend::UpdateCheck { .. }
+            | MessageToBackend::UpdateContent { .. }
+            | MessageToBackend::UnzipModpack { .. }
+            | MessageToBackend::DownloadAllMetadata
+            | MessageToBackend::UploadLogFile { .. }
+            | MessageToBackend::AddNewAccount { .. }
+            | MessageToBackend::Login { .. }
+            | MessageToBackend::SetAccountSkin { .. }
+            | MessageToBackend::SetAccountCape { .. }
+            | MessageToBackend::GetAccountSkin { .. }
+            | MessageToBackend::GetAccountCapes { .. }
+            | MessageToBackend::CopyPlayerSkin { .. }
+            | MessageToBackend::AddToSkinLibrary { .. }
+            | MessageToBackend::ImportFromOtherLauncher { .. }
+            | MessageToBackend::InstallUpdate { .. }
+    )
 }

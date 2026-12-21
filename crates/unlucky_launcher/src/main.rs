@@ -74,8 +74,11 @@ fn main() {
     if lockfile.try_lock().is_ok() {
         setup_launcher_logging(&launcher_dir);
 
+        // A few workers so that file-heavy backend tasks (hashing, unzipping, launch prep)
+        // don't starve each other or the message loop.
+        let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(2, 4);
         let runtime = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(1)
+            .worker_threads(workers)
             .enable_all()
             .build()
             .expect("Failed to initialize Tokio runtime");
