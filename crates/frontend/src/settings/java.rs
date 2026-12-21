@@ -15,6 +15,7 @@ use crate::{
 
 pub(super) fn create_page() -> SettingPage {
     SettingPage {
+        icon: crate::icon::UnluckyIcon::Box,
         title: t::settings::java,
         groups: vec![
             SettingGroup {

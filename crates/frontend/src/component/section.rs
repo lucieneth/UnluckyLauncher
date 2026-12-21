@@ -1,0 +1,86 @@
+use gpui::{prelude::*, *};
+use gpui_component::{Icon, Theme, h_flex, v_flex};
+
+use crate::icon::UnluckyIcon;
+
+pub(crate) fn panel(theme: &Theme) -> Div {
+    v_flex()
+        .w_full()
+        .flex_none()
+        .p_4()
+        .gap_3()
+        .rounded(theme.radius_lg)
+        .bg(theme.popover)
+        .border_1()
+        .border_color(theme.border)
+}
+
+pub(crate) fn section_header(icon: UnluckyIcon, title: impl Into<SharedString>, count: Option<usize>, theme: &Theme) -> AnyElement {
+    h_flex()
+        .gap_2()
+        .items_center()
+        .child(Icon::new(icon).text_color(theme.primary))
+        .child(div().font_family(crate::interface_config::HEADING_FONT).text_lg().font_weight(FontWeight::BOLD).child(title.into()))
+        .when_some(count, |this, count| this.child(div()
+            .px_2()
+            .rounded_full()
+            .text_xs()
+            .bg(theme.primary.opacity(0.2))
+            .text_color(theme.primary)
+            .child(count.to_string())))
+        .into_any_element()
+}
+
+/// A filled light-lavender button. gpui-component's custom button variant
+/// renders its background at 20% opacity, which is too faint over images.
+pub(crate) fn lavender_button(
+    id: impl Into<ElementId>,
+    enabled: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let button = div()
+        .id(id)
+        .flex()
+        .items_center()
+        .justify_center()
+        .flex_shrink_0()
+        .bg(rgb(0xc4b5fd))
+        .text_color(rgb(0x1e1033));
+    if enabled {
+        button
+            .cursor_pointer()
+            .hover(|this| this.bg(rgb(0xddd6fe)))
+            .active(|this| this.bg(rgb(0xa78bfa)))
+            .on_click(on_click)
+    } else {
+        button.opacity(0.4)
+    }
+}
+
+pub(crate) fn hero(title: impl Into<SharedString>, description: impl Into<SharedString>) -> Div {
+    v_flex()
+        .w_full()
+        .min_h(px(216.))
+        .items_start()
+        .justify_center()
+        .gap_3()
+        .child(div().font_family(crate::interface_config::HEADING_FONT).font_weight(FontWeight::BOLD).text_size(rems(2.5)).line_height(rems(3.)).child(title.into()))
+        .child(div().max_w(px(520.)).text_sm().child(description.into()))
+}
+
+pub(crate) fn hero_action(
+    id: &'static str,
+    icon: UnluckyIcon,
+    label: impl Into<SharedString>,
+    theme: &Theme,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Div {
+    div().pt_3().child(lavender_button(id, true, on_click)
+        .min_h(px(40.))
+        .px_5()
+        .gap_2()
+        .rounded(theme.radius)
+        .font_weight(FontWeight::BOLD)
+        .child(icon)
+        .child(label.into()))
+}

@@ -2,7 +2,7 @@ use std::{path::Path, rc::Rc, sync::Arc};
 
 use bridge::{handle::BackendHandle, message::MessageToBackend};
 use gpui::{*, prelude::*};
-use gpui_component::{ActiveTheme, Root, StyledExt, WindowExt, h_flex, input::{Input, InputEvent, InputState}, notification::{Notification, NotificationType}, separator::Separator, spinner::Spinner, switch::Switch, v_flex};
+use gpui_component::{ActiveTheme, Root, scroll::ScrollableElement, StyledExt, WindowExt, h_flex, input::{Input, InputEvent, InputState}, notification::{Notification, NotificationType}, separator::Separator, spinner::Spinner, switch::Switch, v_flex};
 use schema::{
     backend_config::{BackendConfig, ProxyConfig},
     instance::{InstanceJvmBinaryConfiguration, InstanceJvmFlagsConfiguration, InstanceMemoryConfiguration},
@@ -17,6 +17,7 @@ mod network;
 mod java;
 
 struct SettingsRoot {
+    backdrop: &'static str,
     settings: Settings,
     search_state: Entity<InputState>,
     group_list_state: ListState,
@@ -177,30 +178,35 @@ impl Render for SettingsRoot {
         };
 
         let sidebar = v_flex()
+            .bg(cx.theme().sidebar)
+            .text_color(cx.theme().sidebar_foreground)
             .size_full()
             .p_3()
             .when(cfg!(target_os = "macos"), |this| this.pt_8())
             .gap_3()
             .child(Input::new(&self.search_state).prefix(UnluckyIcon::Search).w_full())
-            .children(self.render_sidebar_items(cx))
-            .child(div().flex_1())
-            .child(h_flex().text_sm().gap_2().child(version_icon.clone()).child(version_string.clone()));
+            .child(v_flex().flex_1().min_h_0().gap_2().overflow_y_scrollbar()
+                .children(self.render_sidebar_items(cx)))
+            .child(h_flex().text_xs().text_color(cx.theme().muted_foreground).gap_2().child(version_icon.clone()).child(version_string.clone()));
 
-        let left_content = if let Some(selected_page) = self.settings.selected_page {
-            vec![(self.settings.pages[selected_page].title)().into_any_element()]
-        } else {
-            vec![]
-        };
-
-        let content = v_flex()
-            .size_full()
-            .child(TitleBar {
-                left_content,
-                right_content: vec![],
-                content_only: !self.use_custom_titlebar,
-                borderless: false,
-            })
-            .child(self.render_page(cx));
+        let content = div().relative().size_full().overflow_hidden()
+            .child(crate::component::backdrop::settings_artwork(self.backdrop, cx))
+            .child(v_flex().size_full()
+                .child(TitleBar {
+                    left_content: vec![div().font_family(crate::interface_config::HEADING_FONT).child(t::settings::title()).into_any_element()],
+                    right_content: vec![],
+                    content_only: !self.use_custom_titlebar,
+                    borderless: true,
+                })
+                .when_some(self.settings.selected_page, |view, index| {
+                    let page = &self.settings.pages[index];
+                    view.child(h_flex().px_6().py_4().gap_3()
+                        .child(gpui_component::Icon::new(page.icon.clone()).size_7())
+                        .child(div().font_family(crate::interface_config::HEADING_FONT).text_size(rems(2.)).font_weight(FontWeight::BOLD).child((page.title)())))
+                })
+                .child(crate::component::motion::page(
+                    ("settings-tab", self.settings.selected_page.unwrap_or(usize::MAX)), self.render_page(cx),
+                )));
 
         ResizePanel::new(&self.sidebar_state, sidebar, content)
     }
@@ -220,9 +226,11 @@ impl SettingsRoot {
             let mut page_element = h_flex()
                 .id(("page_item", page_ix))
                 .px_2()
-                .py_px()
+                .py_2()
+                .gap_2()
                 .w_full()
-                .justify_between()
+                .cursor_pointer()
+                .child(page.icon.clone())
                 .rounded(cx.theme().radius)
                 .text_sm()
                 .overflow_x_hidden()
@@ -237,7 +245,6 @@ impl SettingsRoot {
 
             if self.settings.selected_page == Some(page_ix) {
                 page_element = page_element.font_medium()
-                    .bg(cx.theme().sidebar_accent)
                     .text_color(cx.theme().sidebar_accent_foreground);
             } else {
                 page_element = page_element.hover(|this| {
@@ -245,6 +252,10 @@ impl SettingsRoot {
                         .text_color(cx.theme().sidebar_accent_foreground)
                 })
             }
+
+            let page_element = crate::component::motion::highlight(
+                page_element, ("settings-highlight", page_ix), self.settings.selected_page == Some(page_ix), cx,
+            );
 
             if page.groups.len() > 1 {
                 let (groups, mut group_elements) = if let Some(searched) = &page.searched_groups {
@@ -263,7 +274,8 @@ impl SettingsRoot {
                     let mut group_element = div()
                         .id(("group_item", page_ix * 100 + group_ix))
                         .px_2()
-                        .py_px()
+                        .py_1()
+                        .cursor_pointer()
                         .w_full()
                         .rounded(cx.theme().radius)
                         .text_sm()
@@ -287,7 +299,7 @@ impl SettingsRoot {
                         }));
 
                     if self.settings.selected_page == Some(page_ix) && self.settings.selected_group == Some(group_ix) {
-                        group_element = group_element.underline();
+                        group_element = group_element.font_semibold().text_color(cx.theme().primary);
                     }
 
                     group_elements.push(group_element.into_any());
@@ -304,7 +316,7 @@ impl SettingsRoot {
 
                 page_elements.push(combined.into_any());
             } else {
-                page_elements.push(page_element.into_any());
+                page_elements.push(page_element.into_any_element());
             }
         }
 
@@ -445,38 +457,19 @@ impl SettingsRoot {
                     item_elements.push(item_element);
                 }
 
-                let items = v_flex()
-                    .w_full()
-                    .p_3()
-                    .gap_3()
-                    .border_1()
-                    .border_color(cx.theme().border)
-                    .rounded(cx.theme().radius_lg)
+                let items = crate::component::section::panel(cx.theme())
+                    .gap_4()
+                    .when(selected_group == Some(group_ix), |card| card.border_color(cx.theme().primary))
+                    .when_some(group.title, |card, title| {
+                        card.child(div().text_lg().font_semibold().child((title)()))
+                    })
                     .line_height(rems(1.0))
                     .when(has_backend_missing, |this| {
                         this.child(h_flex().gap_1().child(t::settings::loading()).child(Spinner::new()))
                     })
                     .children(item_elements);
 
-                if let Some(title) = group.title {
-                    v_flex()
-                        .size_full()
-                        .px_3()
-                        .py_1p5()
-                        .child(div()
-                            .text_color(cx.theme().muted_foreground)
-                            .when(selected_group == Some(group_ix), Styled::underline)
-                            .child((title)()))
-                        .child(items)
-                        .into_any_element()
-                } else {
-                    v_flex()
-                        .size_full()
-                        .p_3()
-                        .pb_1p5()
-                        .child(items)
-                        .into_any_element()
-                }
+                div().w_full().px_6().py_2().child(items).into_any_element()
             })
         }).size_full().into_any_element()
     }
@@ -597,6 +590,7 @@ impl SettingGroup {
 
 #[derive(Clone)]
 struct SettingPage {
+    icon: UnluckyIcon,
     title: fn() -> &'static str,
     groups: Rc<[SettingGroup]>,
     searched_groups: Option<Rc<[usize]>>,
@@ -763,6 +757,7 @@ pub fn open_settings_window(main_window: &Window, data: &DataEntities, cx: &mut 
             cx.subscribe(&search_state, SettingsRoot::on_search).detach();
 
             let mut root = SettingsRoot {
+                backdrop: crate::component::backdrop::BACKDROPS[rand::Rng::gen_range(&mut rand::thread_rng(), 0..crate::component::backdrop::BACKDROPS.len())],
                 settings: create_settings(window, cx),
                 search_state,
                 use_custom_titlebar,

@@ -96,11 +96,11 @@ pub fn start(
 
     gpui_platform::application().with_http_client(http_client).with_assets(Assets).run(move |cx: &mut App| {
         let _ = cx.text_system().add_fonts(vec![
-            Assets.load("fonts/inter/Inter-Regular.ttf").unwrap().unwrap(),
-            Assets.load("fonts/roboto-mono/RobotoMono-Regular.ttf").unwrap().unwrap(),
             Assets.load("fonts/minecraft.ttf").unwrap().unwrap(),
             Assets.load("fonts/monocraft/Monocraft.ttf").unwrap().unwrap(),
             Assets.load("fonts/monocraft/Monocraft-Bold.ttf").unwrap().unwrap(),
+            Assets.load("fonts/inter/Inter-Regular.ttf").unwrap().unwrap(),
+            Assets.load("fonts/roboto-mono/RobotoMono-Regular.ttf").unwrap().unwrap(),
         ]);
 
         gpui_component::init(cx);

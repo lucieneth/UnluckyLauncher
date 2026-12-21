@@ -7,6 +7,7 @@ use crate::{component::named_dropdown::{DropdownName, NamedDropdown, NamedDropdo
 
 pub(super) fn create_page(window: &mut Window, cx: &mut App) -> SettingPage {
     SettingPage {
+        icon: crate::icon::UnluckyIcon::SlidersHorizontal,
         title: t::settings::general,
         groups: vec![
             SettingGroup {

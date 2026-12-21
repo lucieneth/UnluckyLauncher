@@ -45,6 +45,6 @@ impl RenderOnce for PagePath {
                     Icon::new(UnluckyIcon::ChevronRight).size_4().top_px().into_any_element()
                 ]
             }))
-            .child(div().text_color(cx.theme().foreground).child(self.main_page.title(&self.data, cx)))
+            .child(div().font_family(crate::interface_config::HEADING_FONT).text_color(cx.theme().foreground).child(self.main_page.title(&self.data, cx)))
     }
 }

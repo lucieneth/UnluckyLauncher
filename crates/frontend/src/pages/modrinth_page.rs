@@ -4,7 +4,7 @@ use bridge::{install::{ContentDownload, ContentInstall, ContentInstallFile, Inst
 use enumset::EnumSet;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, Icon, Selectable, WindowExt, button::{Button, ButtonGroup, ButtonVariant, ButtonVariants}, checkbox::Checkbox, h_flex, input::{Input, InputEvent, InputState}, notification::NotificationType, scroll::{ScrollableElement, Scrollbar}, skeleton::Skeleton, v_flex
+    ActiveTheme, Icon, Selectable, Sizable, WindowExt, button::{Button, ButtonGroup, ButtonVariant, ButtonVariants}, checkbox::Checkbox, h_flex, input::{Input, InputEvent, InputState}, notification::NotificationType, scroll::{ScrollableElement, Scrollbar}, skeleton::Skeleton, v_flex
 };
 use rustc_hash::FxHashMap;
 use schema::{content::{ContentInstallReason, ContentSource}, loader::Loader, modrinth::{
@@ -16,7 +16,7 @@ use strum::IntoEnumIterator;
 use crate::{
     component::error_alert::ErrorAlert, entity::{
         DataEntities, instance::ContentStates, metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult}
-    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::page::Page, ui, format_downloads
+    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::page::Page, component::section::section_header, ui, format_downloads
 };
 
 pub struct ModrinthSearchPage {
@@ -484,13 +484,13 @@ impl ModrinthSearchPage {
                 let Some(hit) = self.hits.get(index) else {
                     if let Some(search_error) = self.search_error.clone() {
                         return div()
-                            .pl_3()
+                            .pr_3()
                             .pt_3()
                             .child(ErrorAlert::new(t::instance::content::requesting_from_error("Modrinth").into(), search_error));
                     } else {
                         should_load_more = true;
                         return div()
-                            .pl_3()
+                            .pr_3()
                             .pt_3()
                             .child(Skeleton::new().w_full().h(px(28.0 * 4.0)).rounded_lg());
                     }
@@ -608,16 +608,18 @@ impl ModrinthSearchPage {
                     });
 
                 let item = h_flex()
+                    .id(("project-card", index))
                     .rounded_lg()
                     .px_4()
                     .py_2()
                     .gap_4()
                     .h_32()
-                    .bg(theme.background)
+                    .bg(theme.popover)
                     .border_color(theme.border)
                     .border_1()
+                    .hover(|style| style.border_color(theme.primary.opacity(0.6)))
                     .size_full()
-                    .child(image.rounded_lg().size_16().min_w_16().min_h_16())
+                    .child(image.rounded_lg().size_20().min_w_20().min_h_20())
                     .child(
                         v_flex()
                             .id(("open-project", index))
@@ -626,7 +628,6 @@ impl ModrinthSearchPage {
                             .gap_1()
                             .overflow_hidden()
                             .cursor_pointer()
-                            .hover(|style| style.underline())
                             .on_click({
                                 let open_project_page = open_project_page.clone();
                                 move |_, window, cx| {
@@ -639,7 +640,7 @@ impl ModrinthSearchPage {
                                     .items_end()
                                     .line_clamp(1)
                                     .text_lg()
-                                    .child(name)
+                                    .child(div().font_family(crate::interface_config::HEADING_FONT).font_weight(FontWeight::BOLD).child(name))
                                     .child(author_line),
                             )
                             .child(
@@ -659,9 +660,11 @@ impl ModrinthSearchPage {
                                     .children(std::iter::once(environment).chain(categories)),
                             ),
                     )
-                    .child(v_flex().items_end().child(downloads).child(install_button));
+                    .child(v_flex().h_full().justify_between().items_end().py_1()
+                        .child(downloads.text_sm().text_color(theme.muted_foreground))
+                        .child(install_button));
 
-                div().pl_3().pt_3().child(item)
+                div().pr_3().pt_3().child(item)
             })
             .collect();
 
@@ -716,13 +719,13 @@ impl PrimaryAction {
 
     pub fn button_variant(&self) -> ButtonVariant {
         match self {
-            PrimaryAction::Install => ButtonVariant::Success,
-            PrimaryAction::Reinstall => ButtonVariant::Success,
-            PrimaryAction::InstallLatest => ButtonVariant::Success,
+            PrimaryAction::Install => ButtonVariant::Primary,
+            PrimaryAction::Reinstall => ButtonVariant::Primary,
+            PrimaryAction::InstallLatest => ButtonVariant::Primary,
             PrimaryAction::CheckForUpdates => ButtonVariant::Warning,
             PrimaryAction::ErrorCheckingForUpdates => ButtonVariant::Danger,
             PrimaryAction::UpToDate => ButtonVariant::Secondary,
-            PrimaryAction::Update(..) => ButtonVariant::Success,
+            PrimaryAction::Update(..) => ButtonVariant::Primary,
         }
     }
 
@@ -847,7 +850,7 @@ impl Render for ModrinthSearchPage {
         let mut top_bar = h_flex()
             .w_full()
             .gap_3()
-            .child(Input::new(&self.search_state));
+            .child(Input::new(&self.search_state).prefix(Icon::new(UnluckyIcon::Search).small()).large().bg(cx.theme().popover));
 
 
         if self.can_install_latest {
@@ -865,13 +868,22 @@ impl Render for ModrinthSearchPage {
         }
 
         let theme = cx.theme();
+        let type_title = match InterfaceConfig::get(cx).modrinth_page_project_type {
+            ModrinthProjectType::Modpack => t::instance::content::modpacks(),
+            ModrinthProjectType::Resourcepack => t::instance::content::resourcepacks(),
+            ModrinthProjectType::Shader => t::instance::content::shaders(),
+            _ => t::instance::content::mods(),
+        };
+        let results_header = section_header(UnluckyIcon::Compass, type_title, (self.total_hits > 0).then_some(self.total_hits), theme);
         let content = v_flex()
             .size_full()
             .gap_3()
             .p_3()
+            .pr_0()
             .pl_0()
-            .child(top_bar)
-            .child(div().size_full().rounded_lg().border_1().border_color(theme.border).child(list));
+            .child(div().pr_3().child(top_bar))
+            .child(div().pt_1().child(results_header))
+            .child(div().size_full().min_h_0().child(list));
 
         let disabled_color = cx.theme().button_foreground.opacity(0.5);
         let selection_button = |id: &'static str, selected: bool| -> Button {
@@ -1010,6 +1022,7 @@ impl Render for ModrinthSearchPage {
             None
         };
 
+        let theme = cx.theme();
         let parameters = v_flex()
             .h_full()
             .overflow_y_scrollbar()
@@ -1017,13 +1030,24 @@ impl Render for ModrinthSearchPage {
             .min_w(px(200.0))
             .p_3()
             .gap_3()
+            .rounded_lg()
+            .bg(theme.popover.opacity(0.85))
+            .border_1()
+            .border_color(theme.border)
             .child(type_button_group)
             .when_some(loader_button_group, |this, group| this.child(group))
             .when_some(filter_version_toggle, |this, button| this.child(button))
             .child(category)
             .child(sort);
 
-        h_flex().flex_1().min_h_0().size_full().child(parameters).child(content)
+        h_flex()
+            .flex_1()
+            .min_h_0()
+            .size_full()
+            .gap_3()
+            .pl_3()
+            .child(div().h_full().py_3().child(parameters))
+            .child(content)
     }
 }
 

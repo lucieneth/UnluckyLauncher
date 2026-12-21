@@ -1,9 +1,10 @@
+use crate::component::section::{hero, hero_action, panel, section_header};
 use std::{path::Path, sync::Arc};
 
 use bridge::{handle::BackendHandle, import::{ImportFromOtherLauncherJob, OtherLauncher}, message::MessageToBackend, modal_action::ModalAction};
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Disableable, button::{Button, ButtonVariants}, checkbox::Checkbox, h_flex, scroll::ScrollableElement, spinner::Spinner, v_flex
+    ActiveTheme as _, Disableable, Icon, button::{Button, ButtonVariants}, checkbox::Checkbox, h_flex, scroll::ScrollableElement, spinner::Spinner, v_flex
 };
 use rustc_hash::FxHashSet;
 use strum::IntoEnumIterator;
@@ -94,74 +95,93 @@ impl Page for ImportPage {
 
 impl Render for ImportPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut content = v_flex().size_full().p_3().gap_3()
-            .child(ResponsiveGrid::new(Size::new(AvailableSpace::MinContent, AvailableSpace::MinContent))
-                .gap_2()
-                .children({
-                    OtherLauncher::iter().map(|launcher| {
-                        Button::new(launcher.name())
-                             .label(t::import::from(launcher.name()))
-                             .w_full()
-                             .on_click(cx.listener(move |page, _, _, cx| {
-                                 page.import_from = Some(launcher);
+        let theme = cx.theme();
+        let open_pack = hero_action("mrpack", UnluckyIcon::Archive, t::import::from::modrinth(), theme,
+            cx.listener(|page, _, window, cx| {
+                let receiver = cx.prompt_for_paths(PathPromptOptions {
+                    files: true,
+                    directories: false,
+                    multiple: false,
+                    prompt: Some(t::import::from::modrinth::select().into())
+                });
+                let page_entity = cx.entity();
+                page._open_file_task = window.spawn(cx, async move |cx| {
+                    let Ok(Ok(Some(result))) = receiver.await else {
+                        return;
+                    };
+                    let Some(path) = result.first() else {
+                        return;
+                    };
+                    _ = page_entity.update_in(cx, |page, window, cx| {
 
-                                 let Some(base_dirs) = directories::BaseDirs::new() else {
-                                     page.import_from_path = None;
-                                     page.import_job = None;
-                                     page._get_import_job_task = Task::ready(());
-                                     return;
-                                 };
+                        let modal_action = ModalAction::default();
 
-                                 let default_path = launcher.default_path(&base_dirs);
-                                 page.import_from_path = Some(PathLabel::new(default_path.clone(), true));
-                                 page.import_job = None;
-                                 page.get_import_job(launcher, default_path, cx);
-                             }))
-                     })
-                })
-                .child(Button::new("mrpack")
-                    .label(t::import::from::modrinth())
-                    .w_full()
-                    .on_click(cx.listener(|page, _, window, cx| {
-                        let receiver = cx.prompt_for_paths(PathPromptOptions {
-                            files: true,
-                            directories: false,
-                            multiple: false,
-                            prompt: Some(t::import::from::modrinth::select().into())
+                        page.backend_handle.send(MessageToBackend::CreateInstanceFromFile {
+                            file: path.clone(),
+                            modal_action: modal_action.clone(),
                         });
-                        let page_entity = cx.entity();
-                        page._open_file_task = window.spawn(cx, async move |cx| {
-                            let Ok(Ok(Some(result))) = receiver.await else {
-                                return;
-                            };
-                            let Some(path) = result.first() else {
-                                return;
-                            };
-                            _ = page_entity.update_in(cx, |page, window, cx| {
 
-                                let modal_action = ModalAction::default();
+                        crate::modals::generic::show_notification(window, cx, t::instance::content::install::error().into(), modal_action);
+                    });
+                })
+            }));
+        let cards = OtherLauncher::iter().map(|launcher| {
+            let icon = match launcher {
+                OtherLauncher::Prism => UnluckyIcon::Box,
+                OtherLauncher::CurseForge => UnluckyIcon::Anvil,
+                OtherLauncher::Modrinth => UnluckyIcon::Compass,
+                OtherLauncher::MultiMC => UnluckyIcon::Layers,
+                OtherLauncher::ATLauncher => UnluckyIcon::Rocket,
+            };
+            let name = launcher.name();
+            let selected = self.import_from.is_some_and(|source| source.name() == name);
+            let (from, to) = crate::component::instance_list::banner_colors(name);
+            v_flex()
+                .id(name)
+                .w_full()
+                .cursor_pointer()
+                .rounded(theme.radius_lg)
+                .overflow_hidden()
+                .bg(theme.popover)
+                .border_1()
+                .border_color(if selected { theme.primary } else { theme.border })
+                .hover(|style| style.border_color(theme.primary))
+                .child(h_flex().h(px(104.)).w_full().justify_center()
+                    .rounded_tl(theme.radius_lg).rounded_tr(theme.radius_lg)
+                    .bg(linear_gradient(135., linear_color_stop(from, 0.), linear_color_stop(to, 1.)))
+                    .child(Icon::new(icon).size_12().text_color(gpui::white())))
+                .child(h_flex().w_full().p_3().justify_between().font_weight(FontWeight::BOLD)
+                    .child(name)
+                    .child(Icon::new(if selected { UnluckyIcon::Check } else { UnluckyIcon::ArrowRight })
+                        .text_color(theme.primary)))
+                .on_click(cx.listener(move |page, _, _, cx| {
+                    page.import_from = Some(launcher);
 
-                                page.backend_handle.send(MessageToBackend::CreateInstanceFromFile {
-                                    file: path.clone(),
-                                    modal_action: modal_action.clone(),
-                                });
+                    let Some(base_dirs) = directories::BaseDirs::new() else {
+                        page.import_from_path = None;
+                        page.import_job = None;
+                        page._get_import_job_task = Task::ready(());
+                        return;
+                    };
 
-                                crate::modals::generic::show_notification(window, cx, t::instance::content::install::error().into(), modal_action);
-                            });
-                        })
-                    })))
-            );
+                    let default_path = launcher.default_path(&base_dirs);
+                    page.import_from_path = Some(PathLabel::new(default_path.clone(), true));
+                    page.import_job = None;
+                    page.get_import_job(launcher, default_path, cx);
+                }))
+        });
+        let mut content = v_flex().w_full().px_8().pb_8().gap_6()
+            .child(hero(t::import::heading(), t::import::description()).child(open_pack))
+            .child(v_flex().gap_4()
+                .child(section_header(UnluckyIcon::Layers, t::import::sources(), Some(cards.len()), theme))
+                .child(ResponsiveGrid::new(Size::new(AvailableSpace::Definite(px(180.)), AvailableSpace::MinContent))
+                    .gap_4().children(cards)));
 
         if let Some(import_from) = self.import_from {
             let label = t::import::from::label(import_from.name());
 
-            let mut import_box = v_flex()
-                .w_full()
-                .border_1()
-                .gap_2()
-                .p_2()
-                .rounded(cx.theme().radius_lg)
-                .border_color(cx.theme().border);
+            let mut import_box = panel(cx.theme())
+                .child(section_header(UnluckyIcon::FolderOpen, import_from.name(), self.import_job.as_ref().map(|job| job.paths.len()), cx.theme()));
 
             let pick_folder = cx.listener(move |_, _: &ClickEvent, _, cx| {
                 let receiver = cx.prompt_for_paths(PathPromptOptions {
@@ -191,7 +211,7 @@ impl Render for ImportPage {
                     .child(path.button("select-folder").on_click(pick_folder));
             } else {
                 import_box = import_box
-                    .child(Button::new("select-folder").success().label(t::import::select_folder::label()).on_click(pick_folder));
+                    .child(Button::new("select-folder").primary().label(t::import::select_folder::label()).on_click(pick_folder));
             }
 
             if let Some(import_job) = &self.import_job {
@@ -263,7 +283,7 @@ impl Render for ImportPage {
                         false => t::import::disabled(import_from.name()),
                     })
                     .disabled(!can_import)
-                    .success()
+                    .primary()
                     .label(label.clone())
                     .on_click(cx.listener(move |page, _, window, cx| {
                         let Some(import_job) = &page.import_job else {

@@ -11,6 +11,7 @@ use crate::{component::named_dropdown::DropdownName, pages::instance::instance_p
 
 struct InterfaceConfigHolder {
     config: InterfaceConfig,
+    default_mono_font: SharedString,
     write_task: Option<Task<()>>,
     path: Arc<Path>,
 }
@@ -27,6 +28,8 @@ pub struct InterfaceConfig {
     pub active_theme: Option<SharedString>,
     #[serde(default, skip_serializing_if = "schema::skip_if_none", deserialize_with = "schema::try_deserialize")]
     pub font_family: Option<SharedString>,
+    #[serde(default, deserialize_with = "schema::try_deserialize")]
+    pub minecraft_font_everywhere: bool,
     #[serde(default, skip_serializing_if = "schema::skip_if_none", deserialize_with = "schema::try_deserialize")]
     pub font_size: Option<i32>,
 
@@ -133,10 +136,7 @@ pub const DEFAULT_FONT: &'static str = "Inter 24pt 24pt";
 #[cfg(not(windows))]
 pub const DEFAULT_FONT: &'static str = "Inter 24pt";
 
-/// Pixel font for headings only (OFL-1.1, bundled in assets/fonts/monocraft).
-/// It is only crisp at large sizes, body text stays in [`DEFAULT_FONT`].
-pub const HEADING_FONT: &'static str = "Monocraft";
-
+pub const HEADING_FONT: &str = "Monocraft";
 pub const DEFAULT_FONT_SIZE: i32 = 16;
 
 impl InterfaceConfig {
@@ -190,12 +190,19 @@ impl InterfaceConfig {
 
             let theme = gpui_component::Theme::global_mut(cx);
 
+            theme.mono_font_family = holder.default_mono_font.clone();
             theme.apply_config(&theme_config);
 
-            theme.font_family = holder.config.font_family.clone().unwrap_or(SharedString::new_static(DEFAULT_FONT));
+            if holder.config.minecraft_font_everywhere {
+                theme.font_family = HEADING_FONT.into();
+                theme.mono_font_family = HEADING_FONT.into();
+            } else {
+                theme.font_family = holder.config.font_family.clone().unwrap_or(SharedString::new_static(DEFAULT_FONT));
+            }
             theme.font_size = gpui::px(holder.config.font_size.unwrap_or(DEFAULT_FONT_SIZE).clamp(8, 32) as f32);
             theme.scrollbar_mode = gpui_component::scroll::ScrollbarMode::Always;
         });
+        gpui_component::Theme::sync_base(cx);
         cx.refresh_windows();
     }
 }
@@ -285,6 +292,7 @@ impl Default for InterfaceConfig {
             language: Default::default(),
             active_theme: Default::default(),
             font_family: None,
+            minecraft_font_everywhere: false,
             font_size: None,
             main_window_bounds: Default::default(),
             main_page: Default::default(),
@@ -374,6 +382,7 @@ impl InterfaceConfig {
     pub fn init(cx: &mut App, path: Arc<Path>) {
         cx.set_global(InterfaceConfigHolder {
             config: try_read_json(&path),
+            default_mono_font: gpui_component::Theme::global(cx).mono_font_family.clone(),
             write_task: None,
             path,
         });

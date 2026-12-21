@@ -9,6 +9,7 @@ use crate::{component::named_dropdown::{DropdownName, NamedDropdown, NamedDropdo
 
 pub(super) fn create_page() -> SettingPage {
     SettingPage {
+        icon: crate::icon::UnluckyIcon::Globe,
         title: t::settings::network,
         groups: vec![
             SettingGroup {

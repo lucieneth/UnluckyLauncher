@@ -1,7 +1,7 @@
 use bridge::handle::BackendHandle;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, IndexPath, StyledExt, button::{Button, ButtonVariants}, h_flex, v_flex, select::{Select, SelectDelegate, SelectEvent, SelectItem, SelectState}, table::{DataTable, TableState}
+    ActiveTheme, IndexPath, button::{Button, ButtonVariants}, h_flex, v_flex, select::{Select, SelectDelegate, SelectEvent, SelectItem, SelectState}, table::{DataTable, TableState}
 };
 use strum::IntoEnumIterator;
 
@@ -81,11 +81,9 @@ impl Render for InstancesPage {
                     let delegate = table.delegate();
                     (delegate.render_hero(cx), delegate.render_cards(cx), delegate.instance_count())
                 });
-                let heading = h_flex()
-                    .gap_2()
-                    .items_baseline()
-                    .child(div().text_lg().font_semibold().child(t::instance::title()))
-                    .child(div().text_sm().text_color(cx.theme().muted_foreground).child(format!("({count})")));
+                let heading = crate::component::section::section_header(
+                    UnluckyIcon::Box, t::instance::title(), Some(count), cx.theme(),
+                );
                 v_flex()
                     .size_full()
                     .p_6()

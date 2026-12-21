@@ -1656,8 +1656,11 @@ sv = "Lägger till nytt konto"
 ru = "Добавление новой учётной записи"
 fr = "Ajouter un nouveau compte"
 it = "Aggiungi account"
+[account.add.offline_mode]
+en = "Offline"
+
 [account.add.label]
-en = "Add account"
+en = "Add Account"
 tr = "Hesap ekle"
 pl = "Dodaj konto"
 de = "Konto hinzufügen"
@@ -1696,6 +1699,12 @@ sv = "Kunde ej lägga till konto"
 ru = "Ошибка при добавлении учётной записи"
 fr = "Erreur lors de l'ajout du compte"
 it = "Errore durante l'aggiunta dell'account"
+
+[quickplay.show_more]
+en = "Show more"
+
+[quickplay.show_less]
+en = "Show less"
 
 [quickplay.title]
 en = "Quickplay"
@@ -4499,6 +4508,12 @@ en = "Put custom theme.json files here"
 tr = "Özel theme.json dosyalarını buraya yerleştirin"
 ru = "Поместите свои файлы theme.json в эту папку"
 hu = "Ide rakd az egyedi theme.json fájlokat"
+[settings.appearance.theme.minecraft_font]
+en = "Minecraft font everywhere"
+
+[settings.appearance.theme.minecraft_font_desc]
+en = "Use Monocraft throughout the launcher. Turn off to restore your font."
+
 [settings.appearance.theme.font]
 en = "Font"
 tr = "Yazı tipi"
@@ -4977,6 +4992,18 @@ sv = "Fel vid inloggningen"
 ru = "Ошибка при входе"
 fr = "Erreur lors de la connexion"
 it = "Errore durante l'accesso"
+[import.heading]
+en = "Import instances"
+
+[import.description]
+en = "Open a Modrinth pack or choose a launcher below to find installed instances."
+
+[import.sources]
+en = "Launchers"
+
+[instance.sync.heading]
+en = "Shared files"
+
 [import.label]
 en = "Import"
 tr = "İçe Aktar"
@@ -5205,3 +5232,45 @@ en = "Spectator"
 
 [quickplay.game_mode.hardcore]
 en = "Hardcore"
+
+[quickplay.welcome.title]
+en = "Welcome to Unlucky Launcher"
+
+[quickplay.welcome.subtitle]
+en = "Three quick steps and you're in the game."
+
+[quickplay.welcome.step]
+en = "Step ${number: usize}"
+
+[quickplay.welcome.account.title]
+en = "Sign in"
+
+[quickplay.welcome.account.description]
+en = "Use your Microsoft account to play online and on servers."
+
+[quickplay.welcome.account.signed_in]
+en = "Signed in as ${name: &str}"
+
+[quickplay.welcome.account.button]
+en = "Sign in with Microsoft"
+
+[quickplay.welcome.play.title]
+en = "Pick how you want to play"
+
+[quickplay.welcome.play.description]
+en = "Start a ready-made game right now, or create your own instance."
+
+[quickplay.welcome.play.create]
+en = "Create instance"
+
+[quickplay.welcome.bring.title]
+en = "Bring your worlds along"
+
+[quickplay.welcome.bring.description]
+en = "Import instances from another launcher, or browse thousands of modpacks."
+
+[quickplay.welcome.bring.import]
+en = "Import"
+
+[quickplay.welcome.bring.browse]
+en = "Browse modpacks"

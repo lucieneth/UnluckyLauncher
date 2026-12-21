@@ -1,3 +1,4 @@
+pub(crate) mod backdrop;
 pub mod clipped_element;
 pub mod content_list;
 pub mod error_alert;
@@ -7,6 +8,7 @@ pub mod instance_dropdown;
 pub mod instance_list;
 pub mod main_title_bar;
 pub mod menu;
+pub(crate) mod motion;
 pub mod named_dropdown;
 pub mod page_path;
 pub mod player_model;
@@ -18,6 +20,7 @@ pub mod reorderable;
 pub mod resize_panel;
 pub mod responsive_grid;
 pub mod search_helper;
+pub(crate) mod section;
 pub mod setting_component;
 pub mod shrinking_text;
 

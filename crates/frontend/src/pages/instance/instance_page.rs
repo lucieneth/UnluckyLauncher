@@ -227,7 +227,9 @@ impl Render for InstancePage {
                         InterfaceConfig::get_mut(cx).instance_subpage = page_type;
                     })),
             )
-            .child(self.subpage.clone().into_any_element())
+            .child(crate::component::motion::page(
+                ("instance-tab", selected_index), self.subpage.clone().into_any_element(),
+            ))
     }
 }
 

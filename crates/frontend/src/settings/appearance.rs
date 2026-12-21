@@ -1,12 +1,13 @@
 use std::rc::Rc;
 
 use gpui::*;
-use gpui_component::{ActiveTheme, ThemeRegistry, button::{Button, ButtonVariants}, select::{Select, SelectEvent}};
+use gpui_component::{ActiveTheme, ThemeRegistry, switch::Switch, button::{Button, ButtonVariants}, select::{Select, SelectEvent}};
 
 use crate::{FrontendDirectories, component::named_dropdown::{DropdownName, NamedDropdownItem, SearchableNamedDropdown}, icon::UnluckyIcon, interface_config::InterfaceConfig, settings::{SettingGroup, SettingItem, SettingItemWidget, SettingPage}};
 
 pub(super) fn create_page(window: &mut Window, cx: &mut App) -> SettingPage {
     SettingPage {
+        icon: crate::icon::UnluckyIcon::Palette,
         title: t::settings::appearance,
         groups: vec![
             SettingGroup {
@@ -30,6 +31,20 @@ pub(super) fn create_page(window: &mut Window, cx: &mut App) -> SettingPage {
                                     }
                                 }).into_any_element()
                             }
+                        })),
+                        ..Default::default()
+                    },
+                    SettingItem {
+                        title: t::settings::appearance::theme::minecraft_font,
+                        description: t::settings::appearance::theme::minecraft_font_desc,
+                        widget: SettingItemWidget::Any(Rc::new(|_, cx| {
+                            Switch::new("minecraft-font-everywhere")
+                                .checked(InterfaceConfig::get(cx).minecraft_font_everywhere)
+                                .on_click(|enabled, _, cx| {
+                                    InterfaceConfig::get_mut(cx).minecraft_font_everywhere = *enabled;
+                                    InterfaceConfig::apply_theme(cx, true);
+                                })
+                                .into_any_element()
                         })),
                         ..Default::default()
                     },
@@ -135,7 +150,8 @@ fn create_font_dropdown(window: &mut Window, cx: &mut App) -> SettingItemWidget 
             NamedDropdownItem { name: font_name.clone().into(), item: font_name }
         }).collect();
 
-    let initial = cx.theme().font_family.clone();
+    let initial = InterfaceConfig::get(cx).font_family.clone()
+        .unwrap_or_else(|| crate::interface_config::DEFAULT_FONT.into());
     let dropdown = SearchableNamedDropdown::create_and_select(fonts, initial, window, cx);
 
     cx.subscribe(&dropdown, |_, event: &SelectEvent<_>, cx| {
@@ -147,7 +163,10 @@ fn create_font_dropdown(window: &mut Window, cx: &mut App) -> SettingItemWidget 
         InterfaceConfig::apply_theme(cx, true);
     }).detach();
 
-    SettingItemWidget::Any(Rc::new(move |_, _| {
-        Select::new(&dropdown).menu_width(px(200.0)).into_any_element()
+    SettingItemWidget::Any(Rc::new(move |_, cx| {
+        Select::new(&dropdown)
+            .menu_width(px(200.0))
+            .disabled(InterfaceConfig::get(cx).minecraft_font_everywhere)
+            .into_any_element()
     }))
 }

@@ -73,12 +73,16 @@ impl MenuGroupItem {
 
 impl RenderOnce for MenuGroupItem {
     fn render(self, _window: &mut gpui::Window, cx: &mut gpui::App) -> impl IntoElement {
+        let id = self.title.clone();
         let mut item = h_flex()
             .line_height(rems(1.0))
             .id(self.title.clone())
             .px_3()
             .py_2()
             .gap_3()
+            .when(cx.theme().font_family.as_ref() == crate::interface_config::HEADING_FONT, |item| {
+                item.px_1().gap_1p5()
+            })
             .items_center()
             .text_sm()
             .overflow_x_hidden()
@@ -93,21 +97,13 @@ impl RenderOnce for MenuGroupItem {
             });
 
         if self.active {
-            item = item.font_medium()
-                .bg(cx.theme().sidebar_accent)
-                .text_color(cx.theme().sidebar_accent_foreground)
-                .border_1()
-                .border_color(cx.theme().sidebar_primary.opacity(0.35));
+            item = item.font_medium().text_color(cx.theme().sidebar_accent_foreground);
         } else {
-            item = item
-                .border_1()
-                .border_color(gpui::transparent_black())
-                .hover(|this| {
-                    this.bg(cx.theme().sidebar_accent.opacity(0.5))
-                        .text_color(cx.theme().sidebar_accent_foreground)
-                })
+            item = item.hover(|this| {
+                this.bg(cx.theme().sidebar_accent.opacity(0.5))
+                    .text_color(cx.theme().sidebar_accent_foreground)
+            });
         }
-
-        item
+        crate::component::motion::highlight(item, id, self.active, cx)
     }
 }

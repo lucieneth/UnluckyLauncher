@@ -4,14 +4,14 @@ use bridge::{message::{AccountCapesResult, AccountSkinResult, MessageToBackend, 
 use futures::FutureExt;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, Disableable, Icon, Sizable, WindowExt, button::{Button, ButtonVariants}, h_flex, input::{Input, InputState}, notification::{Notification, NotificationType}, popover::Popover, scroll::ScrollableElement, skeleton::Skeleton, spinner::Spinner, v_flex}
+    ActiveTheme, Disableable, Icon, Sizable, tooltip::Tooltip, WindowExt, button::{Button, ButtonVariants}, h_flex, input::{Input, InputState}, notification::{Notification, NotificationType}, popover::Popover, scroll::ScrollableElement, skeleton::Skeleton, spinner::Spinner, v_flex}
 ;
 use once_cell::sync::Lazy;
 use rustc_hash::FxHashMap;
 use schema::{minecraft_profile::{SkinState, SkinVariant}, unique_bytes::UniqueBytes};
 use uuid::Uuid;
 use crate::{
-    component::{player_model_widget::PlayerModelWidget, shrinking_text::ShrinkingText}, data_asset_loader::DataAssetLoader, entity::{DataEntities, account::AccountExt}, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{page::Page, quickplay::section_header}, png_render_cache::ImageTransformation, skin_thumbnail_cache::SkinThumbnailCache, skin_renderer::determine_skin_variant,
+    component::{player_model_widget::PlayerModelWidget, shrinking_text::ShrinkingText}, data_asset_loader::DataAssetLoader, entity::{DataEntities, account::AccountExt}, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::page::Page, component::section::section_header, png_render_cache::ImageTransformation, skin_thumbnail_cache::SkinThumbnailCache, skin_renderer::determine_skin_variant,
 };
 use itertools::Either;
 
@@ -192,13 +192,9 @@ impl Render for SkinsPage {
             }
         }
 
-        let mut library = v_flex()
-            .flex_1()
-            .min_w_0()
-            .w_full()
-            .text_xl()
-            .content_start()
-            .items_start();
+        let split = window.viewport_size().width >= px(1080.);
+        let mut cape_column = None;
+        let mut library = v_flex().w_full().text_xl().items_start();
 
         let mut active_skin = None;
         let mut active_skin_variant = None;
@@ -343,7 +339,7 @@ impl Render for SkinsPage {
                             min_y: 1,
                             width: 10,
                             height: 16,
-                            scale: 5
+                            scale: 4
                         };
 
                         let capes_header = section_header(UnluckyIcon::Flag, t::skins::capes(), Some(capes.len()), cx.theme());
@@ -357,10 +353,11 @@ impl Render for SkinsPage {
                             };
                             let button = v_flex()
                                 .gap_1()
-                                .size(px(144.0))
-                                .min_size(px(144.0))
-                                .max_size(px(144.0))
-                                .text_base()
+                                .w(px(100.))
+                                .h(px(106.))
+                                .flex_none()
+                                .text_xs()
+                                .cursor_pointer()
                                 .id(("select-cape", i))
                                 .rounded_lg()
                                 .items_center()
@@ -380,6 +377,10 @@ impl Render for SkinsPage {
                                     this.child(Icon::new(UnluckyIcon::Flag).text_color(primary).absolute().right(padding).bottom(padding))
                                 })
                                 .child(ShrinkingText::new(cape.alias.clone().into()))
+                                .tooltip({
+                                    let alias = SharedString::from(cape.alias.clone());
+                                    move |window, cx| Tooltip::new(alias.clone()).build(window, cx)
+                                })
                                 .on_click({
                                     let cape_url = cape.url.clone();
                                     let uuid = cape.id;
@@ -399,11 +400,11 @@ impl Render for SkinsPage {
                                 let cape_img = crate::png_render_cache::render_with_transform(bytes, TRANSFORM,  cx);
                                 button.child(cape_img)
                             } else {
-                                button.child(Skeleton::new().w(px(50.0)).h(px(80.0)).bg(secondary_skeleton))
+                                button.child(Skeleton::new().w(px(40.)).h(px(64.)).bg(secondary_skeleton))
                             }
                         });
 
-                        library = library
+                        let capes = v_flex().w_full().flex_none()
                             .child(h_flex()
                                 .id("toggle-capes")
                                 .mb_3()
@@ -415,7 +416,12 @@ impl Render for SkinsPage {
                                 .on_click(|_, _, cx| {
                                     InterfaceConfig::get_mut(cx).collapse_capes_in_skins_page = true;
                                 }))
-                            .child(h_flex().w_full().mb_6().gap_3().flex_wrap().children(cape_buttons))
+                            .child(h_flex().w_full().gap_2().flex_wrap().children(cape_buttons));
+                        if split {
+                            cape_column = Some(capes);
+                        } else {
+                            library = library.child(capes.mb_5());
+                        }
                     }
                 }
             }
@@ -700,7 +706,7 @@ impl Render for SkinsPage {
                     }))
             })));
 
-        h_flex().p_4()
+        h_flex().w_full().flex_1().min_h_0().p_4()
             .gap_4()
             .child(v_flex()
                 .gap_4()
@@ -713,8 +719,13 @@ impl Render for SkinsPage {
                 .border_color(border)
                 .child(div().text_sm().child(controls))
                 .child(self.player_model_widget.clone()))
-            .child(library
-                .overflow_y_scrollbar()
+            .when_some(cape_column, |row, capes| {
+                row.child(div().flex_1().min_w_0().h_full()
+                    .child(v_flex().size_full().overflow_y_scrollbar().id("cape-scroll").child(capes)))
+            })
+            .child(div().flex_1().min_w_0().h_full().child(v_flex().size_full()
+                .overflow_y_scrollbar().id("skin-scroll")
+                .child(library.flex_none())
                 .drag_over(|style, _: &ExternalPaths, _, cx| {
                     style.bg(cx.theme().accent.opacity(0.5))
                 })
@@ -724,7 +735,7 @@ impl Render for SkinsPage {
                             source: UrlOrFile::File { path: path.clone() }
                         });
                     }
-                })))
+                }))))
             .overflow_hidden()
     }
 }

@@ -7,6 +7,7 @@ use crate::{FrontendDirectories, component::path_label::PathLabel, settings::{Se
 
 pub(super) fn create_page(window: &mut Window, cx: &mut App) -> SettingPage {
     SettingPage {
+        icon: crate::icon::UnluckyIcon::Folder,
         title: t::settings::files,
         groups: vec![
             SettingGroup {

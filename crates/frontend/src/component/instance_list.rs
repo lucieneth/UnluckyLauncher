@@ -90,9 +90,10 @@ impl InstanceList {
     pub fn render_cards(&self, cx: &mut App) -> AnyElement {
         let mut by_group = IndexMap::<Option<Arc<str>>, Vec<AnyElement>>::default();
 
-        for item in &self.items {
+        for (position, item) in self.items.iter().enumerate() {
             let group = item.configuration.group.clone();
-            let rendered = self.render_card(item, cx);
+            let rendered = crate::component::motion::stagger_in(div().child(self.render_card(item, cx)),
+                format!("instance-card-{}", item.id.index), position).into_any_element();
             by_group.entry(group).or_default().push(rendered);
         }
 
@@ -241,9 +242,8 @@ impl InstanceList {
     pub fn render_hero(&self, cx: &mut App) -> Option<AnyElement> {
         let item = self.hero_instance()?;
         let index = item.id.index;
-        let (from, to) = banner_colors(&item.name);
 
-        let icon = render_instance_icon(item, 96, cx).into_any_element();
+        let icon = render_instance_icon(item, 80, cx).into_any_element();
         let loader_and_version = format!(
             "{} {}",
             item.configuration.loader.pretty_name(),
@@ -267,7 +267,8 @@ impl InstanceList {
         let theme = cx.theme();
         Some(h_flex()
             .w_full()
-            .min_h(px(220.))
+            .relative()
+            .min_h(px(244.))
             .p_8()
             .gap_6()
             .items_center()
@@ -275,11 +276,17 @@ impl InstanceList {
             .overflow_hidden()
             .border_1()
             .border_color(theme.border)
-            .bg(linear_gradient(110., linear_color_stop(from, 0.), linear_color_stop(to, 1.)))
+            .child(instance_art(&item.name, true, cx))
+            .child(div().absolute().inset_0().rounded(theme.radius_lg)
+                .bg(linear_gradient(90.,
+                    linear_color_stop(rgb(0x101530).opacity(0.94), 0.),
+                    linear_color_stop(rgb(0x201344).opacity(0.06), 0.88))))
             .child(div()
                 .p_3()
                 .rounded(theme.radius_lg)
-                .bg(gpui::black().opacity(0.25))
+                .border_1()
+                .border_color(gpui::white().opacity(0.22))
+                .bg(gpui::white().opacity(0.12))
                 .child(icon))
             .child(v_flex()
                 .flex_1()
@@ -302,7 +309,7 @@ impl InstanceList {
                     .gap_4()
                     .text_sm()
                     .text_color(gpui::white().opacity(0.8))
-                    .child(loader_and_version)
+                    .child(h_flex().gap_1p5().child(Icon::new(UnluckyIcon::Layers).small()).child(loader_and_version))
                     .child(h_flex().gap_1p5()
                         .child(Icon::new(UnluckyIcon::Clock).small())
                         .child(playtime)))
@@ -317,7 +324,6 @@ impl InstanceList {
             item.configuration.loader.pretty_name(),
             item.configuration.minecraft_version.as_str(),
         );
-        let (from, to) = banner_colors(&item.name);
 
         let icon = render_instance_icon(item, 64, cx);
 
@@ -356,25 +362,25 @@ impl InstanceList {
             .overflow_hidden()
             .border_1()
             .border_color(theme.border)
-            .bg(theme.secondary.opacity(0.5))
+            .bg(theme.popover)
             .hover(|this| this.border_color(theme.primary.opacity(0.6)))
             .child(div()
                 .relative()
-                .h(px(104.))
+                .h(px(124.))
                 .w_full()
                 .flex()
                 .items_center()
                 .justify_center()
-                .bg(linear_gradient(135., linear_color_stop(from, 0.), linear_color_stop(to, 1.)))
-                .child(icon)
-                .child(div().absolute().right_1().top_1().child(menu)))
+                .child(instance_art(&item.name, false, cx))
+                .child(div().rounded(theme.radius_lg).p_2().bg(gpui::black().opacity(0.42)).child(icon))
+                .child(div().absolute().right_2().top_2().rounded(theme.radius).bg(gpui::black().opacity(0.55)).child(menu)))
             .child(v_flex()
                 .p_3()
                 .gap_3()
                 .child(v_flex()
                     .truncate()
                     .w_full()
-                    .child(div().font_semibold().truncate().child(item.name.clone()))
+                    .child(div().font_family(crate::interface_config::HEADING_FONT).font_semibold().truncate().child(item.name.clone()))
                     .child(h_flex()
                         .justify_between()
                         .text_xs()
@@ -393,6 +399,18 @@ impl InstanceList {
                     }))))
             .into_any_element()
     }
+}
+
+/// Keep a stable panorama for each instance across launches and list reordering.
+fn instance_art(name: &str, hero: bool, cx: &App) -> impl IntoElement {
+    let index = name.bytes().fold(0usize, |n, b| n.wrapping_mul(31).wrapping_add(b as usize));
+    let offset = if hero { 0 } else { 1 };
+    let path = super::backdrop::BACKDROPS[(index % super::backdrop::BACKDROPS.len() + offset) % super::backdrop::BACKDROPS.len()];
+    let radius = cx.theme().radius_lg;
+    gpui::img(ImageSource::Resource(Resource::Embedded(path.into())))
+        .absolute().inset_0().size_full().object_fit(ObjectFit::Cover)
+        .rounded_tl(radius).rounded_tr(radius)
+        .when(hero, |img| img.rounded_bl(radius).rounded_br(radius))
 }
 
 /// Instance icon (custom PNG or fallback SVG) at the given pixel size.

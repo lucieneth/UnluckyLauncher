@@ -1,8 +1,10 @@
 use std::{collections::VecDeque, sync::Arc};
 
+use crate::component::{backdrop::{Backdrop, BACKDROPS}, motion};
+
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Icon, InteractiveElementExt, WindowExt, h_flex, notification::{Notification, NotificationType}, scroll::ScrollableElement, tooltip::Tooltip, v_flex
+    ActiveTheme as _, Icon, InteractiveElementExt, h_flex, scroll::ScrollableElement, tooltip::Tooltip, v_flex
 };
 use rustc_hash::FxHashMap;
 use schema::unlucky_update::UpdatePrompt;
@@ -24,6 +26,13 @@ pub struct LauncherUI {
     page_history_forwards: Vec<(PageType, Arc<[PageType]>)>,
     previous_pages: FxHashMap<PageType, LauncherPage>,
     pending_page: Option<(PageType, Arc<[PageType]>)>,
+    /// Which of the user's screenshots is behind the current page; picked at random on every page switch.
+    backdrop_index: usize,
+    backdrop: Entity<Backdrop>,
+    navigation_id: usize,
+    account_panel: Option<Entity<crate::modals::accounts::Accounts>>,
+    account_panel_open: bool,
+    account_transition: Option<(std::time::Instant, f32)>,
     _instance_added_subscription: Subscription,
     _instance_modified_subscription: Subscription,
     _instance_removed_subscription: Subscription,
@@ -111,7 +120,12 @@ impl LauncherPage {
             })
         }
 
-        let backdrop = matches!(self, LauncherPage::Quickplay(_));
+        let backdrop = match self {
+            LauncherPage::Quickplay(_) | LauncherPage::Modrinth(_) | LauncherPage::Curseforge(_)
+            | LauncherPage::Import(_) | LauncherPage::Syncing(_) => Some(ui.backdrop_index),
+            _ => None,
+        };
+        ui.backdrop.update(cx, |art, cx| art.show(backdrop, cx));
         let (scrollable, controls, page) = match self {
             LauncherPage::Quickplay(entity) => process(entity, window, cx),
             LauncherPage::Instances(entity) => process(entity, window, cx),
@@ -131,56 +145,39 @@ impl LauncherPage {
             controls,
             update: ui.update.clone(),
             send: ui.data.backend_handle.clone(),
-            borderless: backdrop,
+            borderless: backdrop.is_some(),
         };
 
-        let body = if scrollable {
-            v_flex()
-                .size_full()
-                .child(title_bar)
-                .child(div().flex_1().overflow_hidden().child(
-                    v_flex().size_full().overflow_y_scrollbar().child(page),
-                ))
+        let content = if scrollable {
+            div().flex_1().min_h_0().overflow_hidden().child(
+                v_flex().size_full().overflow_y_scrollbar().child(page),
+            ).into_any_element()
         } else {
-            v_flex()
-                .size_full()
-                .child(title_bar)
-                .child(page)
+            page
         };
 
-        if backdrop {
-            div().relative().size_full()
-                .child(render_page_backdrop(cx))
-                .child(body)
-                .into_any_element()
-        } else {
-            body.into_any_element()
-        }
+        v_flex().relative().size_full().overflow_hidden()
+            .child(ui.backdrop.clone())
+            .child(title_bar)
+            .child(motion::page(("page", ui.navigation_id), content))
     }
 }
 
-/// Artwork drawn behind the title bar and the top of a page, faded into the page background.
-fn render_page_backdrop(cx: &App) -> impl IntoElement {
-    let background = cx.theme().background;
-    div()
-        .absolute()
-        .top_0()
-        .left_0()
-        .right_0()
-        .h(px(440.))
-        .overflow_hidden()
-        .child(gpui::img(ImageSource::Resource(Resource::Embedded("images/quickplay_background.webp".into())))
-            .size_full()
-            .object_fit(ObjectFit::Cover))
-        .child(div().absolute().inset_0().bg(linear_gradient(90.,
-            linear_color_stop(background.opacity(0.92), 0.),
-            linear_color_stop(background.opacity(0.0), 0.65))))
-        .child(div().absolute().inset_0().bg(linear_gradient(180.,
-            linear_color_stop(background.opacity(0.0), 0.45),
-            linear_color_stop(background, 1.))))
-}
-
 impl LauncherUI {
+    fn account_progress(&self) -> f32 {
+        let target = if self.account_panel_open { 1. } else { 0. };
+        let Some((started, from)) = self.account_transition else { return target };
+        let t = motion::progress(started, motion::PANEL, false);
+        from + (target - from) * motion::ease_out(t)
+    }
+
+    fn set_accounts_open(&mut self, open: bool) {
+        if self.account_panel_open != open {
+            self.account_transition = Some((std::time::Instant::now(), self.account_progress()));
+            self.account_panel_open = open;
+        }
+    }
+
     pub fn new(data: &DataEntities, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let recent_instances = data
             .instances
@@ -307,6 +304,12 @@ impl LauncherUI {
             page_history_forwards: Vec::new(),
             previous_pages: FxHashMap::default(),
             pending_page,
+            backdrop: cx.new(|_| Backdrop::default()),
+            navigation_id: 0,
+            backdrop_index: rand::Rng::gen_range(&mut rand::thread_rng(), 0..BACKDROPS.len()),
+            account_panel: None,
+            account_panel_open: false,
+            account_transition: None,
             _instance_added_subscription,
             _instance_modified_subscription,
             _instance_removed_subscription,
@@ -399,6 +402,12 @@ impl LauncherUI {
 
     fn switch_page_without_history(&mut self, page: PageType, page_path: Arc<[PageType]>, window: &mut Window, cx: &mut Context<Self>) {
         self.pending_page = None;
+        self.navigation_id = self.navigation_id.wrapping_add(1);
+        self.set_accounts_open(false);
+
+        // A different screenshot than last time, so switching pages feels alive.
+        let offset = rand::Rng::gen_range(&mut rand::thread_rng(), 1..BACKDROPS.len());
+        self.backdrop_index = (self.backdrop_index + offset) % BACKDROPS.len();
 
         let config = InterfaceConfig::get_mut(cx);
         let previous_page_type = std::mem::replace(&mut config.main_page, page.clone());
@@ -654,6 +663,7 @@ impl Render for LauncherUI {
 
 
         let accounts = self.data.accounts.read(cx);
+        let account_count = accounts.accounts.len();
         let (account_head, account_name) = if let Some(account) = &accounts.selected_account {
             let account_name = account.username(InterfaceConfig::get(cx).hide_usernames);
             let hide_skins = InterfaceConfig::get(cx).hide_skins;
@@ -699,18 +709,65 @@ impl Render for LauncherUI {
                 .gap_0p5()
                 .child(ShrinkingText::new(account_name))
                 .child(div().text_xs().text_color(cx.theme().muted_foreground).child(t::account::title()))))
-            .on_click({
-                let data = self.data.clone();
-                move |_, window, cx| {
-                    if data.accounts.read(cx).accounts.is_empty() {
-                        crate::root::start_new_account_login(&data.backend_handle, window, cx);
-                        return;
-                    }
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.set_accounts_open(true);
+                cx.notify();
+            }));
 
-                    let build = crate::modals::accounts::build_accounts_sheet(&data, window, cx);
-                    window.open_sheet_at(gpui_component::Placement::Left, cx, build);
-                }
-            });
+        if cx.reduce_motion() { self.account_transition = None; }
+        let progress = self.account_progress();
+        if progress != if self.account_panel_open { 1. } else { 0. } {
+            window.request_animation_frame();
+        } else {
+            self.account_transition = None;
+        }
+        let account_panel = (self.account_panel_open || progress > 0.).then(|| {
+            use crate::modals::accounts::{PANEL_PADDING, PANEL_WIDTH, new_accounts_view, panel_height};
+
+            let accounts = self.account_panel.get_or_insert_with(|| {
+                let view = new_accounts_view(&self.data, cx);
+                cx.subscribe(&view, |this, _, _: &DismissEvent, cx| {
+                    this.set_accounts_open(false);
+                    cx.notify();
+                }).detach();
+                view
+            }).clone();
+
+            // Reveal the full-size list from its lower left without reflowing rows during animation.
+            let rem = window.rem_size();
+            let sidebar = InterfaceConfig::get(cx).sidebar_width;
+            let sidebar = if sidebar > 0. { sidebar } else { (MIN_SIDEBAR_WIDTH + MAX_SIDEBAR_WIDTH) / 2. };
+            let start_width = px(sidebar) - rem * 1.5;
+            let start_height = rem * 3.25;
+            let width = px(PANEL_WIDTH).max(rem * 16.5);
+            let height = panel_height(account_count, window);
+            let theme = cx.theme();
+            let panel = div()
+                .id("account-panel")
+                .occlude()
+                .relative()
+                .w(start_width + (width - start_width) * progress)
+                .h(start_height + (height - start_height) * progress)
+                .overflow_hidden()
+                .rounded(theme.radius_lg)
+                .bg(theme.popover)
+                .border_1()
+                .border_color(theme.border)
+                .shadow_xl()
+                .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                    this.set_accounts_open(false);
+                    cx.notify();
+                }))
+                .child(div().absolute().bottom_0().left_0()
+                    .w(width - px(2.)).h(height - px(2.))
+                    .p(px(PANEL_PADDING))
+                    .opacity(progress)
+                    .child(accounts));
+            div().absolute().bottom_0().left_0().child(deferred(anchored()
+                .anchor(Anchor::BottomLeft)
+                .snap_to_window_with_margin(px(8.))
+                .child(panel)).with_priority(1))
+        });
 
         let settings_button = div()
             .id("settings-button")
@@ -725,23 +782,6 @@ impl Render for LauncherUI {
                 let data = self.data.clone();
                 move |_, window, cx| {
                     crate::settings::open_settings_window(window, &data, cx);
-                }
-            });
-        let bug_report_button = div()
-            .id("bug-report-button")
-            .p_2()
-            .rounded(cx.theme().radius)
-            .hover(|this| {
-                this.bg(cx.theme().sidebar_accent)
-                    .text_color(cx.theme().sidebar_accent_foreground)
-            })
-            .child(UnluckyIcon::Bug)
-            .tooltip(move |window, cx| {
-                Tooltip::new(t::system::report_bug()).build(window, cx)
-            })
-            .on_click({
-                move |_, window, cx| {
-                    open_bug_report_url(window, cx);
                 }
             });
         let discord_invite = option_env!("DISCORD_INVITE").unwrap_or("");
@@ -813,7 +853,6 @@ impl Render for LauncherUI {
             .when_else(iconized_sidebar, |this| this.justify_center(), |this| this.justify_end())
             .w_full()
             .when(iconized_sidebar, |this| this.child(settings_button))
-            .child(bug_report_button)
             .when(!discord_invite.is_empty(), |this| this.child(discord_button));
         let settings_item = (!iconized_sidebar).then(|| {
             let data = self.data.clone();
@@ -834,7 +873,7 @@ impl Render for LauncherUI {
             .border_color(cx.theme().sidebar_border)
             .children(settings_item.map(|item| div().w_full().child(item)))
             .child(footer_buttons)
-            .child(account_button);
+            .child(div().relative().w_full().child(account_button).children(account_panel));
         let sidebar = v_flex()
             .size_full()
             .min_size_full()
@@ -847,57 +886,4 @@ impl Render for LauncherUI {
 
         ResizePanel::new(&self.sidebar_state, sidebar, self.page.clone().render(&self, window, cx))
     }
-}
-
-fn open_bug_report_url(window: &mut Window, cx: &mut App) {
-    let mut body = String::from(r#"## Description of bug
-(Write here)
-
-## Steps to reproduce
-(Write here)
-
-## This issue is unique
-- [ ] I've searched the other issues and didn't see an issue describing the same bug
-
-## Environment
-"#);
-
-    use std::fmt::Write;
-    _ = writeln!(&mut body, "Version: {:?}", option_env!("UNLUCKY_RELEASE_VERSION"));
-    _ = writeln!(&mut body, "Distributor: {:?}", option_env!("UNLUCKY_DISTRIBUTION"));
-    _ = writeln!(&mut body, "OS: {} ({})", std::env::consts::OS, std::env::consts::ARCH);
-
-    if cfg!(target_os = "linux") {
-        if let Ok(os_release) = std::fs::read_to_string("/etc/os-release") {
-            for line in os_release.lines() {
-                let line = line.trim_ascii();
-                if let Some(name) = line.strip_prefix("NAME=") {
-                    _ = writeln!(&mut body, "OS Name: {}", name);
-                } else if let Some(version) = line.strip_prefix("VERSION=") {
-                    _ = writeln!(&mut body, "OS Version: {}", version);
-                }
-            }
-        }
-
-        _ = writeln!(&mut body, "Desktop: {:?}", std::env::var_os("XDG_CURRENT_DESKTOP"));
-
-        if let Some(snap_name) = std::env::var_os("SNAP_NAME") {
-            _ = writeln!(&mut body, "Snap: {:?}", snap_name);
-        }
-        if let Some(snap_name) = std::env::var_os("FLATPAK_ID") {
-            _ = writeln!(&mut body, "Flatpak ID: {:?}", snap_name);
-        }
-        if std::env::var_os("APPIMAGE").is_some() {
-            body.push_str("AppImage: true\n");
-        }
-    }
-
-    let Some(github) = option_env!("GITHUB_REPOSITORY_URL") else {
-        let mut notification: Notification = (NotificationType::Error, SharedString::from("Unable to report bug, GITHUB_REPOSITORY_URL was not set at compile time")).into();
-        notification = notification.autohide(false);
-        window.push_notification(notification, cx);
-        return;
-    };
-
-    cx.open_url(&format!("{}/issues/new?body={}", github, urlencoding::encode(&body)));
 }

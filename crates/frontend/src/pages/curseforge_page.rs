@@ -4,7 +4,7 @@ use bridge::{install::{ContentDownload, ContentInstall, ContentInstallFile, Inst
 use enumset::EnumSet;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, Selectable, WindowExt, button::{Button, ButtonGroup, ButtonVariant, ButtonVariants}, checkbox::Checkbox, h_flex, input::{Input, InputEvent, InputState}, notification::NotificationType, scroll::{ScrollableElement, Scrollbar}, skeleton::Skeleton, v_flex
+    ActiveTheme, Icon, Sizable, Selectable, WindowExt, button::{Button, ButtonGroup, ButtonVariant, ButtonVariants}, checkbox::Checkbox, h_flex, input::{Input, InputEvent, InputState}, notification::NotificationType, scroll::{ScrollableElement, Scrollbar}, skeleton::Skeleton, v_flex
 };
 use rustc_hash::FxHashMap;
 use schema::{content::{ContentInstallReason, ContentSource}, curseforge::{CurseforgeClassId, CurseforgeHit, CurseforgeSearchRequest, CurseforgeSearchResult, CurseforgeSortField}, loader::Loader};
@@ -14,7 +14,7 @@ use ustr::Ustr;
 use crate::{
     component::error_alert::ErrorAlert, entity::{
         DataEntities, instance::ContentStates, metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult}
-    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::page::Page, format_downloads
+    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::page::Page, component::section::section_header, format_downloads
 };
 
 pub struct CurseforgeSearchPage {
@@ -464,13 +464,13 @@ impl CurseforgeSearchPage {
                 let Some(hit) = self.hits.get(index) else {
                     if let Some(search_error) = self.search_error.clone() {
                         return div()
-                            .pl_3()
+                            .pr_3()
                             .pt_3()
                             .child(ErrorAlert::new(t::instance::content::requesting_from_error("Curseforge").into(), search_error));
                     } else {
                         should_load_more = true;
                         return div()
-                            .pl_3()
+                            .pr_3()
                             .pt_3()
                             .child(Skeleton::new().w_full().h(px(28.0 * 4.0)).rounded_lg());
                     }
@@ -621,16 +621,18 @@ impl CurseforgeSearchPage {
                     });
 
                 let item = h_flex()
+                    .id(("project-card", index))
                     .rounded_lg()
                     .px_4()
                     .py_2()
                     .gap_4()
                     .h_32()
-                    .bg(theme.background)
+                    .bg(theme.popover)
+                    .hover(|style| style.border_color(theme.primary.opacity(0.6)))
                     .border_color(theme.border)
                     .border_1()
                     .size_full()
-                    .child(image.rounded_lg().size_16().min_w_16().min_h_16())
+                    .child(image.rounded_lg().size_20().min_w_20().min_h_20())
                     .child(
                         v_flex()
                             .h(px(104.0))
@@ -643,7 +645,7 @@ impl CurseforgeSearchPage {
                                     .items_end()
                                     .line_clamp(1)
                                     .text_lg()
-                                    .child(name)
+                                    .child(div().font_family(crate::interface_config::HEADING_FONT).font_weight(FontWeight::BOLD).child(name))
                                     .child(author_line),
                             )
                             .child(
@@ -662,9 +664,9 @@ impl CurseforgeSearchPage {
                                     .children(categories),
                             ),
                     )
-                    .child(v_flex().items_end().child(downloads).child(install_button));
+                    .child(v_flex().items_end().child(downloads.text_sm().text_color(theme.muted_foreground)).child(install_button));
 
-                div().pl_3().pt_3().child(item)
+                div().pr_3().pt_3().child(item)
             })
             .collect();
 
@@ -718,13 +720,13 @@ impl PrimaryAction {
 
     pub fn button_variant(&self) -> ButtonVariant {
         match self {
-            PrimaryAction::Install => ButtonVariant::Success,
-            PrimaryAction::Reinstall => ButtonVariant::Success,
-            PrimaryAction::InstallLatest => ButtonVariant::Success,
+            PrimaryAction::Install => ButtonVariant::Primary,
+            PrimaryAction::Reinstall => ButtonVariant::Primary,
+            PrimaryAction::InstallLatest => ButtonVariant::Primary,
             PrimaryAction::CheckForUpdates => ButtonVariant::Warning,
             PrimaryAction::ErrorCheckingForUpdates => ButtonVariant::Danger,
             PrimaryAction::UpToDate => ButtonVariant::Secondary,
-            PrimaryAction::Update(..) => ButtonVariant::Success,
+            PrimaryAction::Update(..) => ButtonVariant::Primary,
         }
     }
 }
@@ -774,7 +776,7 @@ impl Render for CurseforgeSearchPage {
         let mut top_bar = h_flex()
             .w_full()
             .gap_3()
-            .child(Input::new(&self.search_state));
+            .child(Input::new(&self.search_state).prefix(Icon::new(UnluckyIcon::Search).small()).large().bg(cx.theme().popover));
 
 
         if self.can_install_latest {
@@ -792,21 +794,26 @@ impl Render for CurseforgeSearchPage {
         }
 
         let theme = cx.theme();
+        let filter_project_type = InterfaceConfig::get(cx).curseforge_page_class_id;
+        let title = match filter_project_type {
+            CurseforgeClassId::Modpack => t::instance::content::modpacks(),
+            CurseforgeClassId::Resourcepack => t::instance::content::resourcepacks(),
+            CurseforgeClassId::Shader => t::instance::content::shaders(),
+            _ => t::instance::content::mods(),
+        };
+        let count = (!self.hits.is_empty()).then_some(self.total_hits as usize);
         let content = v_flex()
             .size_full()
             .gap_3()
-            .p_3()
-            .pl_0()
-            .child(top_bar)
-            .child(div().size_full().rounded_lg().border_1().border_color(theme.border).child(list));
+            .py_3()
+            .child(div().pr_3().child(top_bar))
+            .child(div().pt_1().child(section_header(UnluckyIcon::Anvil, title, count, theme)))
+            .child(div().size_full().min_h_0().child(list));
 
         let disabled_color = cx.theme().button_foreground.opacity(0.5);
         let selection_button = |id: &'static str, selected: bool| -> Button {
             Button::new(id).selected(selected).when(!selected, |b| b.text_color(disabled_color))
         };
-
-        let config = InterfaceConfig::get(cx);
-        let filter_project_type = config.curseforge_page_class_id;
 
         let type_button_group = ButtonGroup::new("type")
             .layout(Axis::Vertical)
@@ -944,13 +951,21 @@ impl Render for CurseforgeSearchPage {
             .min_w(px(200.0))
             .p_3()
             .gap_3()
+            .rounded_lg()
+            .bg(theme.popover.opacity(0.85))
+            .border_1()
+            .border_color(theme.border)
             .child(type_button_group)
             .when_some(loader_button_group, |this, group| this.child(group))
             .when_some(filter_version_toggle, |this, button| this.child(button))
             .child(category)
             .child(sort);
 
-        h_flex().flex_1().min_h_0().size_full().child(parameters).child(content)
+        h_flex().flex_1().min_h_0().size_full()
+            .gap_3()
+            .pl_3()
+            .child(div().h_full().py_3().child(parameters))
+            .child(content)
     }
 }
 

@@ -1388,6 +1388,14 @@ impl BackendState {
                 }
 
                 account_info.modify(|account_info| {
+                    // The launcher pins the selected account below the list. Keep the other
+                    // rows in place by giving the old account the newly selected account's slot.
+                    if let Some(old) = account_info.selected_account
+                        && let Some(from) = account_info.accounts.get_index_of(&old)
+                        && let Some(to) = account_info.accounts.get_index_of(&uuid)
+                    {
+                        account_info.accounts.swap_indices(from, to);
+                    }
                     account_info.selected_account = Some(uuid);
                 });
             },

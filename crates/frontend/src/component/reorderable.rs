@@ -8,6 +8,7 @@ pub struct ReorderableState {
     dragging_from_index: Option<usize>,
     dragging_to_index: Option<usize>,
     vertical_bounds: Vec<(Option<Pixels>, Pixels, Option<Pixels>)>,
+    clock: super::motion::DragClock,
     shift_offsets: Vec<Pixels>
 }
 
@@ -17,6 +18,7 @@ impl ReorderableState {
             dragging_from_index: None,
             dragging_to_index: None,
             vertical_bounds: Vec::new(),
+            clock: Default::default(),
             shift_offsets: Vec::new(),
         })
     }
@@ -25,6 +27,7 @@ impl ReorderableState {
         let from = self.dragging_from_index.take()?;
 
         self.vertical_bounds.clear();
+        self.clock = Default::default();
         self.shift_offsets.clear();
 
         let to = self.dragging_to_index.take()?;
@@ -253,6 +256,7 @@ impl Element for Reorderable {
                 self.state.update(cx, |state, cx| {
                     state.vertical_bounds.clear();
                     if let Some(dragging_from_index) = state.dragging_from_index {
+                        let step = state.clock.step(cx.reduce_motion());
                         let dragging_to_index = state.dragging_to_index.unwrap_or(dragging_from_index);
                         let from_height = window.layout_bounds(elements[dragging_from_index].1).size.height + gap_height;
 
@@ -279,11 +283,13 @@ impl Element for Reorderable {
                                 let new_shift = if shift_amount_delta.abs() < px(1.0) {
                                     desired_shift
                                 } else {
-                                    previous_shift*0.5 + desired_shift*0.5
+                                    previous_shift - shift_amount_delta * step
                                 };
 
-                                if previous_shift != new_shift {
+                                if new_shift != desired_shift {
                                     window.request_animation_frame();
+                                }
+                                if previous_shift != new_shift {
                                     if state.shift_offsets.len() < index+1 {
                                         state.shift_offsets.resize(index+1, px(0.0));
                                     }
