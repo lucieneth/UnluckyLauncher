@@ -111,6 +111,7 @@ impl LauncherPage {
             })
         }
 
+        let backdrop = matches!(self, LauncherPage::Quickplay(_));
         let (scrollable, controls, page) = match self {
             LauncherPage::Quickplay(entity) => process(entity, window, cx),
             LauncherPage::Instances(entity) => process(entity, window, cx),
@@ -130,9 +131,10 @@ impl LauncherPage {
             controls,
             update: ui.update.clone(),
             send: ui.data.backend_handle.clone(),
+            borderless: backdrop,
         };
 
-        if scrollable {
+        let body = if scrollable {
             v_flex()
                 .size_full()
                 .child(title_bar)
@@ -144,8 +146,38 @@ impl LauncherPage {
                 .size_full()
                 .child(title_bar)
                 .child(page)
+        };
+
+        if backdrop {
+            div().relative().size_full()
+                .child(render_page_backdrop(cx))
+                .child(body)
+                .into_any_element()
+        } else {
+            body.into_any_element()
         }
     }
+}
+
+/// Artwork drawn behind the title bar and the top of a page, faded into the page background.
+fn render_page_backdrop(cx: &App) -> impl IntoElement {
+    let background = cx.theme().background;
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .right_0()
+        .h(px(440.))
+        .overflow_hidden()
+        .child(gpui::img(ImageSource::Resource(Resource::Embedded("images/quickplay_background.webp".into())))
+            .size_full()
+            .object_fit(ObjectFit::Cover))
+        .child(div().absolute().inset_0().bg(linear_gradient(90.,
+            linear_color_stop(background.opacity(0.92), 0.),
+            linear_color_stop(background.opacity(0.0), 0.65))))
+        .child(div().absolute().inset_0().bg(linear_gradient(180.,
+            linear_color_stop(background.opacity(0.0), 0.45),
+            linear_color_stop(background, 1.))))
 }
 
 impl LauncherUI {
@@ -768,16 +800,14 @@ impl Render for LauncherUI {
             .gap_3()
             .w_full()
             .when_else(iconized_sidebar, |this| this.justify_center(), |this| this.justify_start())
-            .child(div()
-                .p_1p5()
-                .rounded(cx.theme().radius)
-                .bg(cx.theme().sidebar_primary.opacity(0.18))
-                .child(Icon::new(UnluckyIcon::Unlucky).size_7().min_w_7().min_h_7().text_color(cx.theme().sidebar_primary)))
-            .when(!iconized_sidebar, |this| this.child(v_flex()
-                .font_family("Minecraft Default")
-                .line_height(rems(1.1))
-                .child(div().text_size(rems(1.0)).text_color(cx.theme().foreground).child("UNLUCKY"))
-                .child(div().text_size(rems(0.75)).text_color(cx.theme().sidebar_primary).child("LAUNCHER"))));
+            .when_else(iconized_sidebar,
+                |this| this.child(gpui::img(ImageSource::Resource(Resource::Embedded("images/logo_icon.png".into())))
+                    .size_9()
+                    .object_fit(ObjectFit::Contain)),
+                |this| this.child(gpui::img(ImageSource::Resource(Resource::Embedded("images/logo.webp".into())))
+                    .w(px(168.))
+                    .h(px(60.))
+                    .object_fit(ObjectFit::Contain)));
         let footer_buttons = h_flex()
             .when(iconized_sidebar, |this| this.flex_col())
             .when_else(iconized_sidebar, |this| this.justify_center(), |this| this.justify_end())

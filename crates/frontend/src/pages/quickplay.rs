@@ -1,21 +1,53 @@
-use std::time::Duration;
+use std::{ffi::OsString, time::Duration};
 
-use bridge::{handle::BackendHandle, meta::MetadataRequest};
+use bridge::{
+    handle::BackendHandle,
+    instance::{InstanceID, InstanceServerSummary, InstanceStatus, InstanceWorldSummary},
+    message::{MessageToBackend, QuickPlayLaunch},
+    meta::MetadataRequest,
+    serial::AtomicOptionSerial,
+};
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Colorize, Icon, Sizable, button::{Button, ButtonVariants}, checkbox::Checkbox, h_flex, hover_card::HoverCard, select::{Select, SelectEvent, SelectState}, v_flex
+    ActiveTheme as _, Colorize, Disableable, Icon, Sizable, StyledExt, Theme,
+    button::{Button, ButtonCustomVariant, ButtonVariants},
+    checkbox::Checkbox,
+    h_flex,
+    hover_card::HoverCard,
+    menu::{DropdownMenu, PopupMenuItem},
+    select::{Select, SelectEvent, SelectState},
+    spinner::Spinner,
+    v_flex,
 };
 use schema::{quickplay::QuickplayPreset, version_manifest::{MinecraftVersionManifest, MinecraftVersionType}};
 
-use crate::{entity::{DataEntities, metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult, FrontendMetadataState}}, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{instances_page::VersionList, page::Page}};
+use crate::{
+    component::{instance_list::{render_instance_icon, render_play_button}, responsive_grid::ResponsiveGrid},
+    entity::{
+        DataEntities,
+        instance::{InstanceAddedEvent, InstanceEntry, InstanceModifiedEvent, InstanceMovedToTopEvent, InstanceRemovedEvent},
+        metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult, FrontendMetadataState},
+    },
+    icon::UnluckyIcon,
+    interface_config::InterfaceConfig,
+    pages::{instances_page::VersionList, page::Page},
+    png_render_cache, root, ui,
+};
 
 pub struct QuickplayPage {
+    data: DataEntities,
     backend_handle: BackendHandle,
     versions: Entity<FrontendMetadataState>,
     minecraft_version_dropdown: Entity<SelectState<VersionList>>,
     latest_version: Option<SharedString>,
     loaded_versions: bool,
     error_loading_versions: Option<SharedString>,
+    /// Instance whose worlds and servers are currently observed.
+    observed_instance: Option<InstanceID>,
+    worlds_serial: AtomicOptionSerial,
+    servers_serial: AtomicOptionSerial,
+    _observed_instance_subscriptions: Vec<Subscription>,
+    _instances_subscriptions: Vec<Subscription>,
     _versions_updated_subscription: Subscription,
 }
 
@@ -34,19 +66,82 @@ impl QuickplayPage {
             this.reload_version_dropdown(window, cx);
         });
 
+        let instances = &data.instances;
+        let _instances_subscriptions = vec![
+            cx.subscribe(instances, |_, _, _: &InstanceAddedEvent, cx| cx.notify()),
+            cx.subscribe(instances, |_, _, _: &InstanceRemovedEvent, cx| cx.notify()),
+            cx.subscribe(instances, |_, _, _: &InstanceModifiedEvent, cx| cx.notify()),
+            cx.subscribe(instances, |_, _, _: &InstanceMovedToTopEvent, cx| cx.notify()),
+        ];
+
         let mut this = Self {
+            data: data.clone(),
             backend_handle: data.backend_handle.clone(),
             versions,
             minecraft_version_dropdown,
             latest_version: None,
             loaded_versions: false,
             error_loading_versions: None,
-            _versions_updated_subscription
+            observed_instance: None,
+            worlds_serial: AtomicOptionSerial::default(),
+            servers_serial: AtomicOptionSerial::default(),
+            _observed_instance_subscriptions: Vec::new(),
+            _instances_subscriptions,
+            _versions_updated_subscription,
         };
 
         this.reload_version_dropdown(window, cx);
 
         this
+    }
+
+    /// Real instances, i.e. everything except the hidden instance used by preset quickplay.
+    fn instances(&self, cx: &App) -> Vec<Entity<InstanceEntry>> {
+        self.data.instances.read(cx).entries.values()
+            .filter(|entry| entry.read(cx).name != schema::quickplay::INSTANCE_NAME)
+            .cloned()
+            .collect()
+    }
+
+    /// The instance chosen in the hero selector, or the most recently played one.
+    fn selected_instance(&self, instances: &[Entity<InstanceEntry>], cx: &App) -> Option<Entity<InstanceEntry>> {
+        if let Some(name) = InterfaceConfig::get(cx).quickplay_instance.as_ref()
+            && let Some(found) = instances.iter().find(|entry| &entry.read(cx).name == name)
+        {
+            return Some(found.clone());
+        }
+        instances.iter()
+            .max_by_key(|entry| entry.read(cx).playtime.last_played_unix_ms.unwrap_or(i64::MIN))
+            .cloned()
+    }
+
+    /// Observe the selected instance and its worlds and servers, and ask the backend to load them.
+    fn observe_instance(&mut self, instance: &Entity<InstanceEntry>, cx: &mut Context<Self>) {
+        let entry = instance.read(cx);
+        let id = entry.id;
+
+        if self.observed_instance != Some(id) {
+            self.observed_instance = Some(id);
+            self.worlds_serial = AtomicOptionSerial::default();
+            self.servers_serial = AtomicOptionSerial::default();
+            let worlds = entry.worlds.clone();
+            let servers = entry.servers.clone();
+            self._observed_instance_subscriptions = vec![
+                cx.observe(instance, |_, _, cx| cx.notify()),
+                cx.observe(&worlds, |_, _, cx| cx.notify()),
+                cx.observe(&servers, |_, _, cx| cx.notify()),
+            ];
+        }
+
+        let entry = instance.read(cx);
+        entry.worlds_state.set_observed();
+        if entry.worlds_state.should_load() {
+            self.backend_handle.send_with_serial(MessageToBackend::RequestLoadWorlds { id }, &self.worlds_serial);
+        }
+        entry.servers_state.set_observed();
+        if entry.servers_state.should_load() {
+            self.backend_handle.send_with_serial(MessageToBackend::RequestLoadServers { id }, &self.servers_serial);
+        }
     }
 }
 
@@ -56,12 +151,350 @@ impl Page for QuickplayPage {
     }
 
     fn scrollable(&self, _cx: &App) -> bool {
-        false
+        true
     }
 }
 
 impl Render for QuickplayPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let instances = self.instances(cx);
+        let selected = self.selected_instance(&instances, cx);
+
+        let mut content = v_flex().w_full().px_8().pb_8().gap_8();
+
+        if let Some(selected) = selected {
+            self.observe_instance(&selected, cx);
+            let entry = selected.read(cx).clone();
+
+            content = content
+                .child(self.render_hero(&entry, &instances, cx))
+                .child(h_flex()
+                    .w_full()
+                    .items_start()
+                    .gap_8()
+                    .child(v_flex().flex_1().min_w_0().child(self.render_worlds(&entry, cx)))
+                    .child(v_flex().flex_1().min_w_0().child(self.render_servers(&entry, cx))));
+        }
+
+        content.child(self.render_new_game(cx))
+    }
+}
+
+impl QuickplayPage {
+    fn render_hero(&self, entry: &InstanceEntry, instances: &[Entity<InstanceEntry>], cx: &mut Context<Self>) -> AnyElement {
+        let icon = render_instance_icon(entry, 20, cx);
+        let loader_and_version = format!(
+            "{} {}",
+            entry.configuration.loader.pretty_name(),
+            entry.configuration.minecraft_version.as_str(),
+        );
+        let playtime = crate::pages::instance::quickplay_subpage::format_playtime(entry.playtime.total_secs);
+        let played = t::quickplay::played(playtime.as_ref());
+
+        let names: Vec<SharedString> = instances.iter().map(|i| i.read(cx).name.clone()).collect();
+        let selected_name = entry.name.clone();
+        let instance_selector = Button::new("quickplay-instance-selector")
+            .small()
+            .custom(ButtonCustomVariant::new(cx)
+                .color(gpui::black().opacity(0.35))
+                .hover(gpui::black().opacity(0.5))
+                .active(gpui::black().opacity(0.6))
+                .foreground(gpui::white()))
+            .child(h_flex().gap_2().child(icon).child(t::quickplay::instance()))
+            .dropdown_caret(true)
+            .dropdown_menu_with_anchor(Anchor::TopLeft, move |mut menu, _window, _cx| {
+                for name in &names {
+                    let name = name.clone();
+                    menu = menu.item(PopupMenuItem::new(name.clone())
+                        .checked(name == selected_name)
+                        .on_click(move |_, _, cx| {
+                            InterfaceConfig::get_mut(cx).quickplay_instance = Some(name.clone());
+                        }));
+                }
+                menu.max_h(px(320.)).scrollable(true)
+            });
+
+        let play_button = if entry.status == InstanceStatus::NotRunning {
+            let id = entry.id;
+            let name = entry.name.clone();
+            let data = self.data.clone();
+            lavender_button("quickplay-hero-play", true, move |_, window, cx| {
+                root::start_instance(id, name.clone(), None, &data, window, cx);
+            })
+            .h(px(40.))
+            .min_w(px(150.))
+            .px_5()
+            .gap_2()
+            .rounded(cx.theme().radius)
+            .font_weight(FontWeight::BOLD)
+            .child(Icon::new(UnluckyIcon::Play).size_5())
+            .child(SharedString::from(t::instance::play()))
+            .into_any_element()
+        } else {
+            render_play_button(entry, usize::MAX, self.data.clone()).large().min_w(px(150.)).into_any_element()
+        };
+        let settings_button = Button::new("quickplay-instance-settings")
+            .large()
+            .custom(ButtonCustomVariant::new(cx)
+                .color(gpui::black().opacity(0.35))
+                .hover(gpui::black().opacity(0.5))
+                .active(gpui::black().opacity(0.6))
+                .foreground(gpui::white()))
+            .icon(UnluckyIcon::SlidersHorizontal)
+            .tooltip(t::instance::view())
+            .on_click({
+                let name = entry.name.clone();
+                move |_, window, cx| {
+                    root::switch_page(ui::PageType::InstancePage { name: name.clone() },
+                        &[ui::PageType::Quickplay], window, cx);
+                }
+            });
+
+        // The artwork itself is drawn by the page frame (ui::render_page_backdrop) behind the title bar.
+        v_flex()
+            .w_full()
+            .min_h(px(250.))
+            .gap_3()
+            .justify_center()
+            .items_start()
+            .text_color(gpui::white())
+            .child(instance_selector)
+            .child(div()
+                .font_weight(FontWeight::BOLD)
+                .text_size(rems(3.0))
+                .line_height(rems(3.5))
+                .max_w_full()
+                .truncate()
+                .child(entry.name.clone()))
+            .child(h_flex()
+                .gap_5()
+                .text_sm()
+                .text_color(gpui::white().opacity(0.85))
+                .child(h_flex().gap_1p5()
+                    .child(Icon::new(UnluckyIcon::Layers).small())
+                    .child(loader_and_version))
+                .child(h_flex().gap_1p5()
+                    .child(Icon::new(UnluckyIcon::Clock).small())
+                    .child(played)))
+            .child(h_flex().pt_3().gap_3().child(play_button).child(settings_button))
+            .into_any_element()
+    }
+
+    fn render_worlds(&self, entry: &InstanceEntry, cx: &mut Context<Self>) -> AnyElement {
+        let worlds = entry.worlds.read(cx).clone();
+        let count = worlds.as_ref().map(|w| w.len());
+        let header = section_header(UnluckyIcon::Globe, t::instance::worlds(), count, cx.theme());
+
+        let body = match worlds {
+            None => loading(cx.theme()),
+            Some(worlds) if worlds.is_empty() => empty(t::quickplay::no_worlds(), cx.theme()),
+            Some(worlds) => {
+                let mut worlds = worlds.to_vec();
+                worlds.sort_by_key(|world| std::cmp::Reverse(world.last_played));
+                let can_launch = entry.status == InstanceStatus::NotRunning;
+                let cards: Vec<AnyElement> = worlds.iter().enumerate()
+                    .map(|(index, world)| self.render_world_card(entry, world, index, can_launch, cx))
+                    .collect();
+                ResponsiveGrid::new(Size::new(AvailableSpace::Definite(px(220.)), AvailableSpace::MinContent))
+                    .w_full()
+                    .gap_4()
+                    .children(cards)
+                    .into_any_element()
+            },
+        };
+
+        v_flex().w_full().gap_3().child(header).child(body).into_any_element()
+    }
+
+    fn render_world_card(&self, entry: &InstanceEntry, world: &InstanceWorldSummary, index: usize, can_launch: bool, cx: &mut Context<Self>) -> AnyElement {
+        let image = match world.png_icon.as_ref() {
+            Some(png) => png_render_cache::render(png.clone(), cx),
+            None => gpui::img(ImageSource::Resource(Resource::Embedded("images/default_world.png".into()))),
+        };
+
+        let mut details = Vec::new();
+        if let Some(mode) = game_mode_name(world) {
+            details.push(mode);
+        }
+        if let Some(when) = relative_day(world.last_played) {
+            details.push(when);
+        }
+
+        let id = entry.id;
+        let name = entry.name.clone();
+        let data = self.data.clone();
+        let target = world.relative_path.file_name().unwrap_or_default().to_owned();
+        let play = lavender_button(("quickplay-world-play", index), can_launch, move |_, window, cx| {
+                root::start_instance(id, name.clone(), Some(QuickPlayLaunch::Singleplayer(target.clone().into())), &data, window, cx);
+            })
+            .size_8()
+            .rounded_full()
+            .child(Icon::new(UnluckyIcon::Play).size_4());
+
+        let theme = cx.theme();
+        div()
+            .id(("quickplay-world", index))
+            .relative()
+            .w_full()
+            .h(px(150.))
+            .rounded(theme.radius_lg)
+            .overflow_hidden()
+            .border_1()
+            .border_color(theme.border)
+            .bg(gpui::black().opacity(0.3))
+            .hover(|this| this.border_color(theme.primary.opacity(0.8)))
+            .child(image.absolute().inset_0().size_full().object_fit(ObjectFit::Cover))
+            .child(div().absolute().inset_0().bg(linear_gradient(180.,
+                linear_color_stop(gpui::black().opacity(0.0), 0.35),
+                linear_color_stop(gpui::black().opacity(0.85), 1.))))
+            .child(h_flex()
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom_0()
+                .p_3()
+                .gap_2()
+                .items_end()
+                .child(v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_0p5()
+                    .child(div()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(gpui::white())
+                        .truncate()
+                        .child(SharedString::from(world.title.clone())))
+                    .child(div()
+                        .text_xs()
+                        .text_color(gpui::white().opacity(0.75))
+                        .truncate()
+                        .child(details.join(" · "))))
+                .child(play))
+            .into_any_element()
+    }
+
+    fn render_servers(&self, entry: &InstanceEntry, cx: &mut Context<Self>) -> AnyElement {
+        let servers = entry.servers.read(cx).clone();
+        let count = servers.as_ref().map(|s| s.len());
+        let header = section_header(UnluckyIcon::Server, t::instance::servers(), count, cx.theme());
+
+        let body = match servers {
+            None => loading(cx.theme()),
+            Some(servers) if servers.is_empty() => empty(t::quickplay::no_servers(), cx.theme()),
+            Some(servers) => {
+                let can_launch = entry.status == InstanceStatus::NotRunning;
+                let rows: Vec<AnyElement> = servers.iter().enumerate()
+                    .map(|(index, server)| self.render_server_row(entry, server, index, can_launch, cx))
+                    .collect();
+                v_flex().w_full().gap_2().children(rows).into_any_element()
+            },
+        };
+
+        v_flex().w_full().gap_3().child(header).child(body).into_any_element()
+    }
+
+    fn render_server_row(&self, entry: &InstanceEntry, server: &InstanceServerSummary, index: usize, can_launch: bool, cx: &mut Context<Self>) -> AnyElement {
+        let hide_address = InterfaceConfig::get(cx).hide_server_addresses;
+        let icon = match server.png_icon.as_ref() {
+            Some(png) => png_render_cache::render(png.clone(), cx),
+            None => gpui::img(ImageSource::Resource(Resource::Embedded("images/default_world.png".into()))),
+        };
+
+        let id = entry.id;
+        let name = entry.name.clone();
+        let data = self.data.clone();
+        let target = OsString::from(server.ip.to_string());
+        let play = lavender_button(("quickplay-server-play", index), can_launch, move |_, window, cx| {
+                root::start_instance(id, name.clone(), Some(QuickPlayLaunch::Multiplayer(target.clone())), &data, window, cx);
+            })
+            .size_8()
+            .rounded_full()
+            .child(Icon::new(UnluckyIcon::Play).size_4());
+
+        // servers.dat entries may have a blank name; fall back to the address
+        let has_name = !server.name.trim().is_empty();
+        let display_name: SharedString = if has_name {
+            SharedString::from(server.name.clone())
+        } else if hide_address {
+            t::common::unknown().into()
+        } else {
+            SharedString::from(server.ip.clone())
+        };
+
+        let theme = cx.theme();
+        // Second line: the server's MOTD (first line only), otherwise its address.
+        let motd = server.status.as_ref().map(|status| single_line(&status.description))
+            .filter(|motd| !motd.content.trim().is_empty());
+        let subtitle: Option<AnyElement> = match motd {
+            Some(motd) => Some(crate::component::create_styled_text(&motd, false).into_any_element()),
+            None if has_name && !hide_address => Some(SharedString::from(server.ip.clone()).into_any_element()),
+            None => None,
+        };
+
+        let players = server.status.as_ref().and_then(|status| status.players.as_ref())
+            .map(|players| format!("{} / {}", players.online, players.max));
+        let ping = server.ping.map(|ping| {
+            let millis = ping.as_millis();
+            (format!("{} ms", millis), ping_color(millis, theme))
+        });
+        let status_text: Option<SharedString> = if server.status.is_none() {
+            Some(if server.pinging {
+                t::instance::quickplay::pinging().into()
+            } else {
+                t::instance::quickplay::unable_to_get_status().into()
+            })
+        } else {
+            None
+        };
+
+        h_flex()
+            .id(("quickplay-server", index))
+            .w_full()
+            .px_3()
+            .py_2p5()
+            .gap_4()
+            .rounded(theme.radius_lg)
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.secondary.opacity(0.5))
+            .hover(|this| this.border_color(theme.primary.opacity(0.8)))
+            .child(icon.size_11().min_w_11().rounded(theme.radius))
+            .child(v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap_0p5()
+                .child(div().font_weight(FontWeight::BOLD).truncate().child(display_name))
+                .when_some(subtitle, |this, subtitle| this.child(div()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .child(subtitle))))
+            .when_some(status_text, |this, text| this.child(div()
+                .text_xs()
+                .text_color(theme.muted_foreground)
+                .child(text)))
+            .when_some(players, |this, players| this.child(h_flex()
+                .gap_1p5()
+                .text_sm()
+                .text_color(theme.muted_foreground)
+                .child(Icon::new(UnluckyIcon::Users).small())
+                .child(players)))
+            .when_some(ping, |this, (text, color)| this.child(h_flex()
+                .min_w(px(64.))
+                .gap_1p5()
+                .justify_end()
+                .text_sm()
+                .text_color(color)
+                .child(Icon::new(UnluckyIcon::Signal).small())
+                .child(text)))
+            .child(play)
+            .into_any_element()
+    }
+
+    /// Pandora's preset quickplay: a fresh temporary instance with a preset mod list.
+    fn render_new_game(&self, cx: &mut Context<Self>) -> AnyElement {
         let version_dropdown = Select::new(&self.minecraft_version_dropdown)
             .title_prefix(format!("{}: ", t::instance::mc_version()))
             .search_placeholder(t::common::search());
@@ -71,42 +504,181 @@ impl Render for QuickplayPage {
             .on_click(cx.listener(move |this, show, window, cx| {
                 InterfaceConfig::get_mut(cx).show_snapshots_in_create_instance = *show;
                 this.reload_version_dropdown(window, cx);
-            }))
-            .into_any_element();
+            }));
+        let play = Button::new("quickplay-new-game-play")
+            .primary()
+            .large()
+            .icon(UnluckyIcon::Play)
+            .label(t::instance::play())
+            .disabled(!self.loaded_versions)
+            .on_click(cx.listener(|this, _, window, cx| {
+                let Some(minecraft_version) = this.minecraft_version_dropdown.read(cx).selected_value() else {
+                    return;
+                };
+                crate::root::start_quickplay(InterfaceConfig::get(cx).quickplay_preset, minecraft_version.as_str().into(),
+                    None, this.backend_handle.clone(), window, cx);
+            }));
 
+        let theme = cx.theme();
         v_flex()
-            .size_full()
+            .w_full()
+            .p_4()
+            .gap_4()
+            .rounded(theme.radius_lg)
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.secondary.opacity(0.3))
+            .child(v_flex()
+                .gap_1()
+                .child(div().text_lg().font_semibold().child(t::quickplay::new_game()))
+                .child(div().text_sm().text_color(theme.muted_foreground).child(t::quickplay::new_game_description())))
             .child(h_flex()
-                .p_2()
-                .gap_2()
-                .justify_center()
+                .gap_3()
+                .flex_wrap()
                 .child(Preset(QuickplayPreset::Vanilla))
                 .child(Preset(QuickplayPreset::Performance))
-                .child(Preset(QuickplayPreset::Expanded))
-            )
-            .child(h_flex().p_2().gap_2().justify_center().border_t_1().border_color(cx.theme().border)
-                .child(v_flex()
-                    .gap_2()
-                    .items_start()
-                    .justify_start()
-                    .child(div().child(version_dropdown))
-                    .child(show_snapshots_button))
-                .child(Button::new("play").h_full().px_20().child(div().text_lg().child("Play")).success().large()
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        let Some(minecraft_version) = this.minecraft_version_dropdown.read(cx).selected_value() else {
-                            return;
-                        };
-
-                        crate::root::start_quickplay(InterfaceConfig::get(cx).quickplay_preset, minecraft_version.as_str().into(),
-                            None, this.backend_handle.clone(), window, cx);
-                    })
-                )))
-            .child(h_flex().p_2().gap_2().justify_center().border_t_1().border_color(cx.theme().border)
-                .w_full()
-                .text_color(cx.theme().button_danger_foreground)
+                .child(Preset(QuickplayPreset::Expanded)))
+            .child(h_flex()
+                .gap_4()
                 .flex_wrap()
-                .child("This 'quickplay' feature is very new, so expect issues.\nThe builtin mod lists were made with modern versions of Minecraft in mind, so you might run into problems when trying older versions of the game.\nIf you do encounter problems or have a suggestion for a mod which should be included in the presets, let me know on the discord"))
+                .items_center()
+                .child(v_flex().gap_2().child(div().min_w(px(260.)).child(version_dropdown)).child(show_snapshots_button))
+                .child(play))
+            .when_some(self.error_loading_versions.clone(), |this, error| this.child(div()
+                .text_sm()
+                .text_color(theme.danger)
+                .child(error)))
+            .into_any_element()
     }
+}
+
+fn section_header(icon: UnluckyIcon, title: impl Into<SharedString>, count: Option<usize>, theme: &Theme) -> AnyElement {
+    h_flex()
+        .gap_2()
+        .items_center()
+        .child(Icon::new(icon).text_color(theme.primary))
+        .child(div().text_lg().font_weight(FontWeight::BOLD).child(title.into()))
+        .when_some(count, |this, count| this.child(div()
+            .px_2()
+            .rounded_full()
+            .text_xs()
+            .bg(theme.primary.opacity(0.2))
+            .text_color(theme.primary)
+            .child(count.to_string())))
+        .into_any_element()
+}
+
+/// The light-lavender filled style used for the play buttons in the Quickplay design.
+/// A filled light-lavender button. gpui-component's custom button variant
+/// renders its background at 20% opacity, which is too faint over images.
+fn lavender_button(
+    id: impl Into<ElementId>,
+    enabled: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let button = div()
+        .id(id)
+        .flex()
+        .items_center()
+        .justify_center()
+        .flex_shrink_0()
+        .bg(rgb(0xc4b5fd))
+        .text_color(rgb(0x1e1033));
+    if enabled {
+        button
+            .cursor_pointer()
+            .hover(|this| this.bg(rgb(0xddd6fe)))
+            .active(|this| this.bg(rgb(0xa78bfa)))
+            .on_click(on_click)
+    } else {
+        button.opacity(0.4)
+    }
+}
+
+/// The first non-empty line of a MOTD, trimmed, keeping its colour runs.
+fn single_line(text: &schema::text_component::FlatTextComponent) -> schema::text_component::FlatTextComponent {
+    // MOTDs are centred with leading spaces for the in-game list; drop them here.
+    let first_line = text.content.split('\n').find(|line| !line.trim().is_empty()).unwrap_or("");
+    let line_start = first_line.as_ptr() as usize - text.content.as_ptr() as usize;
+    let start = line_start + (first_line.len() - first_line.trim_start().len());
+    let end = line_start + first_line.trim_end().len();
+    schema::text_component::FlatTextComponent {
+        content: text.content[start..end].to_string(),
+        runs: text.runs.iter()
+            .filter(|run| run.range.start < end && run.range.end > start)
+            .map(|run| {
+                let mut run = run.clone();
+                run.range = (run.range.start.max(start) - start)..(run.range.end.min(end) - start);
+                run
+            })
+            .collect(),
+    }
+}
+
+fn loading(theme: &Theme) -> AnyElement {
+    h_flex()
+        .w_full()
+        .h_24()
+        .justify_center()
+        .child(Spinner::new().color(theme.muted_foreground).with_size(px(28.0)))
+        .into_any_element()
+}
+
+fn empty(text: impl Into<SharedString>, theme: &Theme) -> AnyElement {
+    h_flex()
+        .w_full()
+        .h_24()
+        .justify_center()
+        .rounded(theme.radius_lg)
+        .border_1()
+        .border_dashed()
+        .border_color(theme.border)
+        .text_sm()
+        .text_color(theme.muted_foreground)
+        .child(text.into())
+        .into_any_element()
+}
+
+fn ping_color(millis: u128, theme: &Theme) -> Hsla {
+    if millis < 25 {
+        theme.success
+    } else if millis < 175 {
+        theme.warning.mix_oklab(theme.success, (millis - 25) as f32 / 150.0)
+    } else if millis < 575 {
+        theme.danger.mix_oklab(theme.warning, (millis - 175) as f32 / 400.0)
+    } else {
+        theme.danger
+    }
+}
+
+fn game_mode_name(world: &InstanceWorldSummary) -> Option<String> {
+    if world.hardcore {
+        return Some(t::quickplay::game_mode::hardcore().to_string());
+    }
+    let name = match world.game_mode? {
+        0 => t::quickplay::game_mode::survival(),
+        1 => t::quickplay::game_mode::creative(),
+        2 => t::quickplay::game_mode::adventure(),
+        3 => t::quickplay::game_mode::spectator(),
+        _ => return None,
+    };
+    Some(name.to_string())
+}
+
+/// "Today", "Yesterday", "N days ago" or a date, based on the local calendar day.
+fn relative_day(last_played_ms: i64) -> Option<String> {
+    use chrono::{Local, TimeZone};
+    if last_played_ms <= 0 {
+        return None;
+    }
+    let played = Local.timestamp_millis_opt(last_played_ms).single()?;
+    let days = (Local::now().date_naive() - played.date_naive()).num_days();
+    Some(match days {
+        ..=0 => t::quickplay::today().to_string(),
+        1 => t::quickplay::yesterday().to_string(),
+        2..=30 => t::quickplay::days_ago(days as usize).to_string(),
+        _ => played.format("%d.%m.%Y").to_string(),
+    })
 }
 
 impl QuickplayPage {
@@ -230,35 +802,33 @@ impl RenderOnce for Preset {
             QuickplayPreset::Expanded => "Expanded mod list with extra functionality",
         };
         let selected = InterfaceConfig::get(cx).quickplay_preset == self.0;
+        let theme = cx.theme();
 
-        v_flex().id(id).h_32().w_64()
+        h_flex().id(id).h_16().w_56().px_4().gap_3()
             .border_1()
-            .rounded(cx.theme().radius)
+            .rounded(theme.radius_lg)
             .when_else(selected, |this| {
-                this.border_color(cx.theme().success.mix_oklab(transparent_white(), 0.4))
-                    .bg(cx.theme().tokens.success.background.opacity(0.1))
-                    .text_color(cx.theme().success)
+                this.border_color(theme.primary)
+                    .bg(theme.primary.opacity(0.15))
+                    .text_color(theme.primary)
             }, |this| {
-                this.border_color(cx.theme().border)
-                    .hover(|style| style.bg(cx.theme().input.mix_oklab(cx.theme().transparent, 0.5)))
+                this.border_color(theme.border)
+                    .hover(|style| style.bg(theme.input.mix_oklab(theme.transparent, 0.5)))
             })
-            .text_xl()
             .items_center()
-            .justify_center()
             .on_click({
                 let preset = self.0;
                 move |_, _, cx| {
                     InterfaceConfig::get_mut(cx).quickplay_preset = preset;
                 }
             })
-            .child(Icon::new(icon).size_10())
-            .child(title)
-            .child(div().absolute().right_2().top_2()
-                .child(HoverCard::new((SharedString::new_static(id), 1))
-                    .text_sm()
-                    .open_delay(Duration::default())
-                    .close_delay(Duration::default())
-                    .trigger(Icon::new(UnluckyIcon::Info).size_4())
-                    .child(description)))
+            .child(Icon::new(icon).size_6())
+            .child(div().flex_1().font_semibold().child(title))
+            .child(HoverCard::new((SharedString::new_static(id), 1))
+                .text_sm()
+                .open_delay(Duration::default())
+                .close_delay(Duration::default())
+                .trigger(Icon::new(UnluckyIcon::Info).size_4())
+                .child(description))
     }
 }

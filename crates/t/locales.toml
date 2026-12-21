@@ -5163,3 +5163,45 @@ en = "Tools"
 
 [instance.last_played]
 en = "Last played"
+
+[quickplay.instance]
+en = "Instance"
+
+[quickplay.no_worlds]
+en = "No worlds yet"
+
+[quickplay.no_servers]
+en = "No servers yet"
+
+[quickplay.new_game]
+en = "Quick new game"
+
+[quickplay.new_game_description]
+en = "Start a fresh temporary instance with a preset mod list"
+
+[quickplay.today]
+en = "Today"
+
+[quickplay.yesterday]
+en = "Yesterday"
+
+[quickplay.days_ago]
+en = "${count: usize} days ago"
+
+[quickplay.played]
+en = "${time: &str} played"
+
+[quickplay.game_mode.survival]
+en = "Survival"
+
+[quickplay.game_mode.creative]
+en = "Creative"
+
+[quickplay.game_mode.adventure]
+en = "Adventure"
+
+[quickplay.game_mode.spectator]
+en = "Spectator"
+
+[quickplay.game_mode.hardcore]
+en = "Hardcore"

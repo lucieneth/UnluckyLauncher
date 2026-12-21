@@ -11,7 +11,7 @@ pub struct TextComponentStyle {
     pub strikethrough: Option<bool>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct TextComponentRun {
     pub range: Range<usize>,
     pub style: TextComponentStyle,

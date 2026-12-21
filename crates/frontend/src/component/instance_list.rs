@@ -291,7 +291,7 @@ impl InstanceList {
                     .text_color(gpui::white().opacity(0.7))
                     .child(t::instance::last_played().to_uppercase()))
                 .child(div()
-                    .font_family("Minecraft Default")
+                    .font_weight(FontWeight::BOLD)
                     .text_size(rems(2.25))
                     .line_height(rems(2.5))
                     .text_color(gpui::white())
@@ -395,7 +395,7 @@ impl InstanceList {
 }
 
 /// Instance icon (custom PNG or fallback SVG) at the given pixel size.
-fn render_instance_icon(item: &InstanceEntry, size: u32, cx: &mut App) -> AnyElement {
+pub(crate) fn render_instance_icon(item: &InstanceEntry, size: u32, cx: &mut App) -> AnyElement {
     let size_px = px(size as f32);
     if let Some(icon) = item.icon.clone() {
         let transform = png_render_cache::ImageTransformation::Resize { width: size, height: size };
@@ -412,7 +412,7 @@ fn render_instance_icon(item: &InstanceEntry, size: u32, cx: &mut App) -> AnyEle
 
 /// Placeholder banner colours derived from the instance name, until instances can have a banner image.
 /// Hues stay in the purple-blue-teal range so cards match the Unlucky theme.
-fn banner_colors(name: &str) -> (Hsla, Hsla) {
+pub(crate) fn banner_colors(name: &str) -> (Hsla, Hsla) {
     let hash = name.bytes().fold(0u32, |acc, b| acc.wrapping_mul(31).wrapping_add(b as u32));
     let hue = 0.50 + (hash % 1000) as f32 / 1000.0 * 0.30;
     (hsla(hue, 0.55, 0.32, 1.0), hsla((hue + 0.08) % 1.0, 0.60, 0.16, 1.0))
@@ -485,7 +485,7 @@ impl TableDelegate for InstanceList {
     }
 }
 
-fn render_play_button(item: &InstanceEntry, index: usize, data: DataEntities) -> Button {
+pub(crate) fn render_play_button(item: &InstanceEntry, index: usize, data: DataEntities) -> Button {
     let name = item.name.clone();
     let id = item.id;
     match item.status {

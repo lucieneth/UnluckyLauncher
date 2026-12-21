@@ -8,6 +8,8 @@ pub struct TitleBar {
     pub left_content: Vec<AnyElement>,
     pub right_content: Vec<AnyElement>,
     pub content_only: bool,
+    /// Drop the bottom border, for pages drawing a backdrop behind the title bar.
+    pub borderless: bool,
 }
 
 #[derive(Default)]
@@ -26,8 +28,7 @@ impl RenderOnce for TitleBar {
             .max_h(rems(3.5625))
             .h(rems(3.5625))
             .p_4()
-            .border_b_1()
-            .border_color(cx.theme().border)
+            .when(!self.borderless, |this| this.border_b_1().border_color(cx.theme().border))
             .text_xl();
 
         if self.content_only {

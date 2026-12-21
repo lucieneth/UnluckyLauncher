@@ -198,6 +198,7 @@ impl Render for SettingsRoot {
                 left_content,
                 right_content: vec![],
                 content_only: !self.use_custom_titlebar,
+                borderless: false,
             })
             .child(self.render_page(cx));
 

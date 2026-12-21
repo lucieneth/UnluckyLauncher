@@ -11,6 +11,7 @@ pub struct MainTitleBar {
     pub controls: AnyElement,
     pub update: Option<UpdatePrompt>,
     pub send: BackendHandle,
+    pub borderless: bool,
 }
 
 impl RenderOnce for MainTitleBar {
@@ -41,6 +42,7 @@ impl RenderOnce for MainTitleBar {
                 vec![]
             },
             content_only: !crate::root::should_render_custom_titlebar(),
+            borderless: self.borderless,
         }
     }
 }

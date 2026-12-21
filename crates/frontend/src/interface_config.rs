@@ -119,6 +119,8 @@ pub struct InterfaceConfig {
     pub quickplay_preset: QuickplayPreset,
     #[serde(default, skip_serializing_if = "schema::skip_if_none", deserialize_with = "schema::try_deserialize")]
     pub quickplay_minecraft_version: Option<SharedString>,
+    #[serde(default, skip_serializing_if = "schema::skip_if_none", deserialize_with = "schema::try_deserialize")]
+    pub quickplay_instance: Option<SharedString>,
 }
 
 pub const DEFAULT_THEME: &'static str = "Unlucky Dark";
@@ -126,10 +128,8 @@ pub const DEFAULT_THEME: &'static str = "Unlucky Dark";
 /// Bundled Unlucky theme set, registered at startup by [`InterfaceConfig::register_bundled_themes`].
 const UNLUCKY_THEME_JSON: &str = include_str!("unlucky_theme.json");
 
-#[cfg(windows)]
-pub const DEFAULT_FONT: &'static str = "Inter 24pt 24pt";
-#[cfg(not(windows))]
-pub const DEFAULT_FONT: &'static str = "Inter 24pt";
+/// Monocraft (OFL-1.1, bundled in assets/fonts/monocraft)
+pub const DEFAULT_FONT: &'static str = "Monocraft";
 
 pub const DEFAULT_FONT_SIZE: i32 = 16;
 
@@ -317,6 +317,7 @@ impl Default for InterfaceConfig {
             player_model_zoom: default_zoom(),
             quickplay_preset: QuickplayPreset::Vanilla,
             quickplay_minecraft_version: None,
+            quickplay_instance: None,
         }
     }
 }

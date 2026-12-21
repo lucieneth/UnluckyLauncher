@@ -58,6 +58,9 @@ pub struct InstanceWorldSummary {
     pub relative_path: SafePath,
     pub last_played: i64,
     pub png_icon: Option<UniqueBytes>,
+    /// Minecraft GameType: 0 survival, 1 creative, 2 adventure, 3 spectator
+    pub game_mode: Option<i32>,
+    pub hardcore: bool,
 }
 
 impl InstanceWorldSummary {

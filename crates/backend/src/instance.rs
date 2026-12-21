@@ -1191,6 +1191,8 @@ fn load_world_summary(folder: &Path, relative_path: SafePath) -> anyhow::Result<
     let data = root.find_compound("Data").context("Unable to get Data")?;
     let last_played: i64 = data.find_numeric("LastPlayed").context("Unable to get LastPlayed")?;
     let level_name = data.find_string("LevelName").cloned().unwrap_or_default();
+    let game_mode: Option<i32> = data.find_numeric("GameType");
+    let hardcore = data.find_numeric::<i32>("hardcore").unwrap_or(0) != 0;
 
     let folder = path.file_name().context("Unable to get filename")?.to_string_lossy();
 
@@ -1220,6 +1222,8 @@ fn load_world_summary(folder: &Path, relative_path: SafePath) -> anyhow::Result<
         relative_path,
         last_played,
         png_icon: icon,
+        game_mode,
+        hardcore,
     })
 }
 
