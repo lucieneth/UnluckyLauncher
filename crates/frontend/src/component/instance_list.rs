@@ -291,6 +291,7 @@ impl InstanceList {
                     .text_color(gpui::white().opacity(0.7))
                     .child(t::instance::last_played().to_uppercase()))
                 .child(div()
+                    .font_family(crate::interface_config::HEADING_FONT)
                     .font_weight(FontWeight::BOLD)
                     .text_size(rems(2.25))
                     .line_height(rems(2.5))

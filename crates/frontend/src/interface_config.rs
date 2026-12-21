@@ -128,8 +128,14 @@ pub const DEFAULT_THEME: &'static str = "Unlucky Dark";
 /// Bundled Unlucky theme set, registered at startup by [`InterfaceConfig::register_bundled_themes`].
 const UNLUCKY_THEME_JSON: &str = include_str!("unlucky_theme.json");
 
-/// Monocraft (OFL-1.1, bundled in assets/fonts/monocraft)
-pub const DEFAULT_FONT: &'static str = "Monocraft";
+#[cfg(windows)]
+pub const DEFAULT_FONT: &'static str = "Inter 24pt 24pt";
+#[cfg(not(windows))]
+pub const DEFAULT_FONT: &'static str = "Inter 24pt";
+
+/// Pixel font for headings only (OFL-1.1, bundled in assets/fonts/monocraft).
+/// It is only crisp at large sizes, body text stays in [`DEFAULT_FONT`].
+pub const HEADING_FONT: &'static str = "Monocraft";
 
 pub const DEFAULT_FONT_SIZE: i32 = 16;
 

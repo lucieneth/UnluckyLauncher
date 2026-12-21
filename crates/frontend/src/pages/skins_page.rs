@@ -11,7 +11,7 @@ use rustc_hash::FxHashMap;
 use schema::{minecraft_profile::{SkinState, SkinVariant}, unique_bytes::UniqueBytes};
 use uuid::Uuid;
 use crate::{
-    component::{player_model_widget::PlayerModelWidget, shrinking_text::ShrinkingText}, data_asset_loader::DataAssetLoader, entity::{DataEntities, account::AccountExt}, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::page::Page, png_render_cache::ImageTransformation, skin_thumbnail_cache::SkinThumbnailCache, skin_renderer::determine_skin_variant,
+    component::{player_model_widget::PlayerModelWidget, shrinking_text::ShrinkingText}, data_asset_loader::DataAssetLoader, entity::{DataEntities, account::AccountExt}, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{page::Page, quickplay::section_header}, png_render_cache::ImageTransformation, skin_thumbnail_cache::SkinThumbnailCache, skin_renderer::determine_skin_variant,
 };
 use itertools::Either;
 
@@ -175,9 +175,10 @@ impl Render for SkinsPage {
         let theme = cx.theme();
         let secondary = theme.secondary;
         let secondary_hover = theme.secondary_hover;
-        let radius = theme.radius;
-        let list_active = theme.list_active;
-        let list_active_border = theme.list_active_border;
+        let primary = theme.primary;
+        let border = theme.border;
+        let panel_bg = theme.popover;
+        let muted_fg = theme.muted_foreground;
         let secondary_skeleton = theme.secondary_foreground.opacity(0.5);
 
         if self.pending_apply_cape && let Some((_, cape_url)) = &self.selected_cape {
@@ -222,7 +223,7 @@ impl Render for SkinsPage {
                     .child(Button::new("apply-changes")
                         .flex_1()
                         .label(t::common::apply_changes())
-                        .success()
+                        .primary()
                         .icon(Spinner::new())
                         .loading(true))
                     .into_any_element();
@@ -263,7 +264,7 @@ impl Render for SkinsPage {
                             .child(Button::new("apply-changes")
                                 .flex_1()
                                 .label(t::common::apply_changes())
-                                .success()
+                                .primary()
                                 .disabled(!can_apply_changes)
                                 .on_click({
                                     let skin = skin.clone();
@@ -291,7 +292,7 @@ impl Render for SkinsPage {
                     Some(AccountSkinResult::NeedsLogin) => {
                         controls = Button::new("login")
                             .label(t::skins::login_to_view_edit(&username))
-                            .success()
+                            .primary()
                             .on_click(cx.listener(move |page, _, window, cx| {
                                 let modal_action = ModalAction::default();
                                 page.pending_login = Some(modal_action.clone());
@@ -327,8 +328,11 @@ impl Render for SkinsPage {
                             .child(h_flex()
                                 .id("toggle-capes")
                                 .mb_4()
-                                .child(t::skins::capes())
-                                .child(UnluckyIcon::ChevronLeft)
+                                .gap_2()
+                                .items_center()
+                                .cursor_pointer()
+                                .child(section_header(UnluckyIcon::Flag, t::skins::capes(), Some(capes.len()), cx.theme()))
+                                .child(Icon::new(UnluckyIcon::ChevronLeft).text_color(muted_fg))
                                 .on_click(|_, _, cx| {
                                     InterfaceConfig::get_mut(cx).collapse_capes_in_skins_page = false;
                                 })
@@ -342,13 +346,14 @@ impl Render for SkinsPage {
                             scale: 5
                         };
 
+                        let capes_header = section_header(UnluckyIcon::Flag, t::skins::capes(), Some(capes.len()), cx.theme());
                         let cape_buttons = capes.iter().enumerate().map(|(i, cape)| {
                             let selected = self.selected_cape.as_ref().map(|(id, _)| *id) == Some(cape.id);
                             let active = self.active_cape.as_ref().map(|(id, _)| *id) == Some(cape.id);
                             let padding = if selected {
-                                px(7.0)
+                                px(6.0)
                             } else {
-                                px(8.0)
+                                px(7.0)
                             };
                             let button = v_flex()
                                 .gap_1()
@@ -357,22 +362,22 @@ impl Render for SkinsPage {
                                 .max_size(px(144.0))
                                 .text_base()
                                 .id(("select-cape", i))
-                                .rounded(radius)
+                                .rounded_lg()
                                 .items_center()
                                 .justify_center()
                                 .p(padding)
                                 .when_else(selected, |this| {
-                                    this.bg(list_active)
-                                        .pt_0()
-                                        .border_1()
-                                        .border_color(list_active_border)
+                                    this.bg(primary.opacity(0.15))
+                                        .border_2()
+                                        .border_color(primary)
                                 }, |this| {
                                     this.bg(secondary)
-                                        .pt_px()
+                                        .border_1()
+                                        .border_color(border)
                                         .hover(|style| style.bg(secondary_hover))
                                 })
                                 .when(active, |this| {
-                                    this.child(Icon::new(UnluckyIcon::Flag).absolute().right(padding).bottom(padding))
+                                    this.child(Icon::new(UnluckyIcon::Flag).text_color(primary).absolute().right(padding).bottom(padding))
                                 })
                                 .child(ShrinkingText::new(cape.alias.clone().into()))
                                 .on_click({
@@ -401,13 +406,16 @@ impl Render for SkinsPage {
                         library = library
                             .child(h_flex()
                                 .id("toggle-capes")
-                                .mb_1()
-                                .child(t::skins::capes())
-                                .child(UnluckyIcon::ChevronDown)
+                                .mb_3()
+                                .gap_2()
+                                .items_center()
+                                .cursor_pointer()
+                                .child(capes_header)
+                                .child(Icon::new(UnluckyIcon::ChevronDown).text_color(muted_fg))
                                 .on_click(|_, _, cx| {
                                     InterfaceConfig::get_mut(cx).collapse_capes_in_skins_page = true;
                                 }))
-                            .child(h_flex().w_full().mb_4().gap_2().flex_wrap().children(cape_buttons))
+                            .child(h_flex().w_full().mb_6().gap_3().flex_wrap().children(cape_buttons))
                     }
                 }
             }
@@ -431,12 +439,13 @@ impl Render for SkinsPage {
                 .flex_wrap()
                 .gap_x_3()
                 .gap_y_2()
-                .mb_2()
-                .child(h_flex().max_h_6().child(t::skins::title()))
+                .mb_3()
+                .items_center()
+                .child(section_header(UnluckyIcon::User, t::skins::title(), skin_library.as_ref().map(|l| l.skins.len()), cx.theme()))
                 .child(Button::new("add-file")
                     .label(t::skins::add_from_file())
                     .icon(UnluckyIcon::File)
-                    .success()
+                    .primary()
                     .small()
                     .compact()
                     .on_click({
@@ -478,7 +487,7 @@ impl Render for SkinsPage {
                         })
                     }))
                 .child(Popover::new("copy-skin-popover")
-                    .trigger(Button::new("copy-skin").label(t::skins::copy_from_player()).icon(UnluckyIcon::Download).success().small().compact())
+                    .trigger(Button::new("copy-skin").label(t::skins::copy_from_player()).icon(UnluckyIcon::Download).primary().small().compact())
                     .gap_2()
                     .w_full()
                     .items_start()
@@ -497,7 +506,7 @@ impl Render for SkinsPage {
                     })
                     .child(Button::new("copy-skin-confirm")
                         .label(t::skins::copy())
-                        .success()
+                        .primary()
                         .on_click({
                             cx.listener(move |page, _, _, cx| {
                                 let value = page.copy_skin_input.read(cx).value();
@@ -512,7 +521,7 @@ impl Render for SkinsPage {
                             })
                         })))
                 .child(Popover::new("add-url-popover")
-                    .trigger(Button::new("add-url").label(t::skins::add_from_url()).icon(UnluckyIcon::Link).success().small().compact())
+                    .trigger(Button::new("add-url").label(t::skins::add_from_url()).icon(UnluckyIcon::Link).primary().small().compact())
                     .gap_2()
                     .w_full()
                     .items_start()
@@ -531,7 +540,7 @@ impl Render for SkinsPage {
                     })
                     .child(Button::new("download-skin")
                         .label(t::skins::download())
-                        .success()
+                        .primary()
                         .on_click({
                             cx.listener(move |page, _, _, cx| {
                                 let value = page.skin_download_input.read(cx).value();
@@ -546,7 +555,7 @@ impl Render for SkinsPage {
                 .child(Button::new("open-folder")
                     .label(t::skins::open_folder())
                     .icon(UnluckyIcon::FolderOpen)
-                    .info()
+                    .outline()
                     .small()
                     .compact()
                     .when_some(skin_library.as_ref(), |this, skin_library| {
@@ -571,7 +580,7 @@ impl Render for SkinsPage {
                     .on_click(cx.listener(|_, _, _, cx| {
                         InterfaceConfig::get_mut(cx).skin_list_show_3d ^= true;
                     }))))
-            .child(h_flex().w_full().gap_2().flex_wrap().children(skins.filter_map(|(i, skin)| {
+            .child(h_flex().w_full().gap_3().flex_wrap().children(skins.filter_map(|(i, skin)| {
                 let selected = &self.selected_skin == skin;
                 let active = if let Some(active_skin) = &active_skin {
                     active_skin == skin
@@ -591,9 +600,9 @@ impl Render for SkinsPage {
                 let show_3d = InterfaceConfig::get(cx).skin_list_show_3d;
 
                 let padding = if selected {
-                    px(7.0)
+                    px(6.0)
                 } else {
-                    px(8.0)
+                    px(7.0)
                 };
 
                 let skin_child: AnyElement = if show_3d {
@@ -624,7 +633,7 @@ impl Render for SkinsPage {
 
                 Some(div()
                     .id(("select-skin", i))
-                    .rounded(radius)
+                    .rounded_lg()
                     .text_base()
                     .p(padding)
                     .size(px(144.0))
@@ -632,16 +641,18 @@ impl Render for SkinsPage {
                     .items_center()
                     .justify_center()
                     .when_else(selected, |this| {
-                        this.bg(list_active)
-                            .border_1()
-                            .border_color(list_active_border)
+                        this.bg(primary.opacity(0.15))
+                            .border_2()
+                            .border_color(primary)
                     }, |this| {
                         this.bg(secondary)
+                            .border_1()
+                            .border_color(border)
                             .hover(|style| style.bg(secondary_hover))
                     })
                     .child(skin_child)
                     .when_else(active, |this| {
-                        this.child(Icon::new(UnluckyIcon::Flag).absolute().right(padding).bottom(padding))
+                        this.child(Icon::new(UnluckyIcon::Flag).text_color(primary).absolute().right(padding).bottom(padding))
                     }, |this| {
                         this.child(Button::new("delete-skin")
                             .icon(UnluckyIcon::Trash2)
@@ -694,7 +705,13 @@ impl Render for SkinsPage {
             .child(v_flex()
                 .gap_4()
                 .h_full()
-                .child(controls)
+                .flex_shrink_0()
+                .p_4()
+                .rounded_lg()
+                .bg(panel_bg)
+                .border_1()
+                .border_color(border)
+                .child(div().text_sm().child(controls))
                 .child(self.player_model_widget.clone()))
             .child(library
                 .overflow_y_scrollbar()

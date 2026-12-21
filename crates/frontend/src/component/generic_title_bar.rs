@@ -29,6 +29,7 @@ impl RenderOnce for TitleBar {
             .h(rems(3.5625))
             .p_4()
             .when(!self.borderless, |this| this.border_b_1().border_color(cx.theme().border))
+            .font_family(crate::interface_config::HEADING_FONT)
             .text_xl();
 
         if self.content_only {

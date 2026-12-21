@@ -29,7 +29,7 @@ use crate::{
         metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult, FrontendMetadataState},
     },
     icon::UnluckyIcon,
-    interface_config::InterfaceConfig,
+    interface_config::{HEADING_FONT, InterfaceConfig},
     pages::{instances_page::VersionList, page::Page},
     png_render_cache, root, ui,
 };
@@ -260,6 +260,7 @@ impl QuickplayPage {
             .text_color(gpui::white())
             .child(instance_selector)
             .child(div()
+                .font_family(HEADING_FONT)
                 .font_weight(FontWeight::BOLD)
                 .text_size(rems(3.0))
                 .line_height(rems(3.5))
@@ -360,6 +361,7 @@ impl QuickplayPage {
                     .min_w_0()
                     .gap_0p5()
                     .child(div()
+                        .font_family(HEADING_FONT)
                         .font_weight(FontWeight::BOLD)
                         .text_color(gpui::white())
                         .truncate()
@@ -552,12 +554,12 @@ impl QuickplayPage {
     }
 }
 
-fn section_header(icon: UnluckyIcon, title: impl Into<SharedString>, count: Option<usize>, theme: &Theme) -> AnyElement {
+pub(crate) fn section_header(icon: UnluckyIcon, title: impl Into<SharedString>, count: Option<usize>, theme: &Theme) -> AnyElement {
     h_flex()
         .gap_2()
         .items_center()
         .child(Icon::new(icon).text_color(theme.primary))
-        .child(div().text_lg().font_weight(FontWeight::BOLD).child(title.into()))
+        .child(div().font_family(HEADING_FONT).text_lg().font_weight(FontWeight::BOLD).child(title.into()))
         .when_some(count, |this, count| this.child(div()
             .px_2()
             .rounded_full()
@@ -568,7 +570,6 @@ fn section_header(icon: UnluckyIcon, title: impl Into<SharedString>, count: Opti
         .into_any_element()
 }
 
-/// The light-lavender filled style used for the play buttons in the Quickplay design.
 /// A filled light-lavender button. gpui-component's custom button variant
 /// renders its background at 20% opacity, which is too faint over images.
 fn lavender_button(
