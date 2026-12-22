@@ -406,6 +406,7 @@ fn should_skip(rel: &SafePath, rel_to_dot_minecraft: Option<&SafePath>, options:
     }
 
     if rel.starts_with(".fabric")
+        || rel.starts_with(crate::mods_session::KEPT_NAME)
         || rel.starts_with("mods/.connector")
         || rel.starts_with("config/axiom/history")
         || IGNORED_FILES.contains(rel.as_str())

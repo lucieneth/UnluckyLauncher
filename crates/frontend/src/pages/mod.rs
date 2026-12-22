@@ -1,3 +1,4 @@
+pub mod bedrock_page;
 pub mod instance;
 pub mod import;
 pub mod instances_page;

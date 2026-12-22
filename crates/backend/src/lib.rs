@@ -25,6 +25,7 @@ mod launcher_import;
 mod log_reader;
 mod metadata;
 mod mod_metadata;
+mod mods_session;
 mod id_slab;
 mod persistent;
 mod quickplay_presets;

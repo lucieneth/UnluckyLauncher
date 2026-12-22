@@ -87,6 +87,8 @@ impl RenderOnce for NotificationBell {
             .hover(|this| this.bg(theme.secondary_hover).text_color(theme.foreground))
             .child(UnluckyIcon::Bell)
             .children(badge)
+            // The title bar is a window drag area: without this Windows starts a drag and the click never arrives
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .on_click({
                 let state = state.clone();
                 move |_, window, cx| {

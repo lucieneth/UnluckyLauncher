@@ -2,10 +2,10 @@ use std::{borrow::Cow, io::{BufRead, Read}, sync::{Arc, atomic::Ordering}, time:
 
 use auth::{credentials::AccountCredentials, models::MinecraftAccessToken, secret::PlatformSecretStorage};
 use bridge::{
-    install::{ContentDownload, ContentInstall, ContentInstallFile, ContentInstallPath, InstallTarget}, instance::{ContentFolder, ContentSummary, ContentType, InstanceID}, keep_alive::KeepAlive, message::{AccountCapesResult, AccountSkinResult, EmbeddedOrRaw, GameOutputMsg, LogFiles, MessageToBackend, MessageToFrontend, QuickPlayLaunch}, meta::MetadataResult, modal_action::{ModalAction, ModalActionVisitUrl, ProgressTrackerFinishType}, serial::AtomicOptionSerial
+    install::{ContentDownload, ContentInstall, ContentInstallFile, ContentInstallPath, InstallTarget}, instance::{ContentFolder, ContentSummary, ContentType, InstanceID, InstanceStatus}, keep_alive::KeepAlive, message::{AccountCapesResult, AccountSkinResult, EmbeddedOrRaw, GameOutputMsg, LogFiles, MessageToBackend, MessageToFrontend, QuickPlayLaunch}, meta::MetadataResult, modal_action::{ModalAction, ModalActionVisitUrl, ProgressTrackerFinishType}, serial::AtomicOptionSerial
 };
 use futures::TryFutureExt;
-use schema::{auxiliary::AuxiliaryContentMeta, content::{ContentInstallReason, ContentSource}, curseforge::CurseforgeGetModFilesRequest, loader::Loader, minecraft_profile::{MinecraftProfileResponse, SkinVariant}, modrinth::ModrinthLoader, quickplay::QuickplayPreset, version::{LaunchArgument, LaunchArgumentValue}};
+use schema::{auxiliary::AuxiliaryContentMeta, content::{ContentInstallReason, ContentSource}, curseforge::CurseforgeGetModFilesRequest, loader::Loader, minecraft_profile::{MinecraftProfileResponse, SkinVariant}, modrinth::ModrinthLoader, quickplay::QuickplayPreset, unlucky_client::{UNLUCKY_CLIENT_MOD_ID, UnluckyClientCheck}, version::{LaunchArgument, LaunchArgumentValue}};
 use serde::{Deserialize, Serialize};
 use strum::IntoEnumIterator;
 use tokio::{io::AsyncBufReadExt, sync::{Semaphore, TryAcquireError}};
@@ -13,7 +13,7 @@ use ustr::Ustr;
 use uuid::Uuid;
 
 use crate::{
-    BackendState, CachedMinecraftProfile, LoginError, account::BackendAccount, arcfactory::ArcStrFactory, fs::FolderChanges, instance::Instance, launch::{ArgumentExpansionKey, LaunchError}, log_reader, metadata::{items::{AssetsIndexMetadataItem, CurseforgeChangelogMetadataItem, CurseforgeGetModFilesMetadataItem, CurseforgeSearchMetadataItem, FabricLoaderManifestMetadataItem, ForgeInstallerMavenMetadataItem, MinecraftVersionManifestMetadataItem, MinecraftVersionMetadataItem, ModrinthChangelogMetadataItem, ModrinthProjectMetadataItem, ModrinthProjectVersionsMetadataItem, ModrinthSearchMetadataItem, ModrinthV3VersionUpdateMetadataItem, ModrinthVersionUpdateMetadataItem, MojangJavaRuntimeComponentMetadataItem, MojangJavaRuntimesMetadataItem, NeoforgeInstallerMavenMetadataItem, VersionUpdateParameters, VersionV3LoaderFields, VersionV3UpdateParameters}, manager::MetaLoadError}, mod_metadata::{ContentUpdateAction, ContentUpdateKey}, skin_manager::SkinManager
+    BackendState, CachedMinecraftProfile, LoginError, account::BackendAccount, arcfactory::ArcStrFactory, fs::FolderChanges, instance::Instance, launch::{ArgumentExpansionKey, LaunchError}, log_reader, metadata::{items::{AssetsIndexMetadataItem, CurseforgeChangelogMetadataItem, CurseforgeGetModFilesMetadataItem, CurseforgeSearchMetadataItem, FabricLoaderManifestMetadataItem, ForgeInstallerMavenMetadataItem, MinecraftVersionManifestMetadataItem, MinecraftVersionMetadataItem, ModrinthChangelogMetadataItem, ModrinthProjectMetadataItem, ModrinthProjectVersionsMetadataItem, ModrinthSearchMetadataItem, ModrinthV3VersionUpdateMetadataItem, ModrinthVersionUpdateMetadataItem, MojangJavaRuntimeComponentMetadataItem, MojangJavaRuntimesMetadataItem, NeoforgeInstallerMavenMetadataItem, UnluckyClientReleasesMetadataItem, VersionUpdateParameters, VersionV3LoaderFields, VersionV3UpdateParameters}, manager::MetaLoadError}, mod_metadata::{ContentUpdateAction, ContentUpdateKey}, skin_manager::SkinManager
 };
 
 impl BackendState {
@@ -93,12 +93,7 @@ impl BackendState {
                 self.create_instance(&name, &version, loader, icon);
             },
             MessageToBackend::DeleteInstance { id } => {
-                if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
-                    let result = std::fs::remove_dir_all(&instance.root_path);
-                    if let Err(err) = result {
-                        self.send.send_error(format!("Unable to delete instance folder: {}", err));
-                    }
-                }
+                self.delete_instance(id);
             },
             MessageToBackend::DuplicateInstance { id, name, modal_action } => {
                 let backend = self.clone();
@@ -350,6 +345,8 @@ impl BackendState {
                 let original_mods_dir = instance.frozen_mods_folder.then(|| instance.root_path.join("original_mods"));
                 let mut original_mod_changes = instance.frozen_mods_folder.then(|| FolderChanges::no_changes());
 
+                let mut failed = Vec::new();
+
                 for mod_id in mod_ids {
                     if let Some((instance_mod, folder)) = instance.try_get_content(mod_id) {
                         if instance_mod.enabled == enabled {
@@ -368,7 +365,10 @@ impl BackendState {
                         let current_path = relative_path.to_path(folder_path);
                         let new_path = new_relative_path.to_path(folder_path);
 
-                        if std::fs::rename(&current_path, &new_path).is_ok() {
+                        if let Err(err) = std::fs::rename(&current_path, &new_path) {
+                            log::error!("Unable to rename {current_path:?} to {new_path:?}: {err:?}");
+                            failed.push(relative_path.as_str().to_string());
+                        } else {
                             if folder == ContentFolder::Mods && let Some(changes) = &mut original_mod_changes {
                                 changes.dirty_path(relative_path.clone());
                                 changes.dirty_path(new_relative_path);
@@ -380,6 +380,7 @@ impl BackendState {
                 if let Some(original_mod_changes) = original_mod_changes {
                     instance.mark_content_dirty(self, ContentFolder::Mods, original_mod_changes, false);
                 }
+                self.report_failed_files(if enabled { "couldn't be enabled" } else { "couldn't be disabled" }, &failed);
             },
             MessageToBackend::SetContentChildEnabled { id, content_id: mod_id, child_id, child_name, child_filename, disabled_default, enabled } => {
                 let mut instance_state = self.instance_state.write();
@@ -558,6 +559,8 @@ impl BackendState {
                 let directories = instance.get_active_content_directories();
                 let mut original_mod_changes = instance.frozen_mods_folder.then(|| FolderChanges::no_changes());
 
+                let mut failed = Vec::new();
+
                 for mod_id in mod_ids {
                     let Some((instance_mod, folder)) = instance.try_get_content(mod_id) else {
                         self.send.send_error("Unable to delete mod, invalid id");
@@ -565,11 +568,17 @@ impl BackendState {
                     };
 
                     let content_path = directories.resolve(instance_mod.instance_path());
-                    _ = std::fs::remove_file(&content_path);
+                    if let Err(err) = crate::fs::remove_file_if_exists(&content_path) {
+                        log::error!("Unable to delete {content_path:?}: {err:?}");
+                        failed.push(instance_mod.relative_path.as_str().to_string());
+                        continue;
+                    }
 
                     let aux_path = crate::fs::unlucky_aux_path_for_content(&directories, instance_mod);
                     if let Some(aux_path) = aux_path {
-                        _ = std::fs::remove_file(aux_path);
+                        if let Err(err) = crate::fs::remove_file_if_exists(&aux_path) {
+                            log::error!("Unable to delete {aux_path:?}: {err:?}");
+                        }
                     }
 
                     if folder == ContentFolder::Mods && let Some(changes) = &mut original_mod_changes {
@@ -580,6 +589,7 @@ impl BackendState {
                 if let Some(original_mod_changes) = original_mod_changes {
                     instance.mark_content_dirty(self, ContentFolder::Mods, original_mod_changes, false);
                 }
+                self.report_failed_files("couldn't be deleted, they might be in use", &failed);
             },
             MessageToBackend::UpdateCheck { instance: id, modal_action } => {
                 let (loader, version, update_channel) = if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
@@ -629,6 +639,30 @@ impl BackendState {
                         let tracker = &tracker;
                         futures.push(async move {
                             match source {
+                                ContentSource::Manual if loader == Loader::Fabric
+                                    && summary.content_summary.id.as_deref() == Some(UNLUCKY_CLIENT_MOD_ID) =>
+                                {
+                                    let releases = meta.fetch(UnluckyClientReleasesMetadataItem).await;
+                                    tracker.add_count(1);
+
+                                    // GitHub limits requests, and that shouldn't stop the other mods from being checked
+                                    let releases = match releases {
+                                        Ok(releases) => releases,
+                                        Err(error) => {
+                                            self.send.send_error(format!("Unable to check Unlucky Client for updates: {error}"));
+                                            return Ok(ContentUpdateAction::Unchecked);
+                                        },
+                                    };
+
+                                    Ok(match releases.check(&summary.content_summary.version_str, &version) {
+                                        UnluckyClientCheck::UpToDate => ContentUpdateAction::AlreadyUpToDate,
+                                        UnluckyClientCheck::Update(asset) => ContentUpdateAction::UnluckyClient {
+                                            file_name: asset.name.clone(),
+                                        },
+                                        UnluckyClientCheck::UnknownVersion => ContentUpdateAction::ManualInstall,
+                                        UnluckyClientCheck::NotFound => ContentUpdateAction::ErrorNotFound,
+                                    })
+                                },
                                 ContentSource::Manual => {
                                     tracker.add_count(1);
                                     Ok(ContentUpdateAction::ManualInstall)
@@ -861,6 +895,34 @@ impl BackendState {
                                 self.send.send_error("Can't update mod in instance, mod was manually installed");
                                 continue;
                             },
+                            ContentUpdateAction::Unchecked => {
+                                self.send.send_error("Can't update mod in instance, missing update action");
+                                continue;
+                            },
+                            ContentUpdateAction::UnluckyClient { file_name } => {
+                                let Some(mut new_path) = mod_summary.relative_path.with_file_name(&file_name) else {
+                                    continue;
+                                };
+                                if !mod_summary.enabled {
+                                    new_path = new_path.with_added_extension("disabled");
+                                }
+
+                                content_installs.push(ContentInstall {
+                                    target: InstallTarget::Instance(id),
+                                    loader,
+                                    minecraft_version,
+                                    files: [ContentInstallFile {
+                                        replace_old: Some(mod_summary.instance_path()),
+                                        path: ContentInstallPath::InContentFolder {
+                                            folder: Some(mod_summary.content_folder),
+                                            path: Some(new_path),
+                                        },
+                                        download: ContentDownload::UnluckyClient,
+                                        content_source: ContentSource::Manual,
+                                        reason: ContentInstallReason::Update,
+                                    }].into(),
+                                });
+                            },
                             ContentUpdateAction::Modrinth { file, project_id } => {
                                 let Some(mut new_path) = mod_summary.relative_path.with_file_name(&*file.filename) else {
                                     continue;
@@ -976,10 +1038,12 @@ impl BackendState {
                     &[summary], &directories, &modal_action).await;
 
                 let copy_tracker = modal_action.push_tracker("Copying mod files".into());
-                self.apply_copies_to_mods_dir(mod_copies, &directories.content_folders[ContentFolder::Mods], &copy_tracker);
-                copy_tracker.set_finished(ProgressTrackerFinishType::Normal);
+                let mods_dir = &directories.content_folders[ContentFolder::Mods];
+                let failed = self.copy_mods_to_dir(&mod_copies, mods_dir, mods_dir, &Default::default(), &copy_tracker);
+                copy_tracker.set_finished(ProgressTrackerFinishType::from_err(!failed.is_empty()));
 
-                if let Err(err) = std::fs::remove_file(modpack_path) {
+                // The failed mods can only be recovered from the modpack
+                if failed.is_empty() && let Err(err) = std::fs::remove_file(modpack_path) {
                     self.send.send_error(format!("Unable to delete original modpack: {err}"));
                 }
 
@@ -1960,6 +2024,47 @@ impl BackendState {
         }
     }
 
+    fn delete_instance(self: &Arc<Self>, id: InstanceID) {
+        // Prevents the instance from being launched while it is being deleted
+        let keepalive = KeepAlive::new();
+
+        let (name, root_path) = {
+            let mut instance_state = self.instance_state.write();
+            let Some(instance) = instance_state.instances.get_mut(id) else {
+                self.send.send_error("Unable to delete instance, unknown id");
+                return;
+            };
+            if !matches!(instance.status(), InstanceStatus::NotRunning) {
+                self.send.send_error(format!("Unable to delete '{}' while it is running", instance.name));
+                return;
+            }
+            instance.launch_keepalive = Some(keepalive.create_handle());
+
+            if cfg!(windows) {
+                // Watching a subdirectory prevents the instance folder from being moved
+                self.file_watching.write().unwatch_subdirectories_of_instance(id);
+                instance.mark_all_dirty(self, false);
+            }
+            (instance.name, instance.root_path.clone())
+        };
+
+        let this = self.clone();
+        tokio::task::spawn_blocking(move || {
+            let result = crate::fs::move_to_trash(&root_path);
+            drop(keepalive);
+
+            if let Err(err) = result {
+                log::error!("Unable to delete instance folder {root_path:?}: {err:?}");
+                this.send.send_error(format!("Unable to delete '{name}': {err}"));
+
+                if let Some(instance) = this.instance_state.write().instances.get_mut(id) {
+                    instance.launch_keepalive = None;
+                    instance.rewatch_directories(&mut this.file_watching.write());
+                }
+            }
+        });
+    }
+
     async fn start_instance(
         self: &Arc<Self>,
         id: InstanceID,
@@ -1973,6 +2078,12 @@ impl BackendState {
             if let Some(launch_keepalive) = &instance.launch_keepalive && launch_keepalive.is_alive() {
                 modal_action.set_finished_with_error("Can't launch instance, already launching".into());
                 return;
+            }
+
+            if instance.retry_mods_restore_at.is_some() {
+                // Don't make the user wait for the next automatic retry
+                instance.retry_mods_restore_at = Some(Instant::now());
+                self.restore_mods_folder_if_stopped(instance);
             }
 
             instance.launch_keepalive = Some(keepalive.create_handle());

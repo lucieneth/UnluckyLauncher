@@ -28,7 +28,12 @@ pub enum ContentUpdateAction {
     Curseforge {
         file: CurseforgeFile,
         project_id: u32,
-    }
+    },
+    UnluckyClient {
+        file_name: Arc<str>,
+    },
+    /// The check itself failed
+    Unchecked,
 }
 
 impl ContentUpdateAction {
@@ -40,6 +45,8 @@ impl ContentUpdateAction {
             ContentUpdateAction::ManualInstall => ContentUpdateStatus::ManualInstall,
             ContentUpdateAction::Modrinth { .. } => ContentUpdateStatus::Modrinth,
             ContentUpdateAction::Curseforge { .. } => ContentUpdateStatus::Curseforge,
+            ContentUpdateAction::UnluckyClient { .. } => ContentUpdateStatus::UnluckyClient,
+            ContentUpdateAction::Unchecked => ContentUpdateStatus::Unknown,
         }
     }
 }

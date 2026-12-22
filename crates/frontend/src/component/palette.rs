@@ -94,14 +94,18 @@ impl Palette {
 
         let pages = [
             (UnluckyIcon::Rocket, t::quickplay::title(), PageType::Quickplay),
-            (UnluckyIcon::Box, t::instance::title(), PageType::Instances),
-            (UnluckyIcon::FaceSlightlySmiling, t::skins::title(), PageType::Skins),
+            (UnluckyIcon::Box, t::java::title(), PageType::Instances),
+            (UnluckyIcon::Mountain, t::bedrock::title(), PageType::Bedrock),
+            (UnluckyIcon::Shirt, t::skins::title(), PageType::Skins),
             (UnluckyIcon::CircleCheck, t::modrinth::name(), PageType::Modrinth { installing_for: None }),
             (UnluckyIcon::Anvil, t::curseforge::name(), PageType::Curseforge { installing_for: None }),
             (UnluckyIcon::Download, t::import::label(), PageType::Import),
             (UnluckyIcon::RefreshCcw, t::instance::sync::label(), PageType::Syncing),
         ];
         for (icon, label, page) in pages {
+            if page == PageType::Bedrock && !cfg!(windows) {
+                continue;
+            }
             items.push(Item { icon, label: label.into(), hint: t::palette::kind::page().into(), command: Command::Page(page) });
         }
         items.push(Item {

@@ -104,6 +104,17 @@ pub(crate) fn known_sha1(path: &Path, meta: &std::fs::Metadata) -> Option<[u8; 2
     (entry.size == size && entry.mtime_secs == mtime_secs && entry.mtime_nanos == mtime_nanos).then_some(entry.sha1)
 }
 
+/// The SHA1 of a file, only read from disk if it changed since it was last hashed.
+pub(crate) fn sha1(path: &Path) -> std::io::Result<[u8; 20]> {
+    let meta = std::fs::metadata(path)?;
+    if let Some(sha1) = known_sha1(path, &meta) {
+        return Ok(sha1);
+    }
+    let sha1 = crate::fs::get_sha1_hash(path)?;
+    remember_sha1(path, &meta, sha1);
+    Ok(sha1)
+}
+
 pub(crate) fn remember_sha1(path: &Path, meta: &std::fs::Metadata, sha1: [u8; 20]) {
     let Some((size, mtime_secs, mtime_nanos)) = stamp_from(meta) else {
         return;

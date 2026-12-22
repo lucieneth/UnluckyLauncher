@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     component::{generic_title_bar::TitleBarState, main_title_bar::MainTitleBar, menu::{MenuGroup, MenuGroupItem}, page_path::PagePath, side_panel::side_panel, shrinking_text::ShrinkingText}, entity::{
         DataEntities, account::AccountExt, instance::{InstanceEntries, InstanceModifiedEvent, InstanceRemovedEvent}
-    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{curseforge_page::CurseforgeSearchPage, import::ImportPage, instance::instance_page::InstancePage, instances_page::InstancesPage, modrinth_page::ModrinthSearchPage, modrinth_project_page::ModrinthProjectPage, page::Page, quickplay::QuickplayPage, skins_page::SkinsPage, syncing_page::SyncingPage}, png_render_cache,
+    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{bedrock_page::BedrockPage, curseforge_page::CurseforgeSearchPage, import::ImportPage, instance::instance_page::InstancePage, instances_page::InstancesPage, modrinth_page::ModrinthSearchPage, modrinth_project_page::ModrinthProjectPage, page::Page, quickplay::QuickplayPage, skins_page::SkinsPage, syncing_page::SyncingPage}, png_render_cache,
 };
 
 pub struct LauncherUI {
@@ -47,6 +47,7 @@ pub enum PageType {
     #[default]
     Quickplay,
     Instances,
+    Bedrock,
     Skins,
     Modrinth {
         installing_for: Option<SharedString>,
@@ -70,7 +71,8 @@ impl PageType {
     pub fn title(&self, data: &DataEntities, cx: &App) -> SharedString {
         match self {
             PageType::Quickplay => t::quickplay::title().into(),
-            PageType::Instances => t::instance::title().into(),
+            PageType::Instances => t::java::title().into(),
+            PageType::Bedrock => t::bedrock::title().into(),
             PageType::Skins => t::sidebar::wardrobe().into(),
             PageType::Modrinth { installing_for } => {
                 if installing_for.is_some() {
@@ -101,6 +103,7 @@ impl PageType {
 pub enum LauncherPage {
     Quickplay(Entity<QuickplayPage>),
     Instances(Entity<InstancesPage>),
+    Bedrock(Entity<BedrockPage>),
     Skins(Entity<SkinsPage>),
     Modrinth(Entity<ModrinthSearchPage>),
     Curseforge(Entity<CurseforgeSearchPage>),
@@ -120,7 +123,7 @@ impl LauncherPage {
 
         let backdrop = match &self {
             LauncherPage::Quickplay(_) | LauncherPage::Modrinth(_) | LauncherPage::Curseforge(_)
-            | LauncherPage::Import(_) | LauncherPage::Syncing(_) => {
+            | LauncherPage::Import(_) | LauncherPage::Syncing(_) | LauncherPage::Bedrock(_) => {
                 Some(background_artwork(&ui.backdrop_source, cx).into_any_element())
             },
             LauncherPage::InstancePage(page) => {
@@ -133,6 +136,7 @@ impl LauncherPage {
         let (scrollable, controls, page) = match self {
             LauncherPage::Quickplay(entity) => process(entity, window, cx),
             LauncherPage::Instances(entity) => process(entity, window, cx),
+            LauncherPage::Bedrock(entity) => process(entity, window, cx),
             LauncherPage::Skins(entity) => process(entity, window, cx),
             LauncherPage::Modrinth(entity) => process(entity, window, cx),
             LauncherPage::Curseforge(entity) => process(entity, window, cx),
@@ -172,7 +176,7 @@ impl LauncherPage {
             page_path,
             controls,
             update: ui.update.clone(),
-            send: ui.data.backend_handle.clone(),
+            data: ui.data.clone(),
             borderless: has_backdrop,
         };
 
@@ -314,6 +318,9 @@ impl LauncherUI {
             },
             PageType::Instances => {
                 Ok(LauncherPage::Instances(cx.new(|cx| InstancesPage::new(data, window, cx))))
+            },
+            PageType::Bedrock => {
+                Ok(LauncherPage::Bedrock(cx.new(|cx| BedrockPage::new(data, window, cx))))
             },
             PageType::Skins => {
                 Ok(LauncherPage::Skins(cx.new(|cx| SkinsPage::new(data, window, cx))))
@@ -511,7 +518,8 @@ impl Render for LauncherUI {
         let page_groups: [(&'static str, Vec<(bool, &'static str, UnluckyIcon, PageType, bool, bool)>); 3] = [
             (t::sidebar::game(), vec![
                 (show_quickplay_page, t::quickplay::title(), UnluckyIcon::Rocket, PageType::Quickplay, page_type == PageType::Quickplay, false),
-                (true, t::instance::title(), UnluckyIcon::Box, PageType::Instances, page_type == PageType::Instances, false),
+                (true, t::java::title(), UnluckyIcon::Box, PageType::Instances, page_type == PageType::Instances, false),
+                (cfg!(windows), t::bedrock::title(), UnluckyIcon::Mountain, PageType::Bedrock, page_type == PageType::Bedrock, false),
             ]),
             (t::sidebar::discover(), vec![
                 (true, t::sidebar::mods(), UnluckyIcon::Compass, mods_page, mods_active, false),
@@ -615,7 +623,7 @@ impl Render for LauncherUI {
         let wardrobe = Button::new("wardrobe")
             .selected(page_type == PageType::Skins)
             .when_else(iconized_sidebar,
-                |button| button.icon(UnluckyIcon::FaceSlightlySmiling).tooltip(t::sidebar::wardrobe()),
+                |button| button.icon(UnluckyIcon::Shirt).tooltip(t::sidebar::wardrobe()),
                 |button| button.w_full().label(t::sidebar::wardrobe()))
             .on_click(cx.listener(|ui, _, window, cx| ui.switch_page(PageType::Skins, &[], window, cx)));
 
@@ -737,21 +745,6 @@ impl Render for LauncherUI {
                 .child(panel)).with_priority(1))
         });
 
-        let settings_button = div()
-            .id("settings-button")
-            .p_2()
-            .rounded(cx.theme().radius)
-            .hover(|this| {
-                this.bg(cx.theme().sidebar_accent)
-                    .text_color(cx.theme().sidebar_accent_foreground)
-            })
-            .child(UnluckyIcon::Settings)
-            .on_click({
-                let data = self.data.clone();
-                move |_, window, cx| {
-                    crate::settings::open_settings_window(window, &data, cx);
-                }
-            });
         let discord_invite = option_env!("DISCORD_INVITE").unwrap_or("");
         let discord_button = div()
             .id("discord-button")
@@ -820,16 +813,7 @@ impl Render for LauncherUI {
             .when(iconized_sidebar, |this| this.flex_col())
             .when_else(iconized_sidebar, |this| this.justify_center(), |this| this.justify_end())
             .w_full()
-            .when(iconized_sidebar, |this| this.child(settings_button))
-            .when(!discord_invite.is_empty(), |this| this.child(discord_button));
-        let settings_item = (!iconized_sidebar).then(|| {
-            let data = self.data.clone();
-            MenuGroupItem::new(t::settings::title())
-                .when(show_sidebar_icons, |this| this.icon(UnluckyIcon::Settings))
-                .on_click(move |_, window, cx| {
-                    crate::settings::open_settings_window(window, &data, cx);
-                })
-        });
+            .child(discord_button);
         let footer = v_flex()
             .pb_3()
             .pt_2()
@@ -839,8 +823,7 @@ impl Render for LauncherUI {
             .min_w_full().max_w_full().w_full()
             .border_t_1()
             .border_color(cx.theme().sidebar_border)
-            .children(settings_item.map(|item| div().w_full().child(item)))
-            .child(footer_buttons)
+            .when(!discord_invite.is_empty(), |this| this.child(footer_buttons))
             .child(div().relative().w_full().child(account_button).children(account_panel));
         let sidebar = v_flex()
             .size_full()

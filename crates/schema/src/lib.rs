@@ -20,6 +20,7 @@ pub mod minecraft_profile;
 pub mod modification;
 pub mod modrinth;
 pub mod mrpack;
+pub mod unlucky_client;
 pub mod unlucky_update;
 pub mod quickplay;
 pub mod resourcepack;

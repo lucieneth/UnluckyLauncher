@@ -22,6 +22,7 @@ use schema::{
         ModrinthVersionFileUpdateResult, ModrinthVersionType, ModrinthVersionsFromHashesRequest,
         ModrinthVersionsFromHashesResponse
     },
+    unlucky_client::{UNLUCKY_CLIENT_RELEASES_URL, UnluckyClientReleases},
     version::MinecraftVersion,
     version_manifest::{MOJANG_VERSION_MANIFEST_URL, MinecraftVersionLink, MinecraftVersionManifest}
 };
@@ -360,6 +361,33 @@ impl MetadataItem for ModrinthProjectVersionsMetadataItem {
 
     fn state(&self, states: &mut MetadataManagerStates) -> MetaStateWrapper<Self::T> {
         states.modrinth_project_versions.entry(self.0.clone()).or_default().clone()
+    }
+
+    fn deserialize(bytes: &[u8]) -> Result<Self::T, MetaLoadError> {
+        Ok(serde_json::from_slice(bytes)?)
+    }
+}
+
+#[derive(Debug)]
+pub struct UnluckyClientReleasesMetadataItem;
+
+impl MetadataItem for UnluckyClientReleasesMetadataItem {
+    type T = UnluckyClientReleases;
+
+    fn request(&self, client: &reqwest::Client) -> RequestBuilder {
+        client.get(UNLUCKY_CLIENT_RELEASES_URL)
+    }
+
+    fn host(&self) -> &str {
+        "api.github.com"
+    }
+
+    fn expires(&self) -> bool {
+        true
+    }
+
+    fn state(&self, states: &mut MetadataManagerStates) -> MetaStateWrapper<Self::T> {
+        states.unlucky_client_releases.clone()
     }
 
     fn deserialize(bytes: &[u8]) -> Result<Self::T, MetaLoadError> {

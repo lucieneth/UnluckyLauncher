@@ -208,6 +208,8 @@ impl ContentListDelegate {
             ContentSource::CurseforgeProject { .. } => t::curseforge::name(),
             _ => t::common::unknown(),
         };
+        // There is no version list to open for these
+        let is_manual = summary.content_source == ContentSource::Manual;
         let theme = cx.theme();
         let status_button = |icon: Icon, label: &'static str| Button::new(("update", element_id))
             .small()
@@ -215,7 +217,7 @@ impl ContentListDelegate {
             .label(label)
             .loading(is_loading);
         let update_button = match status {
-            ContentUpdateStatus::Unknown if summary.content_source == ContentSource::Manual => {
+            ContentUpdateStatus::Unknown if is_manual => {
                 status_button(Icon::new(UnluckyIcon::RefreshCcw).text_color(theme.muted_foreground), t::instance::content::status::unchecked())
                     .ghost()
                     .text_color(theme.muted_foreground)
@@ -238,7 +240,7 @@ impl ContentListDelegate {
                 status_button(Icon::new(UnluckyIcon::TriangleAlert).text_color(theme.warning), t::instance::content::status::not_found())
                     .ghost()
                     .tooltip(t::instance::content::change_version::no_compatible_versions())
-                    .on_click(open_change_version)
+                    .when(!is_manual, |this| this.on_click(open_change_version))
             },
             ContentUpdateStatus::ErrorInvalidHash => {
                 status_button(Icon::new(UnluckyIcon::TriangleAlert).text_color(theme.danger), t::instance::content::status::failed())
@@ -250,18 +252,22 @@ impl ContentListDelegate {
                 status_button(Icon::new(UnluckyIcon::CircleCheck).text_color(theme.success), t::instance::content::status::up_to_date())
                     .ghost()
                     .tooltip(t::instance::content::change_version::up_to_date())
-                    .on_click(open_change_version)
+                    .when(!is_manual, |this| this.on_click(open_change_version))
             },
-            ContentUpdateStatus::Modrinth | ContentUpdateStatus::Curseforge => {
+            ContentUpdateStatus::Modrinth | ContentUpdateStatus::Curseforge | ContentUpdateStatus::UnluckyClient => {
                 let updating = self.updating.clone();
                 let backend_handle = self.backend_handle.clone();
                 status_button(Icon::new(UnluckyIcon::Download), t::instance::content::status::update())
                     .primary()
-                    .tooltip(t::instance::content::change_version::update_available(source_name))
+                    .tooltip(if is_manual {
+                        t::instance::content::change_version::update_available_direct().to_string()
+                    } else {
+                        t::instance::content::change_version::update_available(source_name).to_string()
+                    })
                     .on_click(cx.listener(move |this, click: &ClickEvent, window, cx| {
                         cx.stop_propagation();
 
-                        if !click.modifiers().shift {
+                        if !is_manual && !click.modifiers().shift {
                             open_change_version(click, window, cx);
                             return;
                         }

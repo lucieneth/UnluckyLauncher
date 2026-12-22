@@ -93,6 +93,10 @@ fn duplicate_with_content_library(
         let read_dir = fs::read_dir(directory)?;
         for entry in read_dir {
             let entry = entry?;
+            if depth == 0 && entry.file_name() == crate::mods_session::KEPT_NAME {
+                // Only speeds up the next launch, not worth copying
+                continue;
+            }
             let path = entry.path();
             let file_type = entry.file_type()?;
             let Ok(relative) = path.strip_prefix(&from) else {

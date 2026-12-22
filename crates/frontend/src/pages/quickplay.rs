@@ -737,7 +737,7 @@ fn single_line(text: &schema::text_component::FlatTextComponent) -> schema::text
     }
 }
 
-fn loading(theme: &Theme) -> AnyElement {
+pub(crate) fn loading(theme: &Theme) -> AnyElement {
     h_flex()
         .w_full()
         .h_24()
@@ -746,7 +746,7 @@ fn loading(theme: &Theme) -> AnyElement {
         .into_any_element()
 }
 
-fn ping_color(millis: u128, theme: &Theme) -> Hsla {
+pub(crate) fn ping_color(millis: u128, theme: &Theme) -> Hsla {
     if millis < 25 {
         theme.success
     } else if millis < 175 {
@@ -773,7 +773,7 @@ fn game_mode_name(world: &InstanceWorldSummary) -> Option<String> {
 }
 
 /// "Today", "Yesterday", "N days ago" or a date, based on the local calendar day.
-fn relative_day(last_played_ms: i64) -> Option<String> {
+pub(crate) fn relative_day(last_played_ms: i64) -> Option<String> {
     use chrono::{Local, TimeZone};
     if last_played_ms <= 0 {
         return None;

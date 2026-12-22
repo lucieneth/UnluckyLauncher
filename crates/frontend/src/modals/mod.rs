@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod add_bedrock_server;
 pub mod change_version;
 pub mod choose_cover;
 pub mod create_instance;

@@ -52,6 +52,8 @@ pub struct Instance {
     content_generation: usize,
 
     pub frozen_mods_folder: bool,
+    /// Set after restoring the mods folder failed, so that it isn't retried every second
+    pub retry_mods_restore_at: Option<Instant>,
     pub content_state: enum_map::EnumMap<ContentFolder, ContentFolderState>,
 }
 
@@ -850,6 +852,7 @@ impl Instance {
             content_generation: 0,
 
             frozen_mods_folder: false,
+            retry_mods_restore_at: None,
             content_state,
         })
     }

@@ -172,7 +172,12 @@ impl PngRenderCache {
 
 fn decode(bytes: &UniqueBytes, transform: ImageTransformation) -> Option<RenderImage> {
     // CatmullRom is close to Lanczos3 for downscaling icons at a fraction of the cost.
-    let result = image::load_from_memory_with_format(bytes, image::ImageFormat::Png).map(|mut image| {
+    // Bedrock world pictures are JPEG; everything else is PNG.
+    let format = match image::guess_format(bytes) {
+        Ok(image::ImageFormat::Jpeg) => image::ImageFormat::Jpeg,
+        _ => image::ImageFormat::Png,
+    };
+    let result = image::load_from_memory_with_format(bytes, format).map(|mut image| {
         match transform {
             ImageTransformation::None => {},
             ImageTransformation::Resize { width, height } => {
@@ -220,7 +225,7 @@ fn decode(bytes: &UniqueBytes, transform: ImageTransformation) -> Option<RenderI
     match result {
         Ok(render_image) => Some(render_image),
         Err(error) => {
-            log::warn!("Error loading png: {error:?}");
+            log::warn!("Error loading image: {error:?}");
             None
         },
     }

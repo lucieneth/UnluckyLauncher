@@ -132,6 +132,10 @@ pub struct InterfaceConfig {
     /// Screenshot file name chosen as the cover of each instance; missing means the newest one.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty", deserialize_with = "schema::try_deserialize")]
     pub instance_covers: std::collections::BTreeMap<SharedString, SharedString>,
+
+    /// Bedrock servers added in the launcher. The game's own list is never written.
+    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "schema::try_deserialize")]
+    pub bedrock_servers: Vec<crate::bedrock::Server>,
 }
 
 pub const DEFAULT_THEME: &'static str = "Unlucky Dark";
@@ -348,6 +352,7 @@ impl Default for InterfaceConfig {
             quickplay_minecraft_version: None,
             quickplay_instance: None,
             instance_covers: Default::default(),
+            bedrock_servers: Default::default(),
         }
     }
 }

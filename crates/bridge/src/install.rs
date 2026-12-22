@@ -79,5 +79,7 @@ pub enum ContentDownload {
     },
     File {
         path: PathBuf,
-    }
+    },
+    /// Newest Unlucky Client for the Minecraft version, replacing the one already installed
+    UnluckyClient,
 }

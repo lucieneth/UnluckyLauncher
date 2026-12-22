@@ -7,13 +7,15 @@ use enum_map::EnumMap;
 use parking_lot::Mutex;
 use reqwest::StatusCode;
 use rustc_hash::{FxHashSet};
-use schema::{content::{ContentInstallReason, ContentSource}, curseforge::{CURSEFORGE_API_KEY, CURSEFORGE_RELATION_TYPE_REQUIRED_DEPENDENCY, CachedCurseforgeFileInfo, CurseforgeGetFilesRequest, CurseforgeGetModFilesRequest, CurseforgeModLoaderType}, loader::Loader, modrinth::{ModrinthDependencyType, ModrinthLoader, ModrinthProjectVersionsRequest}};
+use schema::{content::{ContentInstallReason, ContentSource}, curseforge::{CURSEFORGE_API_KEY, CURSEFORGE_RELATION_TYPE_REQUIRED_DEPENDENCY, CachedCurseforgeFileInfo, CurseforgeGetFilesRequest, CurseforgeGetModFilesRequest, CurseforgeModLoaderType}, loader::Loader, modrinth::{ModrinthDependencyType, ModrinthLoader, ModrinthProjectVersionsRequest}, unlucky_client::{UNLUCKY_CLIENT_MOD_ID, UnluckyClientAsset}};
 use serde::Serialize;
 use sha1::{Digest, Sha1};
 use strum::IntoEnumIterator;
 use ustr::Ustr;
 
-use crate::{BackendState, fs::FolderChanges, instance::{Instance, InstanceContentDirectories}, metadata::{items::{CurseforgeGetFilesMetadataItem, CurseforgeGetModFilesMetadataItem, CurseforgeProjectItem, ModrinthProjectVersionsMetadataItem, ModrinthVersionMetadataItem}, manager::MetaLoadError}};
+use crate::{BackendState, fs::FolderChanges, instance::{Instance, InstanceContentDirectories}, metadata::{items::{CurseforgeGetFilesMetadataItem, CurseforgeGetModFilesMetadataItem, CurseforgeProjectItem, ModrinthProjectVersionsMetadataItem, ModrinthVersionMetadataItem, UnluckyClientReleasesMetadataItem}, manager::MetaLoadError}};
+
+const FABRIC_API_PROJECT_ID: &str = "P7dR8mSH";
 
 #[derive(thiserror::Error, Debug)]
 pub enum ContentInstallError {
@@ -33,6 +35,8 @@ pub enum ContentInstallError {
     WrongHash,
     #[error("Missing required sha1 hash")]
     MissingHash,
+    #[error("GitHub didn't give a checksum for the file, so it can't be verified")]
+    MissingSha256,
     #[error("Hash isn't a valid sha1 hash:\n{0}")]
     InvalidHash(Arc<str>),
     #[error("Failed to perform I/O operation:\n{0}")]
@@ -49,6 +53,10 @@ pub enum ContentInstallError {
     ContentAlreadyInstalled,
     #[error("The mod author has blocked downloads from third-party launchers")]
     NoThirdPartyDownloads,
+    #[error("There is no Unlucky Client release for Minecraft {0}")]
+    NoUnluckyClientForVersion(Ustr),
+    #[error("Unlucky Client only works with Fabric, but this instance uses {0}")]
+    UnluckyClientNeedsFabric(&'static str),
 }
 
 struct InstallFromContentLibrary {
@@ -95,6 +103,7 @@ struct InstalledContentIds {
     modrinth_projects: FxHashSet<Arc<str>>,
     curseforge_projects: FxHashSet<u32>,
     summary_ids: FxHashSet<Arc<str>>,
+    unlucky_client: Option<InstancePath>,
 }
 
 impl BackendState {
@@ -106,6 +115,7 @@ impl BackendState {
                         return true;
                     }
                 }
+                ContentDownload::UnluckyClient => return true,
                 _ => {}
             }
             false
@@ -132,6 +142,9 @@ impl BackendState {
                                 _ => {}
                             }
                             if let Some(id) = &summary.content_summary.id {
+                                if &**id == UNLUCKY_CLIENT_MOD_ID {
+                                    installed_content_ids.unlucky_client = Some(summary.instance_path());
+                                }
                                 installed_content_ids.summary_ids.insert(id.clone());
                             }
                         }
@@ -165,6 +178,7 @@ impl BackendState {
             dependencies.extend(std::mem::take(&mut file.dependencies));
         }
 
+        let mut failed_dependencies = 0;
         while !dependencies.is_empty() {
             let mut new_tasks = Vec::new();
 
@@ -177,12 +191,22 @@ impl BackendState {
             dependencies.clear();
 
             for result in new_results {
-                let Ok(mut file) = result else {
-                    continue;
+                let mut file = match result {
+                    Ok(file) => file,
+                    Err(ContentInstallError::ContentAlreadyInstalled) => continue,
+                    Err(err) => {
+                        log::error!("Unable to install dependency: {err:?}");
+                        failed_dependencies += 1;
+                        continue;
+                    },
                 };
                 dependencies.extend(std::mem::take(&mut file.dependencies));
                 files.push(file);
             }
+        }
+
+        if failed_dependencies > 0 {
+            self.send.send_error(format!("{failed_dependencies} required dependencies couldn't be installed"));
         }
 
         let loader = content.loader;
@@ -260,7 +284,10 @@ impl BackendState {
                             }
                             let replace_path: &Path = &replace;
                             if replace_path != target_path.as_path() {
-                                let _ = std::fs::remove_file(&replace);
+                                if let Err(err) = crate::fs::remove_file_if_exists(&replace) {
+                                    log::error!("Unable to remove old version {replace:?}: {err:?}");
+                                    self.send.send_error(format!("The new version was installed, but the old one couldn't be removed: {}", replace.display()));
+                                }
                             }
                         }
                     },
@@ -745,6 +772,46 @@ impl BackendState {
                     dependencies: Default::default(),
                 }
             },
+            ContentDownload::UnluckyClient => {
+                if content.loader != Loader::Fabric {
+                    return Err(ContentInstallError::UnluckyClientNeedsFabric(content.loader.pretty_name()));
+                }
+
+                let releases = self.meta.fetch(UnluckyClientReleasesMetadataItem).await?;
+                let Some(asset) = releases.jar_for(&content.minecraft_version) else {
+                    return Err(ContentInstallError::NoUnluckyClientForVersion(content.minecraft_version));
+                };
+                let Some(safe_filename) = SafePath::new(&asset.name) else {
+                    return Err(ContentInstallError::InvalidFilename(asset.name.clone()));
+                };
+
+                let (path, mod_summary) = self.download_unlucky_client(modal_action, asset).await?;
+
+                let install_path = resolve_install_path(content_file.path.clone(), &mod_summary, move || {
+                    Ok(safe_filename)
+                })?;
+                let replace = content_file.replace_old.clone().or_else(|| {
+                    installed_content_ids.and_then(|ids| ids.lock().unlucky_client.clone())
+                });
+
+                InstallFromContentLibrary {
+                    from: path,
+                    replace,
+                    install_path,
+                    mod_summary,
+                    dependencies: vec![ContentInstallFile {
+                        replace_old: None,
+                        path: ContentInstallPath::automatic(),
+                        download: ContentDownload::Modrinth {
+                            project_id: FABRIC_API_PROJECT_ID.into(),
+                            version_id: None,
+                            install_dependencies: true,
+                        },
+                        content_source: ContentSource::ModrinthProject { project_id: FABRIC_API_PROJECT_ID.into() },
+                        reason: ContentInstallReason::Dependency,
+                    }],
+                }
+            },
         };
 
         if let Some(installed_content_ids) = installed_content_ids &&
@@ -757,6 +824,78 @@ impl BackendState {
         }
 
         Ok(content_install_file)
+    }
+
+    /// GitHub only publishes a sha256, so the file is checked in memory before its sha1 names it in the library.
+    async fn download_unlucky_client(
+        &self,
+        modal_action: &ModalAction,
+        asset: &UnluckyClientAsset,
+    ) -> Result<(Arc<Path>, Arc<ContentSummary>), ContentInstallError> {
+        let Some(expected_sha256) = asset.sha256() else {
+            return Err(ContentInstallError::MissingSha256);
+        };
+
+        let _permit = self.content_install_semaphore.acquire().await.unwrap();
+
+        let tracker = modal_action.push_tracker(format!("Downloading {}", asset.name).into());
+        tracker.set_total(asset.size);
+        let unfinished = scopeguard::guard(tracker.clone(), |tracker| {
+            tracker.set_finished(ProgressTrackerFinishType::Error);
+        });
+
+        let response = self.http_client_provider.redirecting().get(&*asset.browser_download_url).send().await?;
+        if response.status() != StatusCode::OK {
+            return Err(ContentInstallError::NotOK(response.status()));
+        }
+
+        use futures::StreamExt;
+        let mut stream = response.bytes_stream();
+        let mut data = Vec::new();
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk?;
+            if data.len() + chunk.len() > asset.size {
+                return Err(ContentInstallError::WrongFilesize);
+            }
+            tracker.add_count(chunk.len());
+            data.extend_from_slice(&chunk);
+        }
+        if data.len() != asset.size {
+            return Err(ContentInstallError::WrongFilesize);
+        }
+
+        let actual_sha256 = hex::encode(sha2::Sha256::digest(&data));
+        if !actual_sha256.eq_ignore_ascii_case(expected_sha256) {
+            log::warn!("Expected sha256 {expected_sha256}, got {actual_sha256}");
+            return Err(ContentInstallError::WrongHash);
+        }
+
+        let sha1: [u8; 20] = Sha1::digest(&data).into();
+        let hash_as_str = hex::encode(sha1);
+        let hash_folder = self.directories.content_library_dir.join(&hash_as_str[..2]);
+        let path: Arc<Path> = hash_folder.join(format!("{hash_as_str}.jar")).into();
+
+        let _signal = crate::fs::lock_file(path.clone()).await;
+        {
+            let path = path.clone();
+            tokio::task::spawn_blocking(move || {
+                std::fs::create_dir_all(&hash_folder)?;
+                if crate::fs::check_sha1_hash(&path, sha1).unwrap_or(false) {
+                    return Ok(());
+                }
+                let temp_path = scopeguard::guard(crate::fs::temp_sibling(&path), |temp_path| {
+                    _ = std::fs::remove_file(temp_path);
+                });
+                std::fs::write(&*temp_path, &data)?;
+                std::fs::rename(&*temp_path, &path)
+            }).await.unwrap()?;
+        }
+
+        scopeguard::ScopeGuard::into_inner(unfinished);
+        tracker.set_finished(ProgressTrackerFinishType::Normal);
+
+        let summary = self.mod_metadata_manager.get_path(&path);
+        Ok((path, summary))
     }
 
     fn replace_aux_path(&self, replace: &Path, new_summary: &Arc<ContentSummary>, new_path: &Path) {
@@ -820,6 +959,7 @@ impl BackendState {
         let mut result = self.download_file_into_library_inner(modal_action, name, url.clone(), sha1, size, source, download_meta.clone()).await?;
 
         let mut curseforge_file_ids = Vec::new();
+        let mut failed = 0;
 
         let files = if let ContentType::ModrinthModpack { files, .. } = &result.1.extra {
             Some(files)
@@ -877,6 +1017,7 @@ impl BackendState {
 
         if !curseforge_file_ids.is_empty() {
             // todo: grab semaphore and add progress bar to modal_action while fetching
+            failed = curseforge_file_ids.len();
 
             let files_result = self.meta.fetch(CurseforgeGetFilesMetadataItem(&CurseforgeGetFilesRequest {
                 file_ids: curseforge_file_ids,
@@ -920,6 +1061,7 @@ impl BackendState {
                         game_version: download_meta.game_version,
                         loader: download_meta.loader,
                     };
+                    failed = failed.saturating_sub(1);
                     if let Some(download_url) = &file.download_url {
                         let source = ContentSource::CurseforgeProject { project_id: file.mod_id };
                         tasks.push(self.download_file_into_library_inner(modal_action, name,
@@ -936,6 +1078,7 @@ impl BackendState {
                     let zipped = curseforge_projects.into_iter().zip(manual_download_files.into_iter());
                     for (project, (file, hash)) in zipped {
                         let Ok(project) = project else {
+                            failed += 1;
                             continue;
                         };
 
@@ -945,13 +1088,23 @@ impl BackendState {
             }
         }
 
-        if manual_downloads.is_empty() {
-            _ = futures::future::try_join_all(tasks).await;
+        let results = if manual_downloads.is_empty() {
+            futures::future::join_all(tasks).await
         } else {
-            _ = futures::join! {
-                futures::future::try_join_all(tasks),
+            futures::join! {
+                futures::future::join_all(tasks),
                 self.create_manual_curseforge_download_session(manual_downloads),
-            };
+            }.0
+        };
+
+        for result in results {
+            if let Err(err) = result {
+                log::error!("Unable to download modpack file: {err:?}");
+                failed += 1;
+            }
+        }
+        if failed > 0 {
+            self.send.send_error(format!("{failed} file(s) from the modpack couldn't be downloaded. The launcher will try again when you start the game"));
         }
 
         result.1 = self.mod_metadata_manager.get_path(&result.0);
@@ -996,6 +1149,10 @@ impl BackendState {
 
         tracker.set_total(size);
 
+        let unfinished = scopeguard::guard(tracker.clone(), |tracker| {
+            tracker.set_finished(ProgressTrackerFinishType::Error);
+        });
+
         let valid_hash_on_disk = {
             let path = path.clone();
             tokio::task::spawn_blocking(move || {
@@ -1004,6 +1161,7 @@ impl BackendState {
         };
 
         if valid_hash_on_disk {
+            scopeguard::ScopeGuard::into_inner(unfinished);
             tracker.set_count(size);
             tracker.set_finished(ProgressTrackerFinishType::Normal);
             let summary = self.mod_metadata_manager.get_path(&path);
@@ -1025,7 +1183,11 @@ impl BackendState {
             return Err(ContentInstallError::NotOK(response.status()));
         }
 
-        let mut file = std::fs::File::create(&path)?;
+        // Download to a temporary file so that an interrupted download never looks like a finished one
+        let temp_path = scopeguard::guard(crate::fs::temp_sibling(&path), |temp_path| {
+            _ = std::fs::remove_file(temp_path);
+        });
+        let mut file = std::fs::File::create(&*temp_path)?;
 
         use futures::StreamExt;
         let mut stream = response.bytes_stream();
@@ -1043,18 +1205,12 @@ impl BackendState {
             file.write_all(&item)?;
         }
 
-        tracker.set_finished(ProgressTrackerFinishType::Normal);
-
         let actual_hash = hasher.finalize();
 
         let wrong_hash = *actual_hash != sha1;
         let wrong_size = total_bytes != size;
 
         if wrong_hash || wrong_size {
-            let _ = file.set_len(0);
-            drop(file);
-            let _ = std::fs::remove_file(&path);
-
             if wrong_hash {
                 log::warn!("Expected hash {}, got {}", hex::encode(sha1), hex::encode(actual_hash));
                 return Err(ContentInstallError::WrongHash);
@@ -1064,6 +1220,12 @@ impl BackendState {
                 unreachable!();
             }
         }
+
+        drop(file);
+        std::fs::rename(&*temp_path, &path)?;
+
+        scopeguard::ScopeGuard::into_inner(unfinished);
+        tracker.set_finished(ProgressTrackerFinishType::Normal);
 
         let summary = self.mod_metadata_manager.get_path(&path);
         Ok((path, summary))

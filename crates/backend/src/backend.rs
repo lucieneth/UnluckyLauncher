@@ -24,7 +24,7 @@ use ustr::Ustr;
 use uuid::Uuid;
 
 use crate::{
-    account::{BackendAccountInfo, MinecraftLoginInfo}, curseforge_manual_download::ManualCurseforgeDownloadSession, directories::LauncherDirectories, id_slab::IdSlab, instance::{Instance, InstanceContentDirectories}, launch::Launcher, metadata::{items::{CurseforgeGetFilesMetadataItem, CurseforgeProjectItem, MinecraftVersionManifestMetadataItem}, manager::MetadataManager}, mod_metadata::ModMetadataManager, persistent::Persistent, server_list_pinger::ServerListPinger, skin_manager::SkinManager
+    account::{BackendAccountInfo, MinecraftLoginInfo}, curseforge_manual_download::ManualCurseforgeDownloadSession, directories::LauncherDirectories, id_slab::IdSlab, instance::{Instance, InstanceContentDirectories}, launch::Launcher, metadata::{items::{CurseforgeGetFilesMetadataItem, CurseforgeProjectItem, MinecraftVersionManifestMetadataItem}, manager::MetadataManager}, mod_metadata::ModMetadataManager, mods_session::{Source, Sources}, persistent::Persistent, server_list_pinger::ServerListPinger, skin_manager::SkinManager
 };
 
 #[derive(Clone)]
@@ -107,7 +107,21 @@ impl HttpClientProvider {
     }
 }
 
+fn failed_files_message(what: &str, failed: &[String]) -> Option<String> {
+    const SHOWN: usize = 3;
+    if failed.is_empty() {
+        return None;
+    }
+    let mut names = failed[..failed.len().min(SHOWN)].join(", ");
+    if failed.len() > SHOWN {
+        names.push_str(&format!(" and {} more", failed.len() - SHOWN));
+    }
+    Some(format!("{} file(s) {what}: {names}", failed.len()))
+}
+
 pub fn start(runtime: tokio::runtime::Runtime, launcher_dir: Arc<Path>, send: FrontendHandle, self_handle: BackendHandle, recv: BackendReceiver, quit_handler: QuitCoordinator) {
+    crate::persistent::set_reporter(send.clone());
+
     let directories = Arc::new(LauncherDirectories::new(launcher_dir));
     crate::verify_cache::init(directories.root_launcher_dir.join("verified_files.json"));
     let secret_storage = Arc::new(OnceCell::new());
@@ -839,38 +853,48 @@ impl BackendState {
         let original_mods_dir = instance.root_path.join("original_mods");
         if !original_mods_dir.exists() {
             instance.frozen_mods_folder = false;
+            instance.retry_mods_restore_at = None;
+            return;
+        }
+
+        if let Some(retry_at) = instance.retry_mods_restore_at && Instant::now() < retry_at {
             return;
         }
 
         let mod_dir = instance.content_state[ContentFolder::Mods].path.clone();
 
-        // Copy sinytra connector cache
-        if !instance.configuration.get().sandbox {
-            let connector = mod_dir.join(".connector");
-            if connector.exists() {
-                let original_connector = original_mods_dir.join(".connector");
-                _ = std::fs::create_dir_all(&original_connector);
-                _ = crate::fs::copy_content_recursive(&connector, &original_connector, false, &|_, _| {});
-            }
-        }
+        // Files written by a sandboxed game are untrusted, so they aren't kept
+        let keep_game_files = !instance.configuration.get().sandbox;
 
-        _ = std::fs::remove_dir_all(&mod_dir);
-        if let Err(err) = std::fs::rename(&original_mods_dir, &mod_dir) {
-            self.send.send_error(format!("Unable to restore mods directory: {}", err));
-            log::error!("Unable to restore mods directory: {err:?}");
+        if let Err(err) = crate::mods_session::restore(&instance.root_path, &mod_dir, &original_mods_dir, keep_game_files) {
+            log::error!("Unable to restore mods directory of '{}': {err:?}", instance.name);
+            if instance.retry_mods_restore_at.is_none() {
+                self.send.send_error(format!("Unable to restore the mods folder of '{}'. Nothing was deleted, and the launcher will keep trying: {}", instance.name, err));
+            }
+            // The user's mods are still in original_mods
+            instance.frozen_mods_folder = true;
+            instance.retry_mods_restore_at = Some(Instant::now() + Duration::from_secs(30));
+            return;
         }
 
         instance.frozen_mods_folder = false;
+        instance.retry_mods_restore_at = None;
     }
 
     pub async fn prelaunch_setup_mods(self: &Arc<Self>, id: InstanceID, modal_action: &ModalAction) {
-        let (loader, minecraft_version, root_dir, directories) = if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
+        let (loader, minecraft_version, sandbox, root_dir, directories) = if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
             if !instance.processes.is_empty() {
                 return;
             }
 
+            if instance.root_path.join("original_mods").exists() {
+                // Copying into the folder now would mix up the user's mods with those of the last session
+                modal_action.set_finished_with_error("Can't launch yet, the mods folder from the last session hasn't been restored. Make sure the game is fully closed, then try again in a moment".into());
+                return;
+            }
+
             let configuration = instance.configuration.get();
-            (configuration.loader, configuration.minecraft_version, instance.root_path.clone(), instance.get_active_content_directories())
+            (configuration.loader, configuration.minecraft_version, configuration.sandbox, instance.root_path.clone(), instance.get_active_content_directories())
         } else {
             return;
         };
@@ -924,6 +948,21 @@ impl BackendState {
 
         let mod_copies = self.apply_modpack_and_collect_mods(loader, minecraft_version, &mods, &directories, modal_action).await;
 
+        // Not spawn_blocking: if the launch is cancelled, the mods folder must not be restored while it's still being filled
+        tokio::task::block_in_place(|| {
+            self.fill_mods_folder(id, mod_copies, other_files, &mods_dir, &root_dir, sandbox, modal_action);
+        });
+    }
+
+    fn fill_mods_folder(&self, id: InstanceID, mod_copies: Vec<PrelaunchModCopy>, other_files: Vec<PathBuf>, mods_dir: &Path, root_dir: &Path, sandbox: bool, modal_action: &ModalAction) {
+        let start = Instant::now();
+
+        if let Err(err) = crate::mods_session::clear_manifest(&root_dir) {
+            log::error!("Unable to clear mods session manifest: {err:?}");
+            modal_action.set_finished_with_error(format!("Unable to prepare the mods folder: {err}").into());
+            return;
+        }
+
         if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
             instance.frozen_mods_folder = true;
         }
@@ -931,19 +970,36 @@ impl BackendState {
         let original_mods_dir = root_dir.join("original_mods");
         if let Err(err) = std::fs::rename(&mods_dir, &original_mods_dir) {
             log::error!("Unable to move mods dir ({:?}) to {:?}:\n{:?}", &mods_dir, &original_mods_dir, err);
+            if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
+                instance.frozen_mods_folder = false;
+            }
+            modal_action.set_finished_with_error(format!("Unable to prepare the mods folder, a file in it might be in use: {err}").into());
             return;
         }
 
-        _ = std::fs::create_dir_all(&mods_dir);
-
         let copy_tracker = modal_action.push_tracker("Copying immutable mods directory".into());
-        self.apply_copies_to_mods_dir(mod_copies, &mods_dir, &copy_tracker);
+        let mut sources = self.mod_copy_sources(&mod_copies, &original_mods_dir);
+        let reused = match crate::mods_session::create_mods_folder(root_dir, mods_dir, &sources) {
+            Ok(reused) => reused,
+            Err(err) => {
+                log::error!("Unable to create {mods_dir:?}: {err:?}");
+                copy_tracker.set_finished(ProgressTrackerFinishType::Error);
+                modal_action.set_finished_with_error(format!("Unable to prepare the mods folder: {err}").into());
+                return;
+            },
+        };
+        log::info!("Reusing {} of {} mods from the last session", reused.len(), mod_copies.len());
+
+        for name in self.copy_mods_to_dir(&mod_copies, &original_mods_dir, mods_dir, &reused, &copy_tracker) {
+            sources.remove(&name);
+        }
         copy_tracker.set_finished(ProgressTrackerFinishType::Normal);
 
         // Copy any additional files which aren't mods
         if !other_files.is_empty() {
             let tracker = modal_action.push_tracker("Copying extra files into mods directory".into());
             tracker.set_total(other_files.len());
+            let mut failed = Vec::new();
 
             for other_file in other_files {
                 let from = original_mods_dir.join(&other_file);
@@ -961,6 +1017,7 @@ impl BackendState {
 
                     if let Err(err) = res {
                         log::error!("Unable to copy folder {:?} to {:?}: {}", from, to, err);
+                        failed.push(other_file.to_string_lossy().into_owned());
                         inner.set_finished(ProgressTrackerFinishType::Error);
                     } else {
                         inner.set_finished(ProgressTrackerFinishType::Normal);
@@ -969,13 +1026,30 @@ impl BackendState {
                     let res = crate::fs::fastcopy(&from, &to, true, false);
                     if let Err(err) = res {
                         log::error!("Unable to copy file {:?} to {:?}: {}", from, to, err);
+                        failed.push(other_file.to_string_lossy().into_owned());
                     }
                 }
 
                 tracker.add_count(1);
             }
 
-            tracker.set_finished(ProgressTrackerFinishType::Normal);
+            tracker.set_finished(ProgressTrackerFinishType::from_err(!failed.is_empty()));
+            self.report_failed_files("couldn't be copied into the mods folder for this session", &failed);
+        }
+
+        if let Err(err) = crate::mods_session::write_manifest(root_dir, mods_dir, sources, !sandbox) {
+            log::error!("Unable to write mods session manifest: {err:?}");
+            modal_action.set_finished_with_error(format!("Unable to prepare the mods folder: {err}").into());
+        }
+
+        log::info!("Prepared the mods folder in {:?}", start.elapsed());
+    }
+
+    /// Show one notification for all failed files, details belong in the log
+    pub fn report_failed_files(&self, what: &str, failed: &[String]) {
+        if let Some(message) = failed_files_message(what, failed) {
+            log::error!("{message}");
+            self.send.send_error(message);
         }
     }
 
@@ -1022,10 +1096,10 @@ impl BackendState {
                             path: path.clone(),
                             source: PrelaunchModCopySource::FromContentLibrary { hash: summary.content_summary.hash },
                         });
-                    } else if let Ok(file) = std::fs::read(&directories.resolve(summary.instance_path())) {
+                    } else {
                         mod_copies.push(PrelaunchModCopy {
                             path: path.clone(),
-                            source: PrelaunchModCopySource::FromBytes { bytes: file.into() },
+                            source: PrelaunchModCopySource::FromModsFolder { hash: summary.content_summary.hash },
                         });
                     }
 
@@ -1071,7 +1145,7 @@ impl BackendState {
 
                 // Always try to override config/yosbr/ files
                 if path.starts_with("config/yosbr/") {
-                    return !crate::fs::check_sha1_hash(dest, new_sha1).unwrap_or(false);
+                    return !crate::verify_cache::sha1(dest).is_ok_and(|hash| hash == new_sha1);
                 }
 
                 let mut old_hash = [0u8; 20];
@@ -1079,11 +1153,11 @@ impl BackendState {
                     return true;
                 };
 
-                if let Ok(matches) = crate::fs::check_sha1_hash(dest, old_hash) {
+                if let Ok(hash) = crate::verify_cache::sha1(dest) {
                     // Override the file if the hash on disk matches the old hash, and the override has changed
                     // This makes it so that if the file wasn't modified, it'll override with the new version
                     // But if the file was modified by the user, it'll avoid overriding
-                    matches && old_hash != new_sha1
+                    hash == old_hash && old_hash != new_sha1
                 } else {
                     // File doesn't exist, override it
                     true
@@ -1095,6 +1169,7 @@ impl BackendState {
                 tracker.set_total(modpack_install.files.len());
 
                 let mut aux_changed = false;
+                let mut failed = Vec::new();
 
                 for file in modpack_install.files {
                     let Some(rel_path) = file.instance_path() else {
@@ -1107,6 +1182,7 @@ impl BackendState {
                             mod_copies.push(PrelaunchModCopy {
                                 path,
                                 source: PrelaunchModCopySource::FromBytes {
+                                    hash: file.hash,
                                     bytes: bytes.clone()
                                 }
                             });
@@ -1114,13 +1190,14 @@ impl BackendState {
                             let dest_path = directories.resolve(rel_path);
 
                             if should_override_file(file.path.as_str(), &dest_path, file.hash, &aux) {
-                                if let Some(aux) = &mut aux {
+                                if let Err(err) = crate::fs::write_safe(&dest_path, &bytes) {
+                                    log::error!("Unable to write modpack file {dest_path:?}: {err:?}");
+                                    failed.push(file.path.as_str().to_string());
+                                } else if let Some(aux) = &mut aux {
                                     let sha1 = hex::encode(file.hash);
                                     aux.applied_overrides.filename_to_hash.insert(file.path.as_str().into(), sha1.into());
                                     aux_changed = true;
                                 }
-
-                                _ = crate::fs::write_safe(&dest_path, &bytes);
                             }
                         }
                     } else {
@@ -1136,14 +1213,15 @@ impl BackendState {
                             let dest_path = directories.resolve(rel_path);
 
                             if should_override_file(file.path.as_str(), &dest_path, file.hash, &aux) {
-                                if let Some(aux) = &mut aux {
+                                _ = std::fs::create_dir_all(dest_path.parent().unwrap());
+                                if let Err(err) = crate::fs::fastcopy(&content_path, &dest_path, true, false) {
+                                    log::error!("Unable to copy modpack file {content_path:?} to {dest_path:?}: {err:?}");
+                                    failed.push(file.path.as_str().to_string());
+                                } else if let Some(aux) = &mut aux {
                                     let sha1 = hex::encode(file.hash);
                                     aux.applied_overrides.filename_to_hash.insert(file.path.as_str().into(), sha1.into());
                                     aux_changed = true;
                                 }
-
-                                _ = std::fs::create_dir_all(dest_path.parent().unwrap());
-                                _ = crate::fs::fastcopy(&content_path, &dest_path, true, false);
                             }
                         }
                     }
@@ -1152,51 +1230,84 @@ impl BackendState {
                 }
 
                 if let Some(aux_path) = &modpack_install.aux_path && aux_changed {
-                    if let Ok(bytes) = serde_json::to_vec(aux.as_ref().unwrap()) {
-                        _ = crate::fs::write_safe(&aux_path, &bytes);
+                    if let Ok(bytes) = serde_json::to_vec(aux.as_ref().unwrap())
+                        && let Err(err) = crate::fs::write_safe(&aux_path, &bytes)
+                    {
+                        log::error!("Unable to save {aux_path:?}: {err:?}");
                     }
                 }
 
-                tracker.set_finished(ProgressTrackerFinishType::Normal);
+                tracker.set_finished(ProgressTrackerFinishType::from_err(!failed.is_empty()));
+                self.report_failed_files("from the modpack couldn't be copied", &failed);
             }
         }
 
         mod_copies
     }
 
-    pub fn apply_copies_to_mods_dir(&self, mod_copies: Vec<PrelaunchModCopy>, mods_dir: &Path, tracker: &ProgressTracker) {
-        tracker.set_total(mod_copies.len());
+    fn mod_copy_source_path(&self, mod_copy: &PrelaunchModCopy, original_mods_dir: &Path) -> Option<PathBuf> {
+        match &mod_copy.source {
+            PrelaunchModCopySource::FromContentLibrary { hash } => {
+                Some(crate::fs::create_content_library_path(&self.directories.content_library_dir, *hash, mod_copy.path.extension()))
+            },
+            PrelaunchModCopySource::FromModsFolder { .. } => Some(mod_copy.path.to_path(original_mods_dir)),
+            PrelaunchModCopySource::FromBytes { .. } => None,
+        }
+    }
 
-        let content_library_dir = &self.directories.content_library_dir.clone();
+    /// What each mod is copied from, used to find out whether the copy of the last session can be reused
+    fn mod_copy_sources(&self, mod_copies: &[PrelaunchModCopy], original_mods_dir: &Path) -> Sources {
+        let mut sources = Sources::default();
+        for mod_copy in mod_copies {
+            let (PrelaunchModCopySource::FromContentLibrary { hash }
+                | PrelaunchModCopySource::FromModsFolder { hash }
+                | PrelaunchModCopySource::FromBytes { hash, .. }) = &mod_copy.source;
+
+            let source = match self.mod_copy_source_path(mod_copy, original_mods_dir) {
+                Some(path) => Source::file(*hash, &path),
+                None => Ok(Source::bytes(*hash)),
+            };
+            // If the file can't be read then copying it fails too, which is reported
+            if let Ok(source) = source {
+                sources.insert(mod_copy.path.as_str().to_string(), source);
+            }
+        }
+        sources
+    }
+
+    /// Copy the given mods into `mods_dir`, except for `skip`. Returns and reports the ones that failed.
+    pub fn copy_mods_to_dir(&self, mod_copies: &[PrelaunchModCopy], original_mods_dir: &Path, mods_dir: &Path, skip: &FxHashSet<String>, tracker: &ProgressTracker) -> Vec<String> {
+        tracker.set_total(mod_copies.len());
+        let mut failed = Vec::new();
 
         for mod_copy in mod_copies {
-            let target_path = mod_copy.path.to_path(mods_dir);
-            if let Some(parent) = target_path.parent() {
-                _ = std::fs::create_dir_all(parent);
-            }
-            match mod_copy.source {
-                PrelaunchModCopySource::FromContentLibrary { hash } => {
-                    let extension = mod_copy.path.extension();
-                    let path = crate::fs::create_content_library_path(&content_library_dir, hash, extension);
-
-                    if !path.exists() {
-                        log::error!("Unable to copy from content library because path doesn't exist: {:?}", path);
-                    } else if let Err(err) = crate::fs::fastcopy(&path, &target_path, true, false) {
-                        log::error!("Error copying mod from {:?} to {:?}:\n{:?}", path, target_path, err);
-                    }
-                },
-                PrelaunchModCopySource::FromBytes { bytes } => {
-                    if let Err(err) = std::fs::write(&target_path, &bytes) {
-                        log::error!("Error writing mod to {:?}:\n{:?}", target_path, err);
-                    }
-                },
+            let name = mod_copy.path.as_str();
+            if !skip.contains(name) {
+                let target_path = mod_copy.path.to_path(mods_dir);
+                if let Some(parent) = target_path.parent() {
+                    _ = std::fs::create_dir_all(parent);
+                }
+                let from = self.mod_copy_source_path(mod_copy, original_mods_dir);
+                let result = match (&mod_copy.source, &from) {
+                    (PrelaunchModCopySource::FromBytes { bytes, .. }, _) => std::fs::write(&target_path, bytes),
+                    (_, Some(from)) => crate::fs::fastcopy(from, &target_path, true, false),
+                    (_, None) => Err(std::io::ErrorKind::NotFound.into()),
+                };
+                if let Err(err) = result {
+                    log::error!("Error copying mod from {from:?} to {target_path:?}:\n{err:?}");
+                    failed.push(name.to_string());
+                }
             }
             tracker.add_count(1);
         }
+
+        self.report_failed_files("couldn't be copied into the mods folder, so the game is missing mods", &failed);
+        failed
     }
 
     pub async fn download_modpack_children(self: &Arc<Self>, summary: &InstanceContentSummary, loader: Loader, minecraft_version: Ustr, modal_action: &ModalAction) -> bool {
         let mut curseforge_file_ids = Vec::new();
+        let mut unavailable = 0;
 
         let (files, fallback_source) = if let ContentType::ModrinthModpack { files, .. } = &summary.content_summary.extra {
             (files.to_vec(), ContentSource::ModrinthUnknown)
@@ -1242,6 +1353,7 @@ impl BackendState {
         if !curseforge_file_ids.is_empty() {
             let tracker = modal_action.push_tracker("Requesting download URLs from CurseForge".into());
             tracker.set_total(1);
+            unavailable = curseforge_file_ids.len();
 
             let files_result = self.meta.fetch(CurseforgeGetFilesMetadataItem(&CurseforgeGetFilesRequest {
                 file_ids: curseforge_file_ids,
@@ -1278,6 +1390,7 @@ impl BackendState {
                         continue;
                     };
 
+                    unavailable = unavailable.saturating_sub(1);
                     if let Some(download_url) = &file.download_url {
                         content_install_files.push(ContentInstallFile {
                             replace_old: None,
@@ -1303,6 +1416,7 @@ impl BackendState {
                 let zipped = curseforge_projects.into_iter().zip(manual_download_files.into_iter());
                 for (project, (file, hash)) in zipped {
                     let Ok(project) = project else {
+                        unavailable += 1;
                         continue;
                     };
 
@@ -1311,6 +1425,10 @@ impl BackendState {
 
 
             }
+        }
+
+        if unavailable > 0 {
+            self.send.send_error(format!("{unavailable} file(s) from a modpack couldn't be found on CurseForge, so the game might be missing mods"));
         }
 
         if !content_install_files.is_empty() {
@@ -1781,7 +1899,12 @@ enum PrelaunchModCopySource {
     FromContentLibrary {
         hash: [u8; 20]
     },
+    /// The mod isn't in the content library
+    FromModsFolder {
+        hash: [u8; 20]
+    },
     FromBytes {
+        hash: [u8; 20],
         bytes: Arc<[u8]>,
     }
 }

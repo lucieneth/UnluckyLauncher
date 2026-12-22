@@ -187,12 +187,8 @@ impl Launcher {
         let mut classpath = Vec::new();
         for (raw_path, library_path) in library_paths {
             if let Some(extract_options) = natives_to_extract.get(&raw_path) {
-                let Ok(file) = std::fs::File::open(library_path) else {
-                    continue;
-                };
-                let Ok(archive) = file.read_zip() else {
-                    continue;
-                };
+                let file = std::fs::File::open(&library_path).map_err(|err| error_with_path(err, "open", &library_path))?;
+                let archive = file.read_zip()?;
                 for file in archive.entries() {
                     let Some(path) = SafePath::new(&file.name) else {
                         continue;
@@ -214,13 +210,12 @@ impl Launcher {
                     let output_path = path.to_path(&natives_dir);
                     match file.kind() {
                         rc_zip_sync::rc_zip::EntryKind::Directory => {
-                            let _ = std::fs::create_dir(output_path);
+                            std::fs::create_dir_all(&output_path).map_err(|err| error_with_path(err, "create", &output_path))?;
                         },
                         rc_zip_sync::rc_zip::EntryKind::File => {
-                            let Ok(mut outfile) = std::fs::File::create(&output_path) else {
-                                continue;
-                            };
-                            let _ = std::io::copy(&mut file.reader(), &mut outfile);
+                            file.bytes()
+                                .and_then(|bytes| write_native(&output_path, &bytes))
+                                .map_err(|err| error_with_path(err, "extract", &output_path))?;
                         },
                         rc_zip_sync::rc_zip::EntryKind::Symlink => {},
                     }
@@ -1366,6 +1361,22 @@ fn expand_logging_argument(argument: &str, path: &Path) -> OsString {
     builder
 }
 
+fn error_with_path(err: std::io::Error, action: &str, path: &Path) -> std::io::Error {
+    std::io::Error::new(err.kind(), format!("unable to {action} {}: {err}", path.display()))
+}
+
+/// The folder is shared by instances with the same libraries, so the file
+/// might already be there and be in use by a running game
+fn write_native(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if std::fs::read(path).is_ok_and(|existing| existing == bytes) {
+        return Ok(());
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(path, bytes)
+}
+
 fn calculate_natives_dirname(artifacts: &[GameLibraryArtifact]) -> String {
     let mut hashes = HashSet::new();
 
@@ -2493,4 +2504,30 @@ fn expand_forge_argument<'a>(argument: &'a str, map: &FxHashMap<String, OsString
         return Cow::Owned(builder);
     }
     Cow::Borrowed(OsStr::new(argument))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn natives_are_replaced_only_when_different() {
+        let dir = crate::fs::test_dir();
+        let path = dir.join("sub").join("native.dll");
+        write_native(&path, b"one").unwrap();
+        write_native(&path, b"two").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"two");
+
+        // Stands in for a file that is in use by a running game
+        let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+        permissions.set_readonly(true);
+        std::fs::set_permissions(&path, permissions.clone()).unwrap();
+        write_native(&path, b"two").unwrap();
+        assert!(write_native(&path, b"three").is_err());
+
+        #[allow(clippy::permissions_set_readonly_false)]
+        permissions.set_readonly(false);
+        std::fs::set_permissions(&path, permissions).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

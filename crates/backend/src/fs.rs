@@ -100,29 +100,94 @@ pub(crate) fn read_json<T: for <'de> Deserialize<'de>>(path: &Path) -> Result<T,
     Ok(serde_json::from_slice(&data)?)
 }
 
+pub(crate) fn remove_dir_if_exists(path: &Path) -> std::io::Result<()> {
+    match std::fs::remove_dir_all(path) {
+        Err(err) if err.kind() != ErrorKind::NotFound => Err(err),
+        _ => Ok(()),
+    }
+}
+
 pub(crate) fn write_safe(path: &Path, content: &[u8]) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
 
+    replace_file(path, |temp| {
+        let mut temp_file = std::fs::File::create(temp)?;
+        temp_file.write_all(content)?;
+        temp_file.flush()?;
+        temp_file.sync_all()
+    })
+}
+
+/// A unique path next to `path`. The file watcher ignores files ending in `.new`
+pub(crate) fn temp_sibling(path: &Path) -> PathBuf {
     let mut temp = path.to_path_buf();
     temp.add_extension(format!("{}", rand::thread_rng().next_u32()));
     temp.add_extension("new");
+    temp
+}
 
-    let mut temp_file = std::fs::File::create(&temp)?;
+/// Create a file with `create` at a temporary path, then move it over `path`.
+/// The existing file is left untouched if anything fails.
+fn replace_file(path: &Path, create: impl FnOnce(&Path) -> std::io::Result<()>) -> std::io::Result<()> {
+    let temp = temp_sibling(path);
 
-    temp_file.write_all(content)?;
-    temp_file.flush()?;
-    temp_file.sync_all()?;
-
-    drop(temp_file);
-
-    if let Err(err) = std::fs::rename(&temp, path) {
+    let result = create(&temp).and_then(|()| std::fs::rename(&temp, path));
+    if result.is_err() {
         _ = std::fs::remove_file(&temp);
-        return Err(err);
     }
+    result
+}
 
+/// Remove a file, treating a file that is already gone as removed
+pub(crate) fn remove_file_if_exists(path: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(err) if err.kind() != ErrorKind::NotFound => Err(err),
+        _ => Ok(()),
+    }
+}
+
+/// Move a folder to the Recycle Bin. Windows asks the user first if the folder can't be recycled.
+#[cfg(windows)]
+pub fn move_to_trash(path: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::{core::PCWSTR, Win32::UI::Shell::{FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FOF_WANTNUKEWARNING, SHFILEOPSTRUCTW, SHFileOperationW}};
+
+    // The shell doesn't support verbatim paths, and relative paths might not end up in the Recycle Bin
+    let path = std::path::absolute(path)?;
+    let path = match path.to_str().and_then(|path| path.strip_prefix(r"\\?\")) {
+        Some(stripped) => match stripped.strip_prefix(r"UNC\") {
+            Some(unc) => PathBuf::from(format!(r"\\{unc}")),
+            None => PathBuf::from(stripped),
+        },
+        None => path,
+    };
+    std::fs::symlink_metadata(&path)?;
+
+    // The list of paths is terminated by an additional nul
+    let from: Vec<u16> = path.as_os_str().encode_wide().chain([0, 0]).collect();
+
+    let mut operation = SHFILEOPSTRUCTW {
+        wFunc: FO_DELETE,
+        pFrom: PCWSTR(from.as_ptr()),
+        fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING).0 as u16,
+        ..Default::default()
+    };
+    // SAFETY: `from` is double nul terminated and outlives the call
+    let code = unsafe { SHFileOperationW(&mut operation) };
+    if code != 0 {
+        return Err(Error::other(format!("unable to move to the Recycle Bin, a file might be in use (code {code:#x})")));
+    }
+    if operation.fAnyOperationsAborted.as_bool() || path.exists() {
+        return Err(Error::other("the folder was not moved to the Recycle Bin"));
+    }
     Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn move_to_trash(path: &Path) -> std::io::Result<()> {
+    std::fs::remove_dir_all(path)
 }
 
 pub(crate) fn unlucky_aux_path(id: &Option<Arc<str>>, name: &Option<Arc<str>>, path: &Path) -> Option<PathBuf> {
@@ -407,35 +472,35 @@ pub fn symlink_dir_or_file(original: &Path, link: &Path) -> std::io::Result<()> 
     compile_error!("Unsupported platform: can't symlink");
 }
 
+/// Copy a file, replacing `to` only once the copy is complete
 pub fn fastcopy(from: &Path, to: &Path, reflink: bool, mut hard_link: bool) -> std::io::Result<()> {
-    match std::fs::remove_file(to) {
-        Ok(()) => {},
-        Err(err) if err.kind() == ErrorKind::NotFound => {},
-        Err(err) => return Err(err),
-    }
+    let mut hard_linked_temp = None;
 
-    if reflink {
-        let Err(err) = reflink_copy::reflink(from, to) else {
-            return Ok(());
-        };
+    replace_file(to, |temp| {
+        if reflink {
+            let Err(err) = reflink_copy::reflink(from, temp) else {
+                return Ok(());
+            };
 
-        if err.kind() == ErrorKind::CrossesDevices {
-            // If the paths are on different devices, hard linking will also fail
-            hard_link = false;
-        }
-    }
-
-    if hard_link {
-        if let Err(err) = std::fs::hard_link(from, to) {
-            if err.kind() != ErrorKind::CrossesDevices {
-                return Err(err);
+            if err.kind() == ErrorKind::CrossesDevices {
+                // If the paths are on different devices, hard linking will also fail
+                hard_link = false;
             }
-        } else {
+        }
+
+        if hard_link && std::fs::hard_link(from, temp).is_ok() {
+            hard_linked_temp = Some(temp.to_path_buf());
             return Ok(());
         }
-    }
 
-    std::fs::copy(from, to).map(|_| ())
+        std::fs::copy(from, temp).map(|_| ())
+    })?;
+
+    if let Some(temp) = hard_linked_temp {
+        // Renaming does nothing if both paths are already links to the same file
+        _ = std::fs::remove_file(temp);
+    }
+    Ok(())
 }
 
 pub fn rename_with_fallback_across_devices(from: &Path, to: &Path) -> std::io::Result<()> {
@@ -513,10 +578,11 @@ impl FileMetadata {
 #[cfg(windows)]
 impl FileMetadata {
     pub fn new(path: &Path) -> std::io::Result<Self> {
-        use std::os::windows::io::AsRawHandle;
+        use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
         use windows::Win32::Storage::FileSystem::{FILE_ID_INFO, BY_HANDLE_FILE_INFORMATION};
 
-        let file = std::fs::OpenOptions::new().open(path)?;
+        // Reading metadata needs no access rights, but `open` fails unless an access mode is given
+        let file = std::fs::OpenOptions::new().access_mode(0).open(path)?;
         let handle = windows::Win32::Foundation::HANDLE(file.as_raw_handle());
 
         let mut file_info: BY_HANDLE_FILE_INFORMATION = Default::default();
@@ -556,5 +622,82 @@ impl FileMetadata {
 
     pub fn number_of_links(&self) -> u64 {
         self.number_of_links as u64
+    }
+}
+
+/// Create a unique empty folder for a test
+#[cfg(test)]
+pub(crate) fn test_dir() -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("unlucky_launcher_test_{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn file_count(dir: &Path) -> usize {
+        std::fs::read_dir(dir).unwrap().count()
+    }
+
+    #[test]
+    fn fastcopy_replaces_and_leaves_no_temp_files() {
+        for (reflink, hard_link) in [(false, false), (true, false), (false, true), (true, true)] {
+            let dir = test_dir();
+            let (from, to) = (dir.join("from"), dir.join("to"));
+            std::fs::write(&from, "new").unwrap();
+            std::fs::write(&to, "old").unwrap();
+            // The second time, both might already be links to the same file
+            for _ in 0..2 {
+                fastcopy(&from, &to, reflink, hard_link).unwrap();
+                assert_eq!(std::fs::read_to_string(&to).unwrap(), "new");
+                assert_eq!(std::fs::read_to_string(&from).unwrap(), "new");
+                assert_eq!(file_count(&dir), 2);
+            }
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    #[test]
+    fn failed_fastcopy_keeps_the_old_file() {
+        let dir = test_dir();
+        let to = dir.join("to");
+        std::fs::write(&to, "old").unwrap();
+        assert!(fastcopy(&dir.join("missing"), &to, true, true).is_err());
+        assert_eq!(std::fs::read_to_string(&to).unwrap(), "old");
+        assert_eq!(file_count(&dir), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn file_metadata_detects_hard_links() {
+        let dir = test_dir();
+        let (a, b, c) = (dir.join("a"), dir.join("b"), dir.join("c"));
+        std::fs::write(&a, "same").unwrap();
+        std::fs::hard_link(&a, &b).unwrap();
+        std::fs::write(&c, "same").unwrap();
+
+        let (a, b, c) = (FileMetadata::new(&a).unwrap(), FileMetadata::new(&b).unwrap(), FileMetadata::new(&c).unwrap());
+        assert_eq!((a.number_of_links(), c.number_of_links()), (2, 1));
+        assert!(a.is_same(&b));
+        assert!(!a.is_same(&c));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn trashing_a_missing_folder_is_an_error() {
+        let dir = test_dir();
+        assert!(move_to_trash(&dir.join("missing")).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    #[ignore = "leaves a folder in the Recycle Bin"]
+    fn trashing_a_folder_removes_it() {
+        let dir = test_dir();
+        std::fs::write(dir.join("file"), "content").unwrap();
+        move_to_trash(&dir.canonicalize().unwrap()).unwrap();
+        assert!(!dir.exists());
     }
 }

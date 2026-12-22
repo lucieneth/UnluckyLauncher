@@ -277,7 +277,7 @@ impl UpdateSummary {
         for content in content {
             match content.update.status_if_matches(loader, version.as_str()) {
                 ContentUpdateStatus::Unknown => summary.unchecked += 1,
-                ContentUpdateStatus::Modrinth | ContentUpdateStatus::Curseforge => summary.updates += 1,
+                ContentUpdateStatus::Modrinth | ContentUpdateStatus::Curseforge | ContentUpdateStatus::UnluckyClient => summary.updates += 1,
                 ContentUpdateStatus::AlreadyUpToDate => summary.up_to_date += 1,
                 ContentUpdateStatus::ErrorNotFound | ContentUpdateStatus::ErrorInvalidHash => summary.problems += 1,
                 ContentUpdateStatus::ManualInstall => {},
@@ -313,6 +313,8 @@ impl Render for InstanceContentSubpage {
         };
 
         self.content_states.observe(self.content_type.content_folder());
+
+        let is_mods = matches!(self.content_type, ContentType::Mods);
 
         let self_entity = cx.entity();
         let header = h_flex()
@@ -373,7 +375,12 @@ impl Render for InstanceContentSubpage {
                     let file = PopupMenuItem::new(t::instance::content::install::from_file())
                             .on_click(window.listener_for(&self_entity, InstanceContentSubpage::add_from_file));
 
-                    this.item(mr).item(cf).item(file)
+                    let menu = this.item(mr).item(cf).item(file);
+                    if !is_mods {
+                        return menu;
+                    }
+                    menu.item(PopupMenuItem::new(t::instance::content::install::unlucky_client())
+                        .on_click(window.listener_for(&self_entity, InstanceContentSubpage::add_unlucky_client)))
                 }));
 
         let filter_bar_controls = h_flex()
@@ -494,6 +501,23 @@ impl InstanceContentSubpage {
         let path = &[PageType::Instances, PageType::InstancePage { name: self.instance_name.clone() }];
         let page = crate::ui::PageType::Curseforge { installing_for: Some(self.instance_name.clone()) };
         root::switch_page(page, path, window, cx);
+    }
+
+    fn add_unlucky_client(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<'_, InstanceContentSubpage>) {
+        let content_install = ContentInstall {
+            target: InstallTarget::Instance(self.instance),
+            // Installing into a vanilla instance switches it to this loader
+            loader: if self.instance_loader == Loader::Vanilla { Loader::Fabric } else { self.instance_loader },
+            minecraft_version: self.instance_version,
+            files: [ContentInstallFile {
+                replace_old: None,
+                path: ContentInstallPath::InContentFolder { folder: Some(ContentFolder::Mods), path: None },
+                download: ContentDownload::UnluckyClient,
+                content_source: ContentSource::Manual,
+                reason: ContentInstallReason::Standalone,
+            }].into(),
+        };
+        crate::root::start_install(content_install, &self.backend_handle, window, cx);
     }
 
     fn add_from_file(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<'_, InstanceContentSubpage>) {
