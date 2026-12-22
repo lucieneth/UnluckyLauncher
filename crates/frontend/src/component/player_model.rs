@@ -3,11 +3,12 @@ use std::sync::Arc;
 use gpui::{App, AppContext, AvailableSpace, Bounds, Element, Entity, IntoElement, RenderImage, Size, Style, Task, px, size};
 use schema::{minecraft_profile::SkinVariant, unique_bytes::UniqueBytes};
 
-use crate::interface_config::InterfaceConfig;
+use crate::{interface_config::InterfaceConfig, skin_renderer::HeadLook};
 
 pub const DEFAULT_YAW: f64 = 22.5;
 pub const DEFAULT_PITCH: f64 = 10.5;
-pub const DEFAULT_ANIMATION: f64 = 1.0/16.0;
+/// Standing straight, the walk starts from here.
+pub const DEFAULT_ANIMATION: f64 = 0.0;
 
 struct RenderedPlayerModel {
     image: Arc<RenderImage>,
@@ -16,6 +17,7 @@ struct RenderedPlayerModel {
     variant: SkinVariant,
     yaw: f64,
     pitch: f64,
+    head: HeadLook,
     animation: f64,
     zoom: f64,
     width: u32,
@@ -28,6 +30,8 @@ pub struct PlayerModelState {
     pub variant: SkinVariant,
     pub yaw: f64,
     pub pitch: f64,
+    /// Relative to the body.
+    pub head: HeadLook,
     pub animation: f64,
     rendered: Option<RenderedPlayerModel>,
     render_task: Option<Task<()>>,
@@ -41,6 +45,7 @@ impl PlayerModelState {
             variant,
             yaw: DEFAULT_YAW,
             pitch: DEFAULT_PITCH,
+            head: HeadLook::default(),
             animation: DEFAULT_ANIMATION,
             rendered: None,
             render_task: None,
@@ -60,18 +65,24 @@ impl PlayerModelState {
         return rendered.width != width || rendered.height != height || rendered.yaw != self.yaw
             || rendered.pitch != self.pitch || rendered.animation != self.animation
             || rendered.variant != self.variant || rendered.skin != self.skin || rendered.cape != self.cape
-            || rendered.zoom != zoom;
+            || rendered.head != self.head || rendered.zoom != zoom;
     }
 }
 
 pub struct PlayerModel {
     state: Entity<PlayerModelState>,
+    fixed_zoom: Option<f64>,
 }
 
 impl PlayerModel {
+    pub fn preview(state: &Entity<PlayerModelState>) -> Self {
+        Self { state: state.clone(), fixed_zoom: Some(1.0) }
+    }
+
     pub fn new(state: &Entity<PlayerModelState>) -> Self {
         Self {
             state: state.clone(),
+            fixed_zoom: None,
         }
     }
 }
@@ -148,26 +159,31 @@ impl Element for PlayerModel {
         let window_scale = window.scale_factor();
         let image_height = (element_height * window_scale) as u32;
         let image_width = (element_width * window_scale) as u32;
-        let zoom = InterfaceConfig::get(cx).player_model_zoom.clamp(50, 400) as f64 / 100.0;
+        if image_width == 0 || image_height == 0 {
+            return;
+        }
+        let zoom = self.fixed_zoom.unwrap_or_else(|| InterfaceConfig::get(cx).player_model_zoom.clamp(50, 400) as f64 / 100.0);
         self.state.update(cx, |state, cx| {
             if state.render_task.is_none() && state.needs_rerender(image_width, image_height, zoom) {
                 let skin = state.skin.clone();
                 let cape = state.cape.clone();
                 let yaw = state.yaw;
                 let pitch = state.pitch;
+                let head = state.head;
                 let animation = state.animation;
                 let variant = state.variant;
 
                 let (send, recv) = tokio::sync::oneshot::channel();
 
                 cx.background_executor().spawn(async move {
-                    send.send(crate::skin_renderer::render_skin_3d(&skin, cape.as_deref(), variant, image_width, image_height, yaw, pitch, animation, 0.0, zoom))
+                    send.send(crate::skin_renderer::render_skin_3d(&skin, cape.as_deref(), variant, image_width, image_height, yaw, pitch, animation, 0.0, zoom, head))
                 }).detach();
 
                 let skin = state.skin.clone();
                 let cape = state.cape.clone();
                 state.render_task = Some(cx.spawn(async move |state, cx| {
                     let Ok(Some(mut data)) = recv.await else {
+                        _ = state.update(cx, |state, _| state.render_task = None);
                         return;
                     };
 
@@ -188,6 +204,7 @@ impl Element for PlayerModel {
                             variant,
                             yaw,
                             pitch,
+                            head,
                             animation,
                             zoom,
                             width: image_width,

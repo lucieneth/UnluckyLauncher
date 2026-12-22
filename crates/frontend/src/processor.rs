@@ -2,7 +2,7 @@ use std::sync::{Arc, atomic::AtomicBool};
 
 use bridge::{instance::InstanceStatus, message::{BridgeNotificationType, MessageToFrontend}, quit::QuitCoordinator};
 use gpui::{AnyWindowHandle, App, SharedString, Window};
-use gpui_component::{notification::{Notification, NotificationType}, Root, WindowExt};
+use gpui_component::{notification::NotificationType, Root, WindowExt};
 
 use crate::{entity::{DataEntities, account::AccountEntries, instance::{ContentStates, InstanceEntries}, metadata::FrontendMetadata}, interface_config::InterfaceConfig, root::LauncherRoot};
 
@@ -159,11 +159,7 @@ impl Processor {
                         BridgeNotificationType::Error => NotificationType::Error,
                         BridgeNotificationType::Warning => NotificationType::Warning,
                     };
-                    let mut notification: Notification = (notification_type, SharedString::from(message)).into();
-                    if let NotificationType::Error = notification_type {
-                        notification = notification.autohide(false);
-                    }
-                    window.push_notification(notification, cx);
+                    crate::notifications::notify(window, notification_type, SharedString::from(message), cx);
                 });
             },
             MessageToFrontend::Refresh => {

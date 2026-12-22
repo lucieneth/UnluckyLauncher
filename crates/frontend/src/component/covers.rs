@@ -162,9 +162,3 @@ fn decode(path: &Path, width: u32) -> Option<Arc<RenderImage>> {
     }
     Some(Arc::new(RenderImage::new([Frame::new(data)])))
 }
-
-/// The decoded cover for an instance at the given width, if it has screenshots.
-pub fn cover(entry: &InstanceEntry, width: u32, cx: &mut App) -> Option<Arc<RenderImage>> {
-    let path = cover_path(entry, cx)?;
-    thumbnail(&path, width, cx)
-}

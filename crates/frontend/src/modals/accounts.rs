@@ -443,7 +443,7 @@ fn open_offline_dialog(backend_handle: &BackendHandle, window: &mut Window, cx: 
         });
 
         if valid {
-            add_button = add_button.success();
+            add_button = add_button.primary();
         }
 
         dialog.title(t::account::add::offline())

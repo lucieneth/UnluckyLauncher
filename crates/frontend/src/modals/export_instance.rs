@@ -268,7 +268,7 @@ impl ExportInstanceModalState {
                     .child(Button::new("cancel").label(t::common::cancel()).on_click(|_, window, cx| window.close_dialog(cx)))
                     .child(Button::new("export")
                         .label(t::instance::export::action())
-                        .success()
+                        .primary()
                         .on_click({
                             let instance_id = self.instance_id;
                             let instance_name = self.instance_name.clone();

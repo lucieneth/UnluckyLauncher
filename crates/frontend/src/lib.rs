@@ -9,7 +9,7 @@ use bridge::{
 ;
 use gpui::*;
 use gpui_component::{
-    Root, StyledExt, WindowExt, notification::{Notification, NotificationType}
+    Root, StyledExt, notification::NotificationType
 };
 use indexmap::IndexMap;
 use parking_lot::RwLock;
@@ -23,11 +23,13 @@ use crate::{
 pub mod component;
 pub mod data_asset_loader;
 pub mod entity;
+pub mod fixed_window;
 pub mod game_output;
 pub mod modals;
 pub mod pages;
 pub mod icon;
 pub mod interface_config;
+pub mod notifications;
 pub mod png_render_cache;
 pub mod processor;
 pub mod root;
@@ -60,7 +62,7 @@ impl AssetSource for Assets {
     }
 }
 
-actions!([Quit, CloseWindow, OpenSettings, Forwards, Backwards, Confirm, OpenPalette, Dismiss]);
+actions!([Quit, CloseWindow, OpenSettings, Forwards, Backwards, Confirm, OpenPalette, Dismiss, ToggleSidebar]);
 
 pub fn init_launcher_dir(cx: &mut App, launcher_dir: Arc<Path>) {
     InterfaceConfig::init(cx, launcher_dir.join("interface.json").into());
@@ -68,11 +70,13 @@ pub fn init_launcher_dir(cx: &mut App, launcher_dir: Arc<Path>) {
     let canonical = launcher_dir.canonicalize().map(Arc::from).unwrap_or_else(|_| launcher_dir.clone());
 
     let theme_folder = canonical.join("themes");
+    let background_folder = canonical.join("backgrounds");
 
     cx.set_global(FrontendDirectories {
         root_folder: launcher_dir,
         canonical_root_folder: canonical,
         theme_folder: theme_folder.into(),
+        background_folder: background_folder.into(),
     });
 }
 
@@ -80,6 +84,7 @@ pub struct FrontendDirectories {
     pub root_folder: Arc<Path>,
     pub canonical_root_folder: Arc<Path>,
     pub theme_folder: Arc<Path>,
+    pub background_folder: Arc<Path>,
 }
 
 impl gpui::Global for FrontendDirectories {}
@@ -161,6 +166,7 @@ pub fn start(
             KeyBinding::new("secondary-]", Forwards, None),
             KeyBinding::new("enter", Confirm, None),
             KeyBinding::new("secondary-k", OpenPalette, None),
+            KeyBinding::new("secondary-b", ToggleSidebar, None),
             KeyBinding::new("escape", Dismiss, Some("LauncherRoot")),
         ]);
 
@@ -204,39 +210,69 @@ pub fn start(
     });
 }
 
+/// The main window has this size or is maximized, so that everything has its place.
+const MAIN_WINDOW_SIZE: Size<Pixels> = size(px(1380.), px(830.));
+
+/// Where to open the main window: the saved place, at `MAIN_WINDOW_SIZE`.
+fn main_window_placement(saved: Option<(f32, f32, f32, f32)>, cx: &App) -> Bounds<Pixels> {
+    let saved = saved.map(|(x, y, w, h)| Bounds::new(point(px(x), px(y)), size(px(w), px(h))));
+    let display = saved
+        .and_then(|saved| cx.displays().into_iter().find(|display| display.bounds().contains(&saved.center())))
+        .or_else(|| cx.primary_display());
+    let Some(display) = display else {
+        return saved.unwrap_or(Bounds::new(Point::default(), MAIN_WINDOW_SIZE));
+    };
+    fit_main_window(saved, display.visible_bounds())
+}
+
+/// Never larger than the `screen`. A window of the right size stays where it was.
+fn fit_main_window(saved: Option<Bounds<Pixels>>, screen: Bounds<Pixels>) -> Bounds<Pixels> {
+    let size = MAIN_WINDOW_SIZE.min(&screen.size);
+    let Some(saved) = saved else {
+        return Bounds::centered_at(screen.center(), size);
+    };
+    if saved.size == size {
+        return saved;
+    }
+    let origin = saved.origin.min(&(screen.bottom_right() - point(size.width, size.height))).max(&screen.origin);
+    Bounds::new(origin, size)
+}
+
 pub fn open_main_window(data: &DataEntities, cx: &mut App) -> AnyWindowHandle {
     let config = InterfaceConfig::get(cx);
 
     let window_bounds = match config.main_window_bounds {
-        interface_config::WindowBounds::Inherit => None,
+        interface_config::WindowBounds::Inherit => WindowBounds::Windowed(main_window_placement(None, cx)),
         interface_config::WindowBounds::Windowed { x, y, w, h } => {
-            Some(WindowBounds::Windowed(Bounds::new(Point::new(px(x), px(y)), Size::new(px(w), px(h)))))
+            WindowBounds::Windowed(main_window_placement(Some((x, y, w, h)), cx))
         },
-        interface_config::WindowBounds::Maximized { x, y, w, h } => {
-            Some(WindowBounds::Maximized(Bounds::new(Point::new(px(x), px(y)), Size::new(px(w), px(h)))))
-        },
-        interface_config::WindowBounds::Fullscreen { x, y, w, h } => {
-            Some(WindowBounds::Fullscreen(Bounds::new(Point::new(px(x), px(y)), Size::new(px(w), px(h)))))
+        interface_config::WindowBounds::Maximized { x, y, w, h }
+        | interface_config::WindowBounds::Fullscreen { x, y, w, h } => {
+            WindowBounds::Maximized(main_window_placement(Some((x, y, w, h)), cx))
         },
     };
+
+    let min_size = window_bounds.get_bounds().size;
 
     let use_custom_titlebar = !config.use_os_titlebar;
     crate::root::set_should_render_custom_titlebar(use_custom_titlebar);
     let handle = cx.open_window(
         WindowOptions {
             app_id: Some("UnluckyLauncher".into()),
-            window_min_size: Some(size(px(480.0), px(270.0))),
+            window_min_size: Some(min_size),
             titlebar: Some(TitlebarOptions {
                 title: Some("Unlucky Launcher".into()),
                 appears_transparent: use_custom_titlebar,
                 ..Default::default()
             }),
             app_owns_titlebar_drag: use_custom_titlebar,
-            window_bounds,
+            window_bounds: Some(window_bounds),
             window_decorations: Some(if use_custom_titlebar { WindowDecorations::Client } else { WindowDecorations::Server }),
             ..Default::default()
         },
         |window, cx| {
+            fixed_window::keep_size(window);
+
             let launcher_root = cx.new(|cx| {
                 cx.observe_window_bounds(window, move |_, window, cx| {
                     let origin = window.bounds().origin;
@@ -342,12 +378,10 @@ pub(crate) fn open_folder(path: &Path, window: &mut Window, cx: &mut App) {
     }
     if is_dir {
         if let Err(err) = open::that_detached(path) {
-            let notification: Notification = (NotificationType::Error, SharedString::new(t::file_system::open_folder::error(err))).into();
-            window.push_notification(notification.autohide(false), cx);
+            notifications::notify(window, NotificationType::Error, SharedString::new(t::file_system::open_folder::error(err)), cx);
         }
     } else {
-        let notification: Notification = (NotificationType::Error, t::file_system::open_folder::not_a_directory()).into();
-        window.push_notification(notification.autohide(false), cx);
+        notifications::notify(window, NotificationType::Error, t::file_system::open_folder::not_a_directory(), cx);
     }
 }
 
@@ -361,4 +395,35 @@ pub fn format_downloads(downloads: u64) -> SharedString {
     } else {
         t::instance::content::downloads::n(downloads)
     }.into()
+}
+
+#[cfg(test)]
+mod window_tests {
+    use gpui::{Bounds, Pixels, point, px, size};
+
+    use super::fit_main_window;
+
+    fn rect(x: f32, y: f32, w: f32, h: f32) -> Bounds<Pixels> {
+        Bounds::new(point(px(x), px(y)), size(px(w), px(h)))
+    }
+
+    #[test]
+    fn main_window_opens_at_its_size() {
+        let screen = rect(0., 0., 1920., 1040.);
+        assert_eq!(fit_main_window(None, screen), rect(270., 105., 1380., 830.));
+        assert_eq!(fit_main_window(Some(rect(100., 20., 900., 640.)), screen), rect(100., 20., 1380., 830.));
+        // Growing must not push it off the screen.
+        assert_eq!(fit_main_window(Some(rect(1000., 400., 900., 640.)), screen), rect(540., 210., 1380., 830.));
+        // The right size already: left alone.
+        assert_eq!(fit_main_window(Some(rect(-8., 5., 1380., 830.)), screen), rect(-8., 5., 1380., 830.));
+        // Larger ones from older versions shrink.
+        assert_eq!(fit_main_window(Some(rect(100., 5., 1500., 900.)), screen), rect(100., 5., 1380., 830.));
+    }
+
+    #[test]
+    fn main_window_fits_small_screens() {
+        let screen = rect(0., 0., 1280., 680.);
+        assert_eq!(fit_main_window(None, screen), screen);
+        assert_eq!(fit_main_window(Some(rect(100., 50., 900., 640.)), screen), screen);
+    }
 }

@@ -7,7 +7,7 @@ use schema::{minecraft_profile::SkinVariant, unique_bytes::UniqueBytes};
 
 const THUMB_YAW: f64 = 22.5;
 const THUMB_PITCH: f64 = -8.0;
-const THUMB_ANIMATION: f64 = 3.0/16.0;
+const THUMB_ANIMATION: f64 = crate::component::player_model::DEFAULT_ANIMATION;
 const THUMB_Y_OFFSET: f64 = 6.0;
 const THUMB_ZOOM: f64 = 1.4;
 pub const THUMB_WIDTH: u32 = 128;
@@ -95,6 +95,7 @@ impl SkinThumbnailCache {
                     THUMB_ANIMATION,
                     THUMB_Y_OFFSET,
                     THUMB_ZOOM,
+                    Default::default(),
                 );
                 let result = result.map(|mut img| {
                     for px in img.chunks_exact_mut(4) {

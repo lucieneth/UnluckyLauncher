@@ -30,6 +30,8 @@ pub struct InterfaceConfig {
     pub font_family: Option<SharedString>,
     #[serde(default, deserialize_with = "schema::try_deserialize")]
     pub minecraft_font_everywhere: bool,
+    #[serde(default, deserialize_with = "schema::try_deserialize")]
+    pub custom_backgrounds: bool,
     #[serde(default, skip_serializing_if = "schema::skip_if_none", deserialize_with = "schema::try_deserialize")]
     pub font_size: Option<i32>,
 
@@ -48,6 +50,8 @@ pub struct InterfaceConfig {
     pub show_sidebar_icons: bool,
     #[serde(default = "schema::default_true", deserialize_with = "schema::try_deserialize")]
     pub show_quickplay_page: bool,
+    #[serde(default)]
+    pub mods_source_curseforge: bool,
 
     // Instance management
     #[serde(default, deserialize_with = "schema::try_deserialize")]
@@ -144,6 +148,11 @@ pub const HEADING_FONT: &str = "Monocraft";
 pub const DEFAULT_FONT_SIZE: i32 = 16;
 
 impl InterfaceConfig {
+    /// Older versions saved any dragged width; the narrow ones count as collapsed.
+    pub fn sidebar_collapsed(&self) -> bool {
+        self.sidebar_width > 0. && self.sidebar_width < 100.
+    }
+
     pub fn set_active_theme(&mut self, theme: SharedString) {
         if theme == DEFAULT_THEME {
             self.active_theme = None;
@@ -297,6 +306,7 @@ impl Default for InterfaceConfig {
             active_theme: Default::default(),
             font_family: None,
             minecraft_font_everywhere: false,
+            custom_backgrounds: false,
             font_size: None,
             main_window_bounds: Default::default(),
             main_page: Default::default(),
@@ -304,6 +314,7 @@ impl Default for InterfaceConfig {
             sidebar_width: Default::default(),
             show_sidebar_icons: true,
             show_quickplay_page: true,
+            mods_source_curseforge: false,
             quick_delete_mods: Default::default(),
             quick_delete_instance: Default::default(),
             preferred_add_content_source: Default::default(),

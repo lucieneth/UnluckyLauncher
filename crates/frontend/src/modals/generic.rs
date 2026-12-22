@@ -62,7 +62,7 @@ pub fn show_notification_with_note(
             if let Some(visit_url) = modal_action.get_visit_url() {
                 let message = SharedString::new(Arc::clone(&visit_url.message));
                 let url = Arc::clone(&visit_url.url);
-                progress_entries.push(div().p_3().child(Button::new("visit").success().label(message).on_click(
+                progress_entries.push(div().p_3().child(Button::new("visit").primary().label(message).on_click(
                     move |_, _, cx| {
                         cx.open_url(&url);
                     },
@@ -142,7 +142,7 @@ impl ModalRoot {
             if let Some(visit_url) = visit_url {
                 let message = SharedString::new(Arc::clone(&visit_url.message));
                 let url = Arc::clone(&visit_url.url);
-                progress_entries.push(div().p_3().child(Button::new("visit").info().icon(UnluckyIcon::Globe).label(message).on_click(
+                progress_entries.push(div().p_3().child(Button::new("visit").icon(UnluckyIcon::Globe).label(message).on_click(
                     move |_, _, cx| {
                         cx.open_url(&url);
                     },

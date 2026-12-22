@@ -4,7 +4,7 @@ use bridge::{message::{AccountCapesResult, AccountSkinResult, MessageToBackend, 
 use futures::FutureExt;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, Disableable, Icon, Sizable, tooltip::Tooltip, WindowExt, button::{Button, ButtonVariants}, h_flex, input::{Input, InputState}, notification::{Notification, NotificationType}, popover::Popover, scroll::ScrollableElement, skeleton::Skeleton, spinner::Spinner, v_flex}
+    ActiveTheme, Disableable, Icon, Sizable, tooltip::Tooltip, button::{Button, ButtonVariants}, h_flex, input::{Input, InputState}, notification::NotificationType, popover::Popover, scroll::ScrollableElement, skeleton::Skeleton, spinner::Spinner, v_flex}
 ;
 use once_cell::sync::Lazy;
 use rustc_hash::FxHashMap;
@@ -35,7 +35,7 @@ pub struct SkinsPage {
     skin_thumbnail_cache: Entity<SkinThumbnailCache>,
 }
 
-static DEFAULT_SKIN: Lazy<UniqueBytes> = Lazy::new(|| UniqueBytes::new(include_bytes!("../../../../assets/images/default_skin.png")));
+pub(crate) static DEFAULT_SKIN: Lazy<UniqueBytes> = Lazy::new(|| UniqueBytes::new(include_bytes!("../../../../assets/images/default_skin.png")));
 
 impl SkinsPage {
     pub fn new(data: &DataEntities, window: &mut Window, cx: &mut App) -> Self {
@@ -278,6 +278,9 @@ impl Render for SkinsPage {
                                                 cape: page.selected_cape.as_ref().map(|(id, _)| *id)
                                             });
                                         }
+                                        page.data.accounts.update(cx, |_, cx| {
+                                            cx.emit(crate::entity::account::AppearanceChanged(uuid));
+                                        });
                                         page.applying_to_account = Some(uuid);
                                         page.request_account_skin(uuid, cx);
                                         cx.notify();
@@ -359,7 +362,7 @@ impl Render for SkinsPage {
                                 .text_xs()
                                 .cursor_pointer()
                                 .id(("select-cape", i))
-                                .rounded_lg()
+                                .rounded(cx.theme().radius_lg)
                                 .items_center()
                                 .justify_center()
                                 .p(padding)
@@ -480,11 +483,7 @@ impl Render for SkinsPage {
                                         Ok(None) => {},
                                         Err(error) => {
                                             let error = format!("{}", error);
-                                            let notification = Notification::new()
-                                                .autohide(false)
-                                                .with_type(NotificationType::Error)
-                                                .title(error);
-                                            window.push_notification(notification, cx);
+                                            crate::notifications::notify(window, NotificationType::Error, error, cx);
                                         },
                                     }
                                 });
@@ -639,7 +638,7 @@ impl Render for SkinsPage {
 
                 Some(div()
                     .id(("select-skin", i))
-                    .rounded_lg()
+                    .rounded(cx.theme().radius_lg)
                     .text_base()
                     .p(padding)
                     .size(px(144.0))
@@ -713,7 +712,7 @@ impl Render for SkinsPage {
                 .h_full()
                 .flex_shrink_0()
                 .p_4()
-                .rounded_lg()
+                .rounded(cx.theme().radius_lg)
                 .bg(panel_bg)
                 .border_1()
                 .border_color(border)

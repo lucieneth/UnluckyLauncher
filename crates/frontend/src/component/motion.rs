@@ -1,11 +1,10 @@
-use std::time::{Duration, Instant};
+use std::{cell::Cell, rc::Rc, time::{Duration, Instant}};
 
 use gpui::{prelude::*, *};
 use gpui_component::ActiveTheme;
 
 pub const PANEL: Duration = Duration::from_millis(210);
 pub const SWAP: Duration = Duration::from_millis(250);
-pub const BACKDROP: Duration = Duration::from_millis(360);
 
 pub fn ease_out(t: f32) -> f32 {
     1. - (1. - t).powi(3)
@@ -68,5 +67,62 @@ impl DragClock {
         let now = Instant::now();
         let delta = self.0.replace(now).map_or(0., |prev| now.duration_since(prev).as_secs_f32());
         if reduced { 1. } else { 1. - (-delta * 32.).exp() }
+    }
+}
+
+type TabBounds = (usize, Bounds<Pixels>);
+
+/// One highlight shared by a row of tabs: it slides from the previous tab to the selected one.
+#[derive(Clone, Default)]
+pub struct SlidingHighlight {
+    target: Rc<Cell<Option<TabBounds>>>,
+    slide: Rc<Cell<Option<Slide>>>,
+}
+
+#[derive(Clone, Copy)]
+struct Slide {
+    tab: usize,
+    from: Bounds<Pixels>,
+    drawn: Bounds<Pixels>,
+    start: Instant,
+}
+
+impl SlidingHighlight {
+    /// Put inside the selected tab to report where it is.
+    pub fn marker(&self, tab: usize) -> impl IntoElement + use<> {
+        let target = self.target.clone();
+        canvas(move |bounds, _, _| target.set(Some((tab, bounds))), |_, _, _, _| {}).absolute().inset_0()
+    }
+
+    /// Put behind the tabs. Several bars can share it, each draws the part inside its own bounds.
+    pub fn layer(&self, radius: Pixels) -> impl IntoElement + use<> {
+        let this = self.clone();
+        canvas(|_, _, _| {}, move |bar, _, window, cx| {
+            let Some((tab, target)) = this.target.get() else { return };
+            let now = Instant::now();
+            let mut slide = this.slide.get().unwrap_or(Slide { tab, from: target, drawn: target, start: now });
+            if slide.tab != tab {
+                slide = Slide { tab, from: slide.drawn, drawn: slide.drawn, start: now };
+            }
+            let t = if slide.from == target { 1. } else { progress(slide.start, SWAP, cx.reduce_motion()) };
+            if t < 1. {
+                window.request_animation_frame();
+            } else {
+                // A resized window moves the tab, not the highlight.
+                slide.from = target;
+            }
+            let t = ease_out(t);
+            let between = |from: Pixels, to: Pixels| from + (to - from) * t;
+            slide.drawn = Bounds {
+                origin: point(between(slide.from.origin.x, target.origin.x), between(slide.from.origin.y, target.origin.y)),
+                size: size(between(slide.from.size.width, target.size.width), between(slide.from.size.height, target.size.height)),
+            };
+            this.slide.set(Some(slide));
+            window.with_content_mask(Some(ContentMask { bounds: bar }), |window| {
+                window.paint_quad(fill(slide.drawn, cx.theme().primary.opacity(0.24)).corner_radii(radius));
+            });
+        })
+        .absolute()
+        .inset_0()
     }
 }

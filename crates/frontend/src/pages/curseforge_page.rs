@@ -4,7 +4,7 @@ use bridge::{install::{ContentDownload, ContentInstall, ContentInstallFile, Inst
 use enumset::EnumSet;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, Icon, Sizable, Selectable, WindowExt, button::{Button, ButtonGroup, ButtonVariant, ButtonVariants}, checkbox::Checkbox, h_flex, input::{Input, InputEvent, InputState}, notification::NotificationType, scroll::{ScrollableElement, Scrollbar}, skeleton::Skeleton, v_flex
+    ActiveTheme, Icon, Sizable, Selectable, button::{Button, ButtonGroup, ButtonVariant, ButtonVariants}, checkbox::Checkbox, h_flex, input::{Input, InputEvent, InputState}, notification::NotificationType, scroll::{ScrollableElement, Scrollbar}, skeleton::Skeleton, v_flex
 };
 use rustc_hash::FxHashMap;
 use schema::{content::{ContentInstallReason, ContentSource}, curseforge::{CurseforgeClassId, CurseforgeHit, CurseforgeSearchRequest, CurseforgeSearchResult, CurseforgeSortField}, loader::Loader};
@@ -552,12 +552,12 @@ impl CurseforgeSearchPage {
                                     },
                                     PrimaryAction::InstallLatest => {
                                         let Some(install_for) = install_for else {
-                                            window.push_notification((NotificationType::Error, t::instance::unable_to_find()), cx);
+                                            crate::notifications::notify(window, NotificationType::Error, t::instance::unable_to_find(), cx);
                                             return;
                                         };
 
                                         let Some(entry) = data.instances.read(cx).entries.get(&install_for) else {
-                                            window.push_notification((NotificationType::Error, t::instance::unable_to_find()), cx);
+                                            crate::notifications::notify(window, NotificationType::Error, t::instance::unable_to_find(), cx);
                                             return;
                                         };
 
@@ -610,20 +610,14 @@ impl CurseforgeSearchPage {
                                     },
                                 }
                             } else {
-                                window.push_notification(
-                                    (
-                                        NotificationType::Error,
-                                        t::instance::content::install::unknown_type(),
-                                    ),
-                                    cx,
-                                );
+                                crate::notifications::notify(window, NotificationType::Error, t::instance::content::install::unknown_type(), cx);
                             }
                         }
                     });
 
                 let item = h_flex()
                     .id(("project-card", index))
-                    .rounded_lg()
+                    .rounded(cx.theme().radius_lg)
                     .px_4()
                     .py_2()
                     .gap_4()
@@ -809,7 +803,16 @@ impl Render for CurseforgeSearchPage {
             .py_3()
             .child(div().pr_3().child(top_bar))
             .child(div().pt_1().child(section_header(UnluckyIcon::Anvil, title, count, theme)))
-            .child(div().size_full().min_h_0().child(list));
+            .child(div().size_full().min_h_0().map(|this| {
+                if self.total_hits == 0 && self.hits.is_empty() && self.search_error.is_none() {
+                    this.pr_3().pt_3().child(
+                        crate::component::empty_state::EmptyState::new(UnluckyIcon::Search, t::common::no_results())
+                            .hint(t::empty::search_hint()),
+                    )
+                } else {
+                    this.child(list)
+                }
+            }));
 
         let disabled_color = cx.theme().button_foreground.opacity(0.5);
         let selection_button = |id: &'static str, selected: bool| -> Button {
@@ -952,7 +955,7 @@ impl Render for CurseforgeSearchPage {
             .min_w(px(200.0))
             .p_3()
             .gap_3()
-            .rounded_lg()
+            .rounded(cx.theme().radius_lg)
             .bg(theme.popover.opacity(0.85))
             .border_1()
             .border_color(theme.border)

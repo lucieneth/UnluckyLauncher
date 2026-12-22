@@ -3,7 +3,7 @@ use std::sync::{Arc};
 use bridge::{instance::{ContentFolder, InstanceID}, meta::MetadataRequest};
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, Icon, WindowExt, button::{Button, ButtonVariants}, h_flex, notification::NotificationType, skeleton::Skeleton, tab::{Tab, TabBar}, text::TextView, v_flex
+    ActiveTheme, Icon, button::{Button, ButtonVariants}, h_flex, notification::NotificationType, skeleton::Skeleton, tab::{Tab, TabBar}, text::TextView, v_flex
 };
 use schema::{content::ContentSource, loader::Loader, modrinth::{
     ModrinthProjectRequest, ModrinthProjectResult, ModrinthProjectType,
@@ -270,10 +270,7 @@ impl Render for ModrinthProjectPage {
                             if project_type != ModrinthProjectType::Other {
                                 primary_action.perform(project_name.clone(), &project_id_str, project_type, install_for, &data, window, cx);
                             } else {
-                                window.push_notification(
-                                    (NotificationType::Error, t::instance::content::install::unknown_type()),
-                                    cx,
-                                );
+                                crate::notifications::notify(window, NotificationType::Error, t::instance::content::install::unknown_type(), cx);
                             }
                         }
                     })
@@ -289,7 +286,6 @@ impl Render for ModrinthProjectPage {
                 Button::new("modrinth_web")
                     .label(t::modrinth::name())
                     .icon(UnluckyIcon::ExternalLink)
-                    .info()
                     .on_click({
                         let url = format!("https://modrinth.com/{}/{}", project_type_str, slug);
                         move |_, _, cx| { cx.open_url(&url); }
@@ -302,7 +298,6 @@ impl Render for ModrinthProjectPage {
                     Button::new("source")
                         .label(t::instance::content::links::source())
                         .icon(UnluckyIcon::CodeXml)
-                        .info()
                         .on_click(move |_, _, cx| { cx.open_url(&url); }),
                 );
             }
@@ -312,7 +307,6 @@ impl Render for ModrinthProjectPage {
                     Button::new("issues")
                         .label(t::instance::content::links::issues())
                         .icon(UnluckyIcon::Bug)
-                        .info()
                         .on_click(move |_, _, cx| { cx.open_url(&url); }),
                 );
             }
@@ -321,7 +315,6 @@ impl Render for ModrinthProjectPage {
                 link_row = link_row.child(
                     Button::new("wiki")
                         .label(t::instance::content::links::wiki())
-                        .info()
                         .on_click(move |_, _, cx| { cx.open_url(&url); }),
                 );
             }
@@ -330,7 +323,6 @@ impl Render for ModrinthProjectPage {
                 link_row = link_row.child(
                     Button::new("discord").
                         label(t::instance::content::links::discord())
-                        .info()
                         .on_click(move |_, _, cx| { cx.open_url(&url); }),
                 );
             }

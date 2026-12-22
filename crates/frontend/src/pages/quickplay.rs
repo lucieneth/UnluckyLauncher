@@ -104,23 +104,23 @@ impl QuickplayPage {
         this
     }
 
-    /// The decoded screenshot behind the hero, if the selected instance has any.
-    pub fn cover(&self, cx: &mut App) -> Option<std::sync::Arc<gpui::RenderImage>> {
-        let instances = self.instances(cx);
-        let entry = self.selected_instance(&instances, cx)?.read(cx).clone();
-        crate::component::covers::cover(&entry, crate::component::covers::HERO_WIDTH, cx)
-    }
-
     /// Launch the instance shown in the hero, if it is idle.
     pub fn play_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let instances = self.instances(cx);
-        let Some(entry) = self.selected_instance(&instances, cx) else { return };
-        let entry = entry.read(cx);
+        self.launch_selected(None, window, cx);
+    }
+
+    fn launch_selected(&self, target: Option<(InstanceID, QuickPlayLaunch)>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(instance) = self.selected_instance(&self.instances(cx), cx) else { return };
+        let entry = instance.read(cx);
+        // Never send a world or server from a stale card to a different instance.
+        if target.as_ref().is_some_and(|(owner, _)| *owner != entry.id) {
+            cx.notify();
+            return;
+        }
         if entry.status != InstanceStatus::NotRunning || entry.launch.is_some() {
             return;
         }
-        let (id, name) = (entry.id, entry.name.clone());
-        root::start_instance(id, name, None, &self.data, window, cx);
+        root::start_instance(entry.id, entry.name.clone(), target.map(|(_, launch)| launch), &self.data, window, cx);
     }
 
     /// Real instances, i.e. everything except the hidden instance used by preset quickplay.
@@ -209,7 +209,7 @@ impl Render for QuickplayPage {
                     .child(v_flex().flex_1().min_w_0().child(self.render_servers(&entry, cx))));
         }
 
-        content.child(self.render_new_game(cx)).into_any_element()
+        content.into_any_element()
     }
 }
 
@@ -331,6 +331,7 @@ impl QuickplayPage {
 
         let names: Vec<SharedString> = instances.iter().map(|i| i.read(cx).name.clone()).collect();
         let selected_name = entry.name.clone();
+        let page = cx.weak_entity();
         let instance_selector = Button::new("quickplay-instance-selector")
             .small()
             .custom(ButtonCustomVariant::new(cx)
@@ -343,10 +344,12 @@ impl QuickplayPage {
             .dropdown_menu_with_anchor(Anchor::TopLeft, move |mut menu, _window, _cx| {
                 for name in &names {
                     let name = name.clone();
+                    let page = page.clone();
                     menu = menu.item(PopupMenuItem::new(name.clone())
                         .checked(name == selected_name)
                         .on_click(move |_, _, cx| {
                             InterfaceConfig::get_mut(cx).quickplay_instance = Some(name.clone());
+                            _ = page.update(cx, |_, cx| cx.notify());
                         }));
                 }
                 menu.max_h(px(320.)).scrollable(true)
@@ -357,12 +360,9 @@ impl QuickplayPage {
         } else if entry.status == InstanceStatus::Running || entry.status == InstanceStatus::Stopping {
             render_running(entry, &self.data, cx)
         } else if entry.status == InstanceStatus::NotRunning {
-            let id = entry.id;
-            let name = entry.name.clone();
-            let data = self.data.clone();
-            let button = lavender_button("quickplay-hero-play", true, move |_, window, cx| {
-                root::start_instance(id, name.clone(), None, &data, window, cx);
-            })
+            let button = lavender_button("quickplay-hero-play", true, cx.listener(|page, _, window, cx| {
+                page.play_selected(window, cx);
+            }))
             .h(px(40.))
             .min_w(px(150.))
             .px_5()
@@ -455,11 +455,12 @@ impl QuickplayPage {
 
         let body = match worlds {
             None => loading(cx.theme()),
-            Some(worlds) if worlds.is_empty() => empty(t::quickplay::no_worlds(), cx.theme()),
+            Some(worlds) if worlds.is_empty() => crate::component::empty_state::EmptyState::new(UnluckyIcon::Globe, t::quickplay::no_worlds())
+                .hint(t::empty::worlds_hint()).compact().into_any_element(),
             Some(worlds) => {
                 let mut worlds: Vec<_> = worlds.iter().collect();
                 worlds.sort_by_key(|world| std::cmp::Reverse(world.last_played));
-                let can_launch = entry.status == InstanceStatus::NotRunning;
+                let can_launch = entry.status == InstanceStatus::NotRunning && entry.launch.is_none();
                 let cards: Vec<AnyElement> = worlds.into_iter().take(self.world_limit).enumerate()
                     .map(|(index, world)| stagger_in(div().child(self.render_world_card(entry, world, index, can_launch, cx)),
                         format!("world-{}-{index}", entry.id.index), index % WORLD_BATCH).into_any_element())
@@ -493,12 +494,10 @@ impl QuickplayPage {
         }
 
         let id = entry.id;
-        let name = entry.name.clone();
-        let data = self.data.clone();
-        let target = world.relative_path.file_name().unwrap_or_default().to_owned();
-        let play = lavender_button(("quickplay-world-play", index), can_launch, move |_, window, cx| {
-                root::start_instance(id, name.clone(), Some(QuickPlayLaunch::Singleplayer(target.clone().into())), &data, window, cx);
-            })
+        let target = QuickPlayLaunch::Singleplayer(OsString::from(world.relative_path.file_name().unwrap_or_default()));
+        let play = lavender_button(("quickplay-world-play", index), can_launch, cx.listener(move |page, _, window, cx| {
+                page.launch_selected(Some((id, target.clone())), window, cx);
+            }))
             .size_8()
             .rounded_full()
             .child(Icon::new(UnluckyIcon::Play).size_4());
@@ -533,7 +532,7 @@ impl QuickplayPage {
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(gpui::white())
                         .truncate()
-                        .child(SharedString::from(world.title.clone())))
+                        .child(crate::component::section_code_text(&world.title, false, theme)))
                     .child(div()
                         .text_xs()
                         .text_color(gpui::white().opacity(0.75))
@@ -551,9 +550,10 @@ impl QuickplayPage {
 
         let body = match servers {
             None => loading(cx.theme()),
-            Some(servers) if servers.is_empty() => empty(t::quickplay::no_servers(), cx.theme()),
+            Some(servers) if servers.is_empty() => crate::component::empty_state::EmptyState::new(UnluckyIcon::Server, t::quickplay::no_servers())
+                .hint(t::empty::servers_hint()).compact().into_any_element(),
             Some(servers) => {
-                let can_launch = entry.status == InstanceStatus::NotRunning;
+                let can_launch = entry.status == InstanceStatus::NotRunning && entry.launch.is_none();
                 let rows: Vec<AnyElement> = servers.iter().take(self.server_limit).enumerate()
                     .map(|(index, server)| stagger_in(div().child(self.render_server_row(entry, server, index, can_launch, cx)),
                         format!("server-{}-{index}", entry.id.index), index % SERVER_BATCH).into_any_element())
@@ -576,12 +576,10 @@ impl QuickplayPage {
         };
 
         let id = entry.id;
-        let name = entry.name.clone();
-        let data = self.data.clone();
-        let target = OsString::from(server.ip.to_string());
-        let play = lavender_button(("quickplay-server-play", index), can_launch, move |_, window, cx| {
-                root::start_instance(id, name.clone(), Some(QuickPlayLaunch::Multiplayer(target.clone())), &data, window, cx);
-            })
+        let target = QuickPlayLaunch::Multiplayer(OsString::from(server.ip.to_string()));
+        let play = lavender_button(("quickplay-server-play", index), can_launch, cx.listener(move |page, _, window, cx| {
+                page.launch_selected(Some((id, target.clone())), window, cx);
+            }))
             .size_8()
             .rounded_full()
             .child(Icon::new(UnluckyIcon::Play).size_4());
@@ -666,27 +664,8 @@ impl QuickplayPage {
         crate::component::depth::lift_row(card_id, row, theme.secondary.opacity(0.5), theme.secondary.opacity(0.85)).into_any_element()
     }
 
-    /// Unlucky's preset quickplay: a fresh temporary instance with a preset mod list.
-    fn render_new_game(&self, cx: &mut Context<Self>) -> AnyElement {
-        let (version_dropdown, show_snapshots_button, play) = self.new_game_widgets(cx);
-        let theme = cx.theme();
-        v_flex()
-            .w_full()
-            .p_4()
-            .gap_4()
-            .rounded(theme.radius_lg)
-            .border_1()
-            .border_color(theme.border)
-            .bg(theme.secondary.opacity(0.3))
-            .child(v_flex()
-                .gap_1()
-                .child(div().text_lg().font_semibold().child(t::quickplay::new_game()))
-                .child(div().text_sm().text_color(theme.muted_foreground).child(t::quickplay::new_game_description())))
-            .child(self.render_new_game_controls_inner(version_dropdown, show_snapshots_button, play, cx))
-            .into_any_element()
-    }
-
-    fn new_game_widgets(&self, cx: &mut Context<Self>) -> (Select<VersionList>, Checkbox, Button) {
+    /// Presets are only available on the welcome screen, before the first instance exists.
+    fn render_new_game_controls(&self, cx: &mut Context<Self>) -> AnyElement {
         let version_dropdown = Select::new(&self.minecraft_version_dropdown)
             .title_prefix(format!("{}: ", t::instance::mc_version()))
             .search_placeholder(t::common::search());
@@ -704,6 +683,10 @@ impl QuickplayPage {
             .label(t::instance::play())
             .disabled(!self.loaded_versions)
             .on_click(cx.listener(|this, _, window, cx| {
+                if !this.instances(cx).is_empty() {
+                    cx.notify();
+                    return;
+                }
                 let Some(minecraft_version) = this.minecraft_version_dropdown.read(cx).selected_value() else {
                     return;
                 };
@@ -711,15 +694,6 @@ impl QuickplayPage {
                     None, this.backend_handle.clone(), window, cx);
             }));
 
-        (version_dropdown, show_snapshots_button, play)
-    }
-
-    fn render_new_game_controls(&self, cx: &mut Context<Self>) -> AnyElement {
-        let (version_dropdown, show_snapshots_button, play) = self.new_game_widgets(cx);
-        self.render_new_game_controls_inner(version_dropdown, show_snapshots_button, play, cx)
-    }
-
-    fn render_new_game_controls_inner(&self, version_dropdown: Select<VersionList>, show_snapshots_button: Checkbox, play: Button, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
         v_flex()
             .gap_4()
@@ -769,21 +743,6 @@ fn loading(theme: &Theme) -> AnyElement {
         .h_24()
         .justify_center()
         .child(Spinner::new().color(theme.muted_foreground).with_size(px(28.0)))
-        .into_any_element()
-}
-
-fn empty(text: impl Into<SharedString>, theme: &Theme) -> AnyElement {
-    h_flex()
-        .w_full()
-        .h_24()
-        .justify_center()
-        .rounded(theme.radius_lg)
-        .border_1()
-        .border_dashed()
-        .border_color(theme.border)
-        .text_sm()
-        .text_color(theme.muted_foreground)
-        .child(text.into())
         .into_any_element()
 }
 
@@ -983,7 +942,7 @@ impl RenderOnce for Preset {
 
 
 /// The Play button while a launch is in progress: current step, a bar and a cancel button.
-fn render_launch_progress(launch: bridge::modal_action::ModalAction, cx: &App) -> AnyElement {
+pub(crate) fn render_launch_progress(launch: bridge::modal_action::ModalAction, cx: &App) -> AnyElement {
     let theme = cx.theme();
     let (title, amount) = launch.write_trackers(|trackers| {
         trackers.iter().rev()
@@ -1046,7 +1005,7 @@ fn format_session(secs: u64) -> String {
 }
 
 /// Shown instead of Play while the game runs: a live session clock and a stop button.
-fn render_running(entry: &InstanceEntry, data: &DataEntities, cx: &App) -> AnyElement {
+pub(crate) fn render_running(entry: &InstanceEntry, data: &DataEntities, cx: &App) -> AnyElement {
     let theme = cx.theme();
     let stopping = entry.status == InstanceStatus::Stopping;
     let id = entry.id;

@@ -2,13 +2,13 @@ use std::{path::Path, rc::Rc, sync::Arc};
 
 use bridge::{handle::BackendHandle, message::MessageToBackend};
 use gpui::{*, prelude::*};
-use gpui_component::{ActiveTheme, Root, scroll::ScrollableElement, StyledExt, WindowExt, h_flex, input::{Input, InputEvent, InputState}, notification::{Notification, NotificationType}, separator::Separator, spinner::Spinner, switch::Switch, v_flex};
+use gpui_component::{ActiveTheme, Root, scroll::ScrollableElement, StyledExt, h_flex, input::{Input, InputEvent, InputState}, notification::NotificationType, separator::Separator, spinner::Spinner, switch::Switch, v_flex};
 use schema::{
     backend_config::{BackendConfig, ProxyConfig},
     instance::{InstanceJvmBinaryConfiguration, InstanceJvmFlagsConfiguration, InstanceMemoryConfiguration},
 };
 
-use crate::{component::{generic_title_bar::TitleBar, resize_panel::{ResizePanel, ResizePanelState}, setting_component::SettingComponent}, entity::DataEntities, icon::UnluckyIcon, interface_config::InterfaceConfig};
+use crate::{component::{generic_title_bar::TitleBar, side_panel::side_panel, setting_component::SettingComponent}, entity::DataEntities, icon::UnluckyIcon, interface_config::InterfaceConfig};
 
 mod appearance;
 mod files;
@@ -17,12 +17,11 @@ mod network;
 mod java;
 
 struct SettingsRoot {
-    backdrop: &'static str,
+    backdrop: crate::component::backdrop::BackdropSource,
     settings: Settings,
     search_state: Entity<InputState>,
     group_list_state: ListState,
     use_custom_titlebar: bool,
-    sidebar_state: ResizePanelState,
     backend_handle: BackendHandle,
     get_configuration_task: Option<Task<()>>,
     actual_backend_config: Option<BackendConfig>,
@@ -118,11 +117,7 @@ impl SettingsRoot {
                     Ok(None) => {},
                     Err(error) => {
                         let error = format!("{}", error);
-                        let notification = Notification::new()
-                            .autohide(false)
-                            .with_type(NotificationType::Error)
-                            .title(error);
-                        window.push_notification(notification, cx);
+                        crate::notifications::notify(window, NotificationType::Error, error, cx);
                     },
                 }
             });
@@ -178,7 +173,6 @@ impl Render for SettingsRoot {
         };
 
         let sidebar = v_flex()
-            .bg(cx.theme().sidebar)
             .text_color(cx.theme().sidebar_foreground)
             .size_full()
             .p_3()
@@ -190,7 +184,7 @@ impl Render for SettingsRoot {
             .child(h_flex().text_xs().text_color(cx.theme().muted_foreground).gap_2().child(version_icon.clone()).child(version_string.clone()));
 
         let content = div().relative().size_full().overflow_hidden()
-            .child(crate::component::backdrop::settings_artwork(self.backdrop, cx))
+            .child(crate::component::backdrop::background_artwork(&self.backdrop, cx))
             .child(v_flex().size_full()
                 .child(TitleBar {
                     left_content: vec![div().font_family(crate::interface_config::HEADING_FONT).child(t::settings::title()).into_any_element()],
@@ -208,7 +202,7 @@ impl Render for SettingsRoot {
                     ("settings-tab", self.settings.selected_page.unwrap_or(usize::MAX)), self.render_page(cx),
                 )));
 
-        ResizePanel::new(&self.sidebar_state, sidebar, content)
+        side_panel(px(175.), px(175.), sidebar, content, cx)
     }
 }
 
@@ -325,7 +319,10 @@ impl SettingsRoot {
 
     pub fn render_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let Some(page_ix) = self.settings.selected_page else {
-            return div().size_full().p_3().text_lg().child(t::common::no_results()).into_any();
+            return div().size_full().p_3().child(
+                crate::component::empty_state::EmptyState::new(crate::icon::UnluckyIcon::Search, t::common::no_results())
+                    .hint(t::empty::search_hint()),
+            ).into_any();
         };
 
         let page = self.settings.pages[page_ix].clone();
@@ -748,8 +745,6 @@ pub fn open_settings_window(main_window: &Window, data: &DataEntities, cx: &mut 
     };
     _ = cx.open_window(options, |window, cx| {
         let settings_root = cx.new(|cx| {
-            let sidebar_state = ResizePanelState::new(px(175.0), px(150.0), px(225.0));
-
             let search_state = cx.new(|cx| {
                 InputState::new(window, cx).placeholder(t::common::search())
             });
@@ -757,11 +752,10 @@ pub fn open_settings_window(main_window: &Window, data: &DataEntities, cx: &mut 
             cx.subscribe(&search_state, SettingsRoot::on_search).detach();
 
             let mut root = SettingsRoot {
-                backdrop: crate::component::backdrop::BACKDROPS[rand::Rng::gen_range(&mut rand::thread_rng(), 0..crate::component::backdrop::BACKDROPS.len())],
+                backdrop: crate::component::backdrop::BackdropSource::random(None, cx),
                 settings: create_settings(window, cx),
                 search_state,
                 use_custom_titlebar,
-                sidebar_state,
                 group_list_state: ListState::new(0, ListAlignment::Top, px(100.)),
                 backend_handle: data.backend_handle.clone(),
                 get_configuration_task: None,

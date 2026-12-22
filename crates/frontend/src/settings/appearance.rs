@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use gpui::*;
-use gpui_component::{ActiveTheme, ThemeRegistry, switch::Switch, button::{Button, ButtonVariants}, select::{Select, SelectEvent}};
+use gpui_component::{ActiveTheme, ThemeRegistry, switch::Switch, button::Button, select::{Select, SelectEvent}};
 
 use crate::{FrontendDirectories, component::named_dropdown::{DropdownName, NamedDropdownItem, SearchableNamedDropdown}, icon::UnluckyIcon, interface_config::InterfaceConfig, settings::{SettingGroup, SettingItem, SettingItemWidget, SettingPage}};
 
@@ -24,7 +24,7 @@ pub(super) fn create_page(window: &mut Window, cx: &mut App) -> SettingPage {
                         description: t::settings::appearance::theme::open_theme_folder_desc,
                         widget: SettingItemWidget::Any(Rc::new({
                             move |_, _| {
-                                Button::new("open-theme-folder").info().icon(UnluckyIcon::FolderOpen).label(t::settings::appearance::theme::open_theme_folder()).on_click({
+                                Button::new("open-theme-folder").icon(UnluckyIcon::FolderOpen).label(t::settings::appearance::theme::open_theme_folder()).on_click({
                                     move |_, window, cx| {
                                         let theme_folder = cx.global::<FrontendDirectories>().theme_folder.clone();
                                         crate::open_folder(&theme_folder, window, cx);
@@ -45,6 +45,28 @@ pub(super) fn create_page(window: &mut Window, cx: &mut App) -> SettingPage {
                                     InterfaceConfig::apply_theme(cx, true);
                                 })
                                 .into_any_element()
+                        })),
+                        ..Default::default()
+                    },
+                    SettingItem {
+                        title: t::settings::appearance::theme::custom_backgrounds,
+                        description: t::settings::appearance::theme::custom_backgrounds_desc,
+                        widget: SettingItemWidget::Switch(|cfg| cfg.custom_backgrounds, |cfg, val| cfg.custom_backgrounds = val),
+                        ..Default::default()
+                    },
+                    SettingItem {
+                        title: t::settings::appearance::theme::open_background_folder,
+                        description: t::settings::appearance::theme::open_background_folder_desc,
+                        widget: SettingItemWidget::Any(Rc::new({
+                            move |_, _| {
+                                Button::new("open-background-folder").icon(UnluckyIcon::FolderOpen).label(t::settings::appearance::theme::open_background_folder()).on_click({
+                                    move |_, window, cx| {
+                                        let folder = cx.global::<FrontendDirectories>().background_folder.clone();
+                                        let _ = std::fs::create_dir_all(&folder);
+                                        crate::open_folder(&folder, window, cx);
+                                    }
+                                }).into_any_element()
+                            }
                         })),
                         ..Default::default()
                     },

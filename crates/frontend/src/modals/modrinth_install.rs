@@ -396,7 +396,7 @@ impl InstallDialog {
                     dialog.install_dependencies = *value;
                 })))
             })
-            .child(Button::new("install").success().label(t::instance::content::install::label()).on_click(cx.listener(
+            .child(Button::new("install").primary().label(t::instance::content::install::label()).on_click(cx.listener(
                 move |this, _, window, cx| {
                     let install_file = selected_mod_version
                         .files
@@ -410,13 +410,13 @@ impl InstallDialog {
                         ModrinthProjectType::Resourcepack => bridge::instance::ContentFolder::ResourcePacks,
                         ModrinthProjectType::Shader => bridge::instance::ContentFolder::Shaders,
                         ModrinthProjectType::Other => {
-                            window.push_notification((NotificationType::Error, t::instance::content::install::unable_install_other()), cx);
+                            crate::notifications::notify(window, NotificationType::Error, t::instance::content::install::unable_install_other(), cx);
                             return;
                         },
                     };
 
                     let Some(relative_path_in_content_folder) = SafePath::new(&*install_file.filename) else {
-                        window.push_notification((NotificationType::Error, t::instance::content::install::invalid_filename()), cx);
+                        crate::notifications::notify(window, NotificationType::Error, t::instance::content::install::invalid_filename(), cx);
                         return;
                     };
                     let path = InstancePath::InContentFolder {
@@ -461,7 +461,7 @@ impl InstallDialog {
                     let mut hash = [0u8; 20];
                     let Ok(_) = hex::decode_to_slice(&*install_file.hashes.sha1, &mut hash) else {
                         let warning = t::instance::content::install::file_invalid_sha1(&install_file.filename, &install_file.hashes.sha1);
-                        window.push_notification((NotificationType::Error, SharedString::new(warning)), cx);
+                        crate::notifications::notify(window, NotificationType::Error, SharedString::new(warning), cx);
                         return;
                     };
 
@@ -526,7 +526,7 @@ impl InstallDialog {
                             }),
                     )
                     .when_some(selected_instance, |dialog, instance| {
-                        dialog.child(Button::new("instance").success().h_full().label(t::instance::content::install::add_to_instance()).on_click(
+                        dialog.child(Button::new("instance").primary().h_full().label(t::instance::content::install::add_to_instance()).on_click(
                             cx.listener(move |this, _, _, _| {
                                 this.target = Some(InstallTarget::Instance(instance.id));
                                 this.fixed_minecraft_version = Some(instance.configuration.minecraft_version.as_str());
@@ -538,7 +538,7 @@ impl InstallDialog {
 
                 content.child(button_and_dropdown).child(format!("— {} —", t::common::or_upper()))
             })
-            .child(Button::new("create").success().label(create_instance_label).on_click(cx.listener(
+            .child(Button::new("create").primary().label(create_instance_label).on_click(cx.listener(
                 |this, _, _, _| {
                     this.target = Some(InstallTarget::NewInstance {
                         name: None,

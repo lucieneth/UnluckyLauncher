@@ -624,7 +624,7 @@ impl ChangeVersionDialog {
             .label(label)
             .disabled(selected.is_none() || same_version)
             .when(is_downgrade, |button| button.warning())
-            .when(!is_downgrade, |button| button.success())
+            .when(!is_downgrade, |button| button.primary())
             .when_some(selected.clone(), |button, selected| button.on_click({
                 let instance_id = self.instance_id;
                 let installed_path = self.installed_path.clone();
@@ -651,13 +651,13 @@ impl ChangeVersionDialog {
                             let mut hash = [0_u8; 20];
                             if hex::decode_to_slice(&*file.hashes.sha1, &mut hash).is_err() {
                                 let warning = t::instance::content::install::file_invalid_sha1(&file.filename, &file.hashes.sha1);
-                                window.push_notification((NotificationType::Error, warning), cx);
+                                crate::notifications::notify(window, NotificationType::Error, warning, cx);
                                 return;
                             }
 
                             let Some(mut path) = installed_path.with_file_name(&*file.filename) else {
                                 let warning = t::instance::content::install::invalid_filename();
-                                window.push_notification((NotificationType::Error, warning), cx);
+                                crate::notifications::notify(window, NotificationType::Error, warning, cx);
                                 return;
                             };
                             if !enabled {
@@ -678,26 +678,26 @@ impl ChangeVersionDialog {
                         },
                         VersionSource::Curseforge(file) => {
                             let Some(sha1) = file.hashes.iter().find(|hash| hash.algo == 1).map(|hash| &hash.value) else {
-                                window.push_notification((NotificationType::Error, t::instance::content::install::missing_sha1_hash()), cx);
+                                crate::notifications::notify(window, NotificationType::Error, t::instance::content::install::missing_sha1_hash(), cx);
                                 return;
                             };
 
                             let mut hash = [0_u8; 20];
                             if hex::decode_to_slice(&**sha1, &mut hash).is_err() {
                                 let warning = t::instance::content::install::file_invalid_sha1(&file.file_name, sha1);
-                                window.push_notification((NotificationType::Error, warning), cx);
+                                crate::notifications::notify(window, NotificationType::Error, warning, cx);
                                 return;
                             }
 
                             let Some(url) = file.download_url.clone() else {
                                 let warning = t::instance::content::install::no_third_party_downloads();
-                                window.push_notification((NotificationType::Error, warning), cx);
+                                crate::notifications::notify(window, NotificationType::Error, warning, cx);
                                 return;
                             };
 
                             let Some(mut path) = installed_path.with_file_name(&*file.file_name) else {
                                 let warning = t::instance::content::install::invalid_filename();
-                                window.push_notification((NotificationType::Error, warning), cx);
+                                crate::notifications::notify(window, NotificationType::Error, warning, cx);
                                 return;
                             };
                             if !enabled {

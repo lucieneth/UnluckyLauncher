@@ -42,6 +42,7 @@ pub struct MenuGroupItem {
     title: SharedString,
     icon: Option<AnyElement>,
     active: bool,
+    badge: Option<SharedString>,
     on_click: Option<Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>>,
 }
 
@@ -51,12 +52,18 @@ impl MenuGroupItem {
             title: title.into(),
             icon: None,
             active: false,
+            badge: None,
             on_click: None,
         }
     }
 
     pub fn icon(mut self, icon: impl IntoElement) -> Self {
         self.icon = Some(icon.into_any_element());
+        self
+    }
+
+    pub fn badge(mut self, text: impl Into<SharedString>) -> Self {
+        self.badge = Some(text.into());
         self
     }
 
@@ -74,6 +81,7 @@ impl MenuGroupItem {
 impl RenderOnce for MenuGroupItem {
     fn render(self, _window: &mut gpui::Window, cx: &mut gpui::App) -> impl IntoElement {
         let id = self.title.clone();
+        let disabled = self.on_click.is_none();
         let mut item = h_flex()
             .line_height(rems(1.0))
             .id(self.title.clone())
@@ -89,6 +97,9 @@ impl RenderOnce for MenuGroupItem {
             .whitespace_nowrap()
             .when_some(self.icon, ParentElement::child)
             .child(self.title)
+            .when_some(self.badge, |item, badge| item.child(
+                div().text_xs().rounded_sm().px_1().bg(cx.theme().sidebar_accent).child(badge)
+            ))
             .rounded(cx.theme().radius)
             .when_some(self.on_click, |this, on_click| {
                 this.on_click(move |event, window, cx| {
@@ -96,7 +107,9 @@ impl RenderOnce for MenuGroupItem {
                 })
             });
 
-        if self.active {
+        if disabled {
+            item = item.opacity(0.65);
+        } else if self.active {
             item = item.font_medium().text_color(cx.theme().sidebar_accent_foreground);
         } else {
             item = item.hover(|this| {

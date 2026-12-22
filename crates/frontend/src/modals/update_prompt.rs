@@ -33,7 +33,7 @@ pub fn open_update_prompt(
         let buttons = h_flex()
             .w_full()
             .gap_2()
-            .child(Button::new("update").flex_1().label(t::common::update()).success().on_click({
+            .child(Button::new("update").flex_1().label(t::common::update()).primary().on_click({
                 let handle = handle.clone();
                 let update = update.clone();
                 move |_, window, cx| {

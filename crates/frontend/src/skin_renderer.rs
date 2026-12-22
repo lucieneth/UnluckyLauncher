@@ -18,6 +18,13 @@ impl V3 {
     }
 }
 
+/// How far the head is turned away from the body, in degrees.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct HeadLook {
+    pub yaw: f64,
+    pub pitch: f64,
+}
+
 /// 3×3 rotation matrix stored as rows.
 struct Mat3([[f64; 3]; 3]);
 
@@ -26,6 +33,13 @@ impl Mat3 {
         let (sy, cy) = ry.sin_cos();
         let (sx, cx) = rx.sin_cos();
         Self([[cy, 0.0, sy], [sx * sy, cx, -sx * cy], [-cx * sy, sx, cx * cy]])
+    }
+
+    /// Tilt around X first and turn around Y second, the way a neck moves.
+    fn rotation_xy(rx: f64, ry: f64) -> Self {
+        let (sx, cx) = rx.sin_cos();
+        let (sy, cy) = ry.sin_cos();
+        Self([[cy, sy * sx, sy * cx], [0.0, cx, -sx], [-sy, cy * sx, cy * cx]])
     }
 
     fn rotation_x(rx: f64) -> Self {
@@ -291,8 +305,18 @@ impl BodyPartDef {
         quads
     }
 
-    fn add_projected_quads(&self, projected_quads: &mut Vec<ProjectedQuad>, rot: &Mat3, light0: V3, light1: V3, sway_progress: f64) {
+    fn add_projected_quads(&self, projected_quads: &mut Vec<ProjectedQuad>, rot: &Mat3, light0: V3, light1: V3, sway_progress: f64, head: HeadLook) {
         let mut quads = self.to_quads();
+        if matches!(self.part_type, BodyPartType::Head | BodyPartType::HeadOverlay) && head != HeadLook::default() {
+            const NECK: V3 = V3::new(0.0, 8.0, 0.0);
+            let transform = Mat3::rotation_xy(head.pitch.to_radians(), head.yaw.to_radians());
+            for quad in &mut quads {
+                for vert in &mut quad.verts {
+                    *vert = transform.transform_with_offset(*vert, NECK);
+                }
+                quad.normal = transform.transform(quad.normal);
+            }
+        }
         let sway_strength = self.part_type.sway_strength();
         let sway_time_mult = self.part_type.sway_time_mult();
         let pitch_offset = self.part_type.pitch_offset();
@@ -815,6 +839,7 @@ fn collect_quads(
     yaw_deg: f64,
     pitch_deg: f64,
     sway_progress: f64,
+    head: HeadLook,
 ) -> Vec<ProjectedQuad> {
     let rot = Mat3::rotation_yx(yaw_deg.to_radians(), pitch_deg.to_radians());
 
@@ -831,7 +856,7 @@ fn collect_quads(
     let light1 = V3::new(-0.16169041669088866, 0.8084520834544432, 0.5659164584181102);
 
     for part in parts.iter() {
-        part.add_projected_quads(&mut projected_quads, &rot, light0, light1, sway_progress);
+        part.add_projected_quads(&mut projected_quads, &rot, light0, light1, sway_progress, head);
     }
 
     if add_cape {
@@ -843,7 +868,7 @@ fn collect_quads(
             ty: 0.0,
             flip_x: false,
             part_type: BodyPartType::Cape,
-        }.add_projected_quads(&mut projected_quads, &rot, light0, light1, sway_progress);
+        }.add_projected_quads(&mut projected_quads, &rot, light0, light1, sway_progress, head);
     }
 
     projected_quads
@@ -870,6 +895,7 @@ pub fn render_skin_3d(
     sway_progress: f64,
     y_offset: f64,
     zoom: f64,
+    head: HeadLook,
 ) -> Option<RgbaImage> {
     let skin = image::load_from_memory_with_format(skin_png_bytes, ImageFormat::Png).ok()?;
     let cape = cape_png_bytes.map(|cape| image::load_from_memory_with_format(cape, ImageFormat::Png).ok()).flatten();
@@ -887,7 +913,7 @@ pub fn render_skin_3d(
         SkinVariant::Other => !is_legacy && skin.get_pixel(54, 20)[3] < 20,
     };
 
-    let mut projected_quads = collect_quads(is_legacy, is_slim, cape.is_some(), yaw_deg, pitch_deg, sway_progress);
+    let mut projected_quads = collect_quads(is_legacy, is_slim, cape.is_some(), yaw_deg, pitch_deg, sway_progress, head);
 
     // Sort back-to-front (painter's algorithm): smaller Z = further from camera = draw first
     projected_quads.sort_by(|a, b| a.avg_z.partial_cmp(&b.avg_z).unwrap_or(std::cmp::Ordering::Equal));
@@ -944,7 +970,7 @@ pub fn brute_force_bounds() {
                 let yaw = y as f64 / yaw_acc as f64 * scale + yaw_offset;
                 let pitch = p as f64 / pitch_acc as f64 * scale + pitch_offset;
 
-                let projected_quads = collect_quads(false, true, true, yaw, pitch, MAX_CAPE_ANGLE_SWAY_PROGRESS);
+                let projected_quads = collect_quads(false, true, true, yaw, pitch, MAX_CAPE_ANGLE_SWAY_PROGRESS, HeadLook::default());
                 let mut w = f64::MIN;
                 for quad in &projected_quads {
                     for vert in &quad.verts {
@@ -996,7 +1022,7 @@ pub fn brute_force_bounds() {
                 let yaw = y as f64 / yaw_acc as f64 * scale + yaw_offset;
                 let pitch = p as f64 / pitch_acc as f64 * scale + pitch_offset;
 
-                let projected_quads = collect_quads(false, true, true, yaw, pitch, MAX_CAPE_ANGLE_SWAY_PROGRESS);
+                let projected_quads = collect_quads(false, true, true, yaw, pitch, MAX_CAPE_ANGLE_SWAY_PROGRESS, HeadLook::default());
                 let mut h = f64::MIN;
                 for quad in &projected_quads {
                     for vert in &quad.verts {

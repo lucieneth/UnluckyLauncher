@@ -1,6 +1,6 @@
 use bridge::{handle::BackendHandle, instance::InstanceID, message::MessageToBackend};
 use gpui::{prelude::*, *};
-use gpui_component::{WindowExt, button::{Button, ButtonVariants}, dialog::Dialog, h_flex, input::{Input, InputState}, v_flex};
+use gpui_component::{WindowExt, button::Button, dialog::Dialog, h_flex, input::{Input, InputState}, v_flex};
 use rustc_hash::FxHashSet;
 
 use crate::{entity::instance::InstanceEntries, interface_config::InterfaceConfig};
@@ -52,7 +52,7 @@ impl MoveInstanceToGroupModalState {
             .gap_2()
             .children(self.existing_groups.iter().map(|group| {
                 let group = group.clone();
-                Button::new(group.clone()).label(group.clone()).success().on_click(cx.listener(move |this, _, window, cx| {
+                Button::new(group.clone()).label(group.clone()).on_click(cx.listener(move |this, _, window, cx| {
                     this.backend_handle.send(MessageToBackend::MoveInstanceToGroup {
                         instance_id: this.instance_id,
                         group: group.clone().into(),
@@ -60,7 +60,7 @@ impl MoveInstanceToGroupModalState {
                     window.close_dialog(cx);
                 }))
             }))
-            .child(Button::new("no-group").label("No Group").success().on_click(cx.listener(|this, _, window, cx| {
+            .child(Button::new("no-group").label("No Group").on_click(cx.listener(|this, _, window, cx| {
                 this.backend_handle.send(MessageToBackend::MoveInstanceToGroup {
                     instance_id: this.instance_id,
                     group: "".into(),
@@ -70,7 +70,7 @@ impl MoveInstanceToGroupModalState {
             .child(h_flex()
                 .gap_2()
                 .child(Input::new(&self.new_group_name_input_state))
-                .child(Button::new("create-new").label("Add to New Group").success().on_click(cx.listener(|this, _, window, cx| {
+                .child(Button::new("create-new").label("Add to New Group").on_click(cx.listener(|this, _, window, cx| {
                     let name = this.new_group_name_input_state.read(cx).value();
                     this.backend_handle.send(MessageToBackend::MoveInstanceToGroup {
                         instance_id: this.instance_id,

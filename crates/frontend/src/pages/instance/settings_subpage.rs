@@ -5,7 +5,7 @@ use bridge::{
 };
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Disableable, Icon, IndexPath, Sizable, WindowExt, button::{Button, ButtonVariants}, checkbox::Checkbox, h_flex, input::{Input, InputEvent, InputState, NumberInput, NumberInputEvent, Textarea, TextareaState}, notification::{Notification, NotificationType}, scroll::ScrollableElement, select::{SearchableVec, Select, SelectEvent, SelectState}, skeleton::Skeleton, v_flex
+    ActiveTheme as _, Disableable, Icon, IndexPath, StyledExt, Theme, button::{Button, ButtonVariants}, h_flex, input::{Input, InputEvent, InputState, NumberInput, NumberInputEvent, Textarea, TextareaState}, notification::NotificationType, scroll::ScrollableElement, select::{SearchableVec, Select, SelectEvent, SelectState}, skeleton::Skeleton, switch::Switch, tooltip::Tooltip, v_flex
 };
 use schema::{fabric_loader_manifest::FabricLoaderManifest, forge::{ForgeMavenManifest, NeoforgeMavenManifest}, instance::{AUTO_LIBRARY_PATH_GLFW, AUTO_LIBRARY_PATH_OPENAL, InstanceJvmBinaryConfiguration, InstanceJvmFlagsConfiguration, InstanceMemoryConfiguration, InstanceSystemLibrariesConfiguration, InstanceWrapperCommandConfiguration, LwjglLibraryPath, UpdateChannel}, loader::Loader, version_manifest::MinecraftVersionManifest};
 #[cfg(target_os = "linux")]
@@ -14,7 +14,7 @@ use strum::IntoEnumIterator;
 use uuid::Uuid;
 
 use crate::{
-	component::{horizontal_sections::HorizontalSections, named_dropdown::{DropdownName, NamedDropdown, NamedDropdownItem}, path_label::PathLabel},
+	component::{named_dropdown::{DropdownName, NamedDropdown, NamedDropdownItem}, path_label::PathLabel, section},
 	entity::{DataEntities, account::{AccountEntries, AccountExt}, instance::InstanceEntry, metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult, FrontendMetadataState, TypelessFrontendMetadataResult}},
 	icon::UnluckyIcon, interface_config::InterfaceConfig, pages::instances_page::VersionList, png_render_cache,
 };
@@ -730,11 +730,7 @@ impl InstanceSettingsSubpage {
                     Ok(None) => {},
                     Err(error) => {
                         let error = format!("{}", error);
-                        let notification = Notification::new()
-                            .autohide(false)
-                            .with_type(NotificationType::Error)
-                            .title(error);
-                        window.push_notification(notification, cx);
+                        crate::notifications::notify(window, NotificationType::Error, error, cx);
                     },
                 }
             });
@@ -742,186 +738,207 @@ impl InstanceSettingsSubpage {
     }
 }
 
-impl Render for InstanceSettingsSubpage {
-    fn render(&mut self, _window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
-        let theme_radius = cx.theme().radius;
-        let theme_border = cx.theme().border;
+/// A settings row: title and muted description on the left, control on the right.
+/// Rows draw their own top divider, so they can be stacked directly under a section header.
+fn setting_row(title: impl Into<SharedString>, description: Option<&'static str>, control: impl IntoElement, theme: &Theme) -> Div {
+    h_flex()
+        .w_full()
+        .gap_6()
+        .items_center()
+        .justify_between()
+        .pt_3()
+        .border_t_1()
+        .border_color(theme.border.opacity(0.6))
+        .child(v_flex()
+            .flex_1()
+            .min_w_0()
+            .gap_0p5()
+            .child(div().font_medium().child(title.into()))
+            .when_some(description, |this, description| {
+                this.child(div().text_sm().text_color(theme.muted_foreground).child(description))
+            }))
+        .child(div().flex_none().child(control))
+}
 
-        let header = h_flex()
-            .gap_3()
-            .mb_1()
-            .ml_1()
-            .child(div().text_lg().child(t::settings::title()));
+/// A [`setting_row`] with a switch, whose details only appear while the switch is on.
+fn setting_toggle(title: &'static str, description: &'static str, switch: Switch, details: Option<AnyElement>, theme: &Theme) -> Div {
+    v_flex()
+        .w_full()
+        .gap_3()
+        .child(setting_row(title, Some(description), switch, theme))
+        .children(details)
+}
 
-        let memory_override_enabled = self.memory_override_enabled;
-        let wrapper_command_enabled = self.wrapper_command_enabled;
-        let jvm_flags_enabled = self.jvm_flags_enabled;
-        let jvm_binary_enabled = self.jvm_binary_enabled;
+fn setting_control(control: impl IntoElement) -> Div {
+    div().w(px(280.)).child(control)
+}
 
-        let icon_element: Option<AnyElement> = self.icon.clone().map(|icon| match icon {
-            EmbeddedOrRaw::Embedded(path) => {
-                Icon::default().path(path).size_8().min_w_8().min_h_8().into_any_element()
+fn setting_error(message: String, theme: &Theme) -> Div {
+    div().w(px(280.)).text_sm().text_color(theme.danger).child(message)
+}
+
+impl InstanceSettingsSubpage {
+    fn render_identity(&mut self, cx: &mut Context<Self>) -> Div {
+        const ICON_SIZE: Pixels = px(64.);
+
+        let radius = cx.theme().radius;
+        let icon = match self.icon.clone() {
+            Some(EmbeddedOrRaw::Embedded(path)) => Icon::default().path(path).size(ICON_SIZE).into_any_element(),
+            Some(EmbeddedOrRaw::Raw(data)) => {
+                let transform = png_render_cache::ImageTransformation::Resize { width: 64, height: 64 };
+                png_render_cache::render_with_transform(data, transform, cx).rounded(radius).size(ICON_SIZE).into_any_element()
             },
-            EmbeddedOrRaw::Raw(data) => {
-                let radius = theme_radius;
-                let transform = png_render_cache::ImageTransformation::Resize { width: 32, height: 32 };
-                png_render_cache::render_with_transform(data, transform, cx)
-                    .rounded(radius).size_8().min_w_8().min_h_8().into_any_element()
-            },
+            None => Icon::new(UnluckyIcon::Box).size_8().into_any_element(),
+        };
+
+        let theme = cx.theme();
+        let select_icon = cx.listener(|_, _: &ClickEvent, window, cx| {
+            let entity = cx.entity();
+            crate::modals::select_icon::open_select_icon(Box::new(move |icon, cx| {
+                cx.update_entity(&entity, |this, cx| {
+                    this.icon = Some(icon.clone());
+                    this.backend_handle.send(MessageToBackend::SetInstanceIcon {
+                        id: this.instance_id,
+                        icon: Some(icon),
+                    });
+                    cx.notify();
+                });
+            }), window, cx);
         });
 
-        let mut basic_content = v_flex()
+        section::panel(theme).child(h_flex()
+            .w_full()
             .gap_4()
-            .size_full()
-            .overflow_y_scrollbar()
-            .child(crate::labelled(
-                t::instance::instance_name(),
-                h_flex()
-                    .gap_2()
-                    .child(Input::new(&self.new_name_input_state))
-                    .when(self.new_name_change_state != NewNameChangeState::NoChange, |this| {
-                        if self.new_name_change_state == NewNameChangeState::InvalidName {
-                            this.child(t::instance::invalid_name())
-                        } else {
-                            this.child(Button::new("setname").label(t::common::update()).on_click({
-                                let instance = self.instance.clone();
-                                let backend_handle = self.backend_handle.clone();
-                                let new_name = self.new_name_input_state.read(cx).value();
-                                move |_, _, cx| {
-                                    let instance = instance.read(cx);
-                                    let id = instance.id;
-                                    backend_handle.send(MessageToBackend::RenameInstance {
-                                        id,
-                                        name: new_name.as_str().into(),
-                                    });
-                                }
-                            }))
-                        }
-                    })
-                )
-            )
-            .child(crate::labelled(
-                t::common::icon(),
-                {
-                    let mut row = h_flex().gap_2()
-                        .child(Button::new("icon").icon(crate::icon::UnluckyIcon::Plus).label(t::instance::select_icon()).on_click({
-                            let entity = cx.entity();
-                            move |_, window, cx| {
-                                let entity = entity.clone();
-                                crate::modals::select_icon::open_select_icon(Box::new(move |icon, cx| {
-                                    cx.update_entity(&entity, |this, _| {
-                                        this.icon = Some(icon.clone());
-                                        this.backend_handle.send(MessageToBackend::SetInstanceIcon {
-                                            id: this.instance_id,
-                                            icon: Some(icon),
-                                        });
-                                    });
-                                }), window, cx);
-                            }
-                        }));
-                    if let Some(el) = icon_element {
-                        row = row.child(el);
-                    }
-                    row
-                }
-            ));
-
-        let mut version_content = v_flex().gap_2();
-
-        match self.version_state {
-            TypelessFrontendMetadataResult::Loading => {
-                version_content = version_content.child(Skeleton::new().w_full().min_h_8().max_h_8().rounded_md());
-            },
-            TypelessFrontendMetadataResult::Loaded => {
-                version_content = version_content.child(
-                    Select::new(&self.version_select_state).search_placeholder(t::common::search()).w_full()
-                );
-            },
-            TypelessFrontendMetadataResult::Error(ref error, ..) => {
-                version_content = version_content.child(format!("{}: {}", t::instance::versions_loading::error(), error))
-            },
-        }
-
-        version_content = version_content.child(
-            Select::new(&self.loader_select_state)
-                .title_prefix(format!("{}: ", t::instance::modloader()))
-                .search_placeholder(t::common::search())
-                .w_full()
-        );
-
-        if self.loader != Loader::Vanilla {
-            match self.loader_versions_state {
-                TypelessFrontendMetadataResult::Loading => {
-                    version_content = version_content.child(Skeleton::new().w_full().min_h_8().max_h_8().rounded_md())
-                },
-                TypelessFrontendMetadataResult::Loaded => {
-                    version_content = version_content.child(
-                        Select::new(&self.loader_version_select_state).search_placeholder(t::common::search()).title_prefix(match self.loader {
-                            Loader::Fabric => format!("{}: ", t::instance::loader_version(t::modrinth::category::fabric())),
-                            Loader::Forge => format!("{}: ", t::instance::loader_version(t::modrinth::category::forge())),
-                            Loader::NeoForge => format!("{}: ", t::instance::loader_version(t::modrinth::category::neoforge())),
-                            Loader::Vanilla => format!("{}: ", t::instance::loader_version(t::instance::loader())),
-                        }).w_full()
-                    )
-                },
-                TypelessFrontendMetadataResult::Error(ref error, ..) => {
-                    version_content = version_content.child(format!("{}: {}", t::instance::versions_loading::possible_loader_error(), error))
-                },
-            }
-        }
-
-        basic_content = basic_content
-            .child(crate::labelled(
-                t::instance::version(),
-                version_content,
-            ))
-            .child(crate::labelled(
-                t::instance::update_channel::label(),
-                Select::new(&self.update_channel_select_state).w_full()
-            ))
-            .child(crate::labelled(
-                t::account::override_account(),
-                h_flex()
-                .gap_2()
-                .child(Select::new(&self.account_items).placeholder(t::common::no_override()).search_placeholder(t::common::search()).cleanable(true))
-            ))
-            .child(crate::labelled(
-                t::instance::sync::label(),
-                Checkbox::new("syncing").label(t::instance::sync::disable_syncing()).checked(self.disable_file_syncing).on_click(cx.listener(|page, value, _, _| {
-                    page.disable_file_syncing = *value;
-                    page.backend_handle.send(MessageToBackend::SetInstanceDisableFileSyncing {
-                        id: page.instance_id,
-                        disable_file_syncing: *value
-                    });
-                }))
-            ))
-            .child(crate::labelled(
-                t::instance::security::label(),
-                Checkbox::new("sandbox")
-                    .label(t::instance::security::sandbox())
-                    .disabled(!self.sandbox && !self.sandbox_available)
-                    .tooltip(if self.sandbox_available {
-                        t::instance::security::sandbox::tooltip()
-                    } else {
-                        t::instance::security::sandbox::not_available()
-                    })
-                    .checked(self.sandbox)
-                    .on_click(cx.listener(|page, value, _, _| {
-                    page.sandbox = *value;
-                    page.backend_handle.send(MessageToBackend::SetInstanceSandboxing {
-                        id: page.instance_id,
-                        sandbox: *value
-                    });
-                }))
-            ));
-
-        let runtime_content = v_flex()
-            .gap_4()
-            .size_full()
-            .overflow_y_scrollbar()
+            .items_center()
+            .child(div()
+                .id("icon")
+                .group("instance-icon")
+                .relative()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(ICON_SIZE)
+                .overflow_hidden()
+                .rounded(radius)
+                .bg(theme.secondary)
+                .cursor_pointer()
+                .tooltip(|window, cx| Tooltip::new(t::instance::settings_page::change_icon()).build(window, cx))
+                .on_click(select_icon)
+                .child(icon)
+                .child(div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(radius)
+                    .bg(black().opacity(0.6))
+                    .text_color(white())
+                    .opacity(0.)
+                    .group_hover("instance-icon", |this| this.opacity(1.))
+                    .child(Icon::new(UnluckyIcon::Image).size_6())))
             .child(v_flex()
+                .flex_1()
+                .min_w_0()
                 .gap_1()
-                .child(Checkbox::new("memory").label(t::instance::memory()).checked(memory_override_enabled).on_click(cx.listener(|page, value, _, cx| {
+                .child(div().text_sm().text_color(theme.muted_foreground).child(t::instance::instance_name()))
+                .child(h_flex()
+                    .gap_2()
+                    .child(div().flex_1().min_w_0().child(Input::new(&self.new_name_input_state)))
+                    .when(self.new_name_change_state == NewNameChangeState::Pending, |this| {
+                        this.child(Button::new("setname").primary().icon(UnluckyIcon::Check).label(t::instance::settings_page::save_name()).on_click({
+                            let instance = self.instance.clone();
+                            let backend_handle = self.backend_handle.clone();
+                            let new_name = self.new_name_input_state.read(cx).value();
+                            move |_, _, cx| {
+                                backend_handle.send(MessageToBackend::RenameInstance {
+                                    id: instance.read(cx).id,
+                                    name: new_name.as_str().into(),
+                                });
+                            }
+                        }))
+                    }))
+                .when(self.new_name_change_state == NewNameChangeState::InvalidName, |this| {
+                    this.child(div().text_sm().text_color(theme.danger).child(t::instance::invalid_name()))
+                })))
+    }
+
+    fn render_game(&self, cx: &Context<Self>) -> Div {
+        let theme = cx.theme();
+        let skeleton = || Skeleton::new().w_full().h_8().rounded(theme.radius);
+
+        let version = match self.version_state {
+            TypelessFrontendMetadataResult::Loading => setting_control(skeleton()),
+            TypelessFrontendMetadataResult::Loaded => setting_control(
+                Select::new(&self.version_select_state).search_placeholder(t::common::search()).w_full()
+            ),
+            TypelessFrontendMetadataResult::Error(ref error, ..) => {
+                setting_error(format!("{}: {}", t::instance::versions_loading::error(), error), theme)
+            },
+        };
+
+        let loader_name = match self.loader {
+            Loader::Fabric => Some(t::modrinth::category::fabric()),
+            Loader::Forge => Some(t::modrinth::category::forge()),
+            Loader::NeoForge => Some(t::modrinth::category::neoforge()),
+            Loader::Vanilla => None,
+        };
+        let loader_version = loader_name.map(|name| {
+            let control = match self.loader_versions_state {
+                TypelessFrontendMetadataResult::Loading => setting_control(skeleton()),
+                TypelessFrontendMetadataResult::Loaded => setting_control(
+                    Select::new(&self.loader_version_select_state).search_placeholder(t::common::search()).w_full()
+                ),
+                TypelessFrontendMetadataResult::Error(ref error, ..) => {
+                    setting_error(format!("{}: {}", t::instance::versions_loading::possible_loader_error(), error), theme)
+                },
+            };
+            setting_row(t::instance::loader_version(name), None, control, theme)
+        });
+
+        section::panel(theme)
+            .child(section::section_header(UnluckyIcon::Box, t::instance::settings_page::game(), None, theme))
+            .child(setting_row(t::instance::game_version(), Some(t::instance::settings_page::game_version_desc()), version, theme))
+            .child(setting_row(
+                t::instance::modloader(),
+                Some(t::instance::settings_page::modloader_desc()),
+                setting_control(Select::new(&self.loader_select_state).search_placeholder(t::common::search()).w_full()),
+                theme,
+            ))
+            .children(loader_version)
+            .child(setting_row(
+                t::instance::update_channel::label(),
+                Some(t::instance::settings_page::update_channel_desc()),
+                setting_control(Select::new(&self.update_channel_select_state).w_full()),
+                theme,
+            ))
+    }
+
+    fn render_performance(&self, cx: &Context<Self>) -> Div {
+        let theme = cx.theme();
+
+        let memory_field = |label: &'static str, state: &Entity<InputState>| {
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap_1()
+                .child(div().text_sm().text_color(theme.muted_foreground).child(label))
+                .child(NumberInput::new(state).suffix(t::common::size::mib()))
+        };
+        let memory_details = self.memory_override_enabled.then(|| h_flex()
+            .w_full()
+            .gap_3()
+            .child(memory_field(t::instance::settings_page::memory_min(), &self.memory_min_input_state))
+            .child(memory_field(t::instance::settings_page::memory_max(), &self.memory_max_input_state))
+            .into_any_element());
+
+        section::panel(theme)
+            .child(section::section_header(UnluckyIcon::Cpu, t::instance::settings_page::performance(), None, theme))
+            .child(setting_toggle(
+                t::instance::settings_page::memory(),
+                t::instance::settings_page::memory_desc(),
+                Switch::new("memory").checked(self.memory_override_enabled).on_click(cx.listener(|page, value, _, cx| {
                     if page.memory_override_enabled != *value {
                         page.memory_override_enabled = *value;
                         page.backend_handle.send(MessageToBackend::SetInstanceMemory {
@@ -930,24 +947,14 @@ impl Render for InstanceSettingsSubpage {
                         });
                         cx.notify();
                     }
-                })))
-                .child(h_flex()
-                    .gap_1()
-                    .child(v_flex()
-                        .w_full()
-                        .gap_1()
-                        .child(NumberInput::new(&self.memory_min_input_state).small().suffix(t::common::size::mib()).disabled(!memory_override_enabled))
-                        .child(NumberInput::new(&self.memory_max_input_state).small().suffix(t::common::size::mib()).disabled(!memory_override_enabled))
-                    )
-                    .child(v_flex()
-                        .gap_1()
-                        .line_height(px(24.0))
-                        .child(t::common::min())
-                        .child(t::common::max()))
-                )
-            ).child(v_flex()
-                .gap_1()
-                .child(Checkbox::new("jvm_flags").label(t::instance::jvm_flags()).checked(jvm_flags_enabled).on_click(cx.listener(|page, value, _, cx| {
+                })),
+                memory_details,
+                theme,
+            ))
+            .child(setting_toggle(
+                t::instance::settings_page::jvm_flags(),
+                t::instance::settings_page::jvm_flags_desc(),
+                Switch::new("jvm_flags").checked(self.jvm_flags_enabled).on_click(cx.listener(|page, value, _, cx| {
                     if page.jvm_flags_enabled != *value {
                         page.jvm_flags_enabled = *value;
                         page.backend_handle.send(MessageToBackend::SetInstanceJvmFlags {
@@ -956,12 +963,14 @@ impl Render for InstanceSettingsSubpage {
                         });
                         cx.notify();
                     }
-                })))
-                .child(Textarea::new(&self.jvm_flags_input_state).disabled(!jvm_flags_enabled))
-            )
-            .child(v_flex()
-                .gap_1()
-                .child(Checkbox::new("jvm_binary").label(t::instance::jvm_binary()).checked(jvm_binary_enabled).on_click(cx.listener(|page, value, _, cx| {
+                })),
+                self.jvm_flags_enabled.then(|| Textarea::new(&self.jvm_flags_input_state).into_any_element()),
+                theme,
+            ))
+            .child(setting_toggle(
+                t::instance::settings_page::jvm_binary(),
+                t::instance::settings_page::jvm_binary_desc(),
+                Switch::new("jvm_binary").checked(self.jvm_binary_enabled).on_click(cx.listener(|page, value, _, cx| {
                     if page.jvm_binary_enabled != *value {
                         page.jvm_binary_enabled = *value;
                         page.backend_handle.send(MessageToBackend::SetInstanceJvmBinary {
@@ -970,63 +979,122 @@ impl Render for InstanceSettingsSubpage {
                         });
                         cx.notify();
                     }
-                })))
-                .child(PathLabel::button_opt(&self.jvm_binary_path, "select_jvm_binary").disabled(!jvm_binary_enabled).on_click(cx.listener(|this, _, window, cx| {
-                    this.select_file(t::instance::select_jvm_binary(), |this, path| {
-                        this.jvm_binary_path = path.map(|path| PathLabel::new(path, false));
-                        this.backend_handle.send(MessageToBackend::SetInstanceJvmBinary {
-                            id: this.instance_id,
-                            jvm_binary: this.get_jvm_binary_configuration()
+                })),
+                self.jvm_binary_enabled.then(|| h_flex().w_full().child(PathLabel::button_opt(&self.jvm_binary_path, "select_jvm_binary")
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.select_file(t::instance::select_jvm_binary(), |this, path| {
+                            this.jvm_binary_path = path.map(|path| PathLabel::new(path, false));
+                            this.backend_handle.send(MessageToBackend::SetInstanceJvmBinary {
+                                id: this.instance_id,
+                                jvm_binary: this.get_jvm_binary_configuration()
+                            });
+                        }, window, cx);
+                    }))).into_any_element()),
+                theme,
+            ))
+    }
+
+    fn render_behaviour(&self, cx: &Context<Self>) -> Div {
+        let theme = cx.theme();
+        // Only offer the sandbox where the platform can support it; elsewhere the row could never be enabled.
+        let show_sandbox = cfg!(target_os = "linux") || self.sandbox_available || self.sandbox;
+
+        section::panel(theme)
+            .child(section::section_header(UnluckyIcon::SlidersHorizontal, t::instance::settings_page::behaviour(), None, theme))
+            .child(setting_row(
+                t::instance::settings_page::account(),
+                Some(t::instance::settings_page::account_desc()),
+                setting_control(Select::new(&self.account_items)
+                    .placeholder(t::instance::settings_page::account_default())
+                    .search_placeholder(t::common::search())
+                    .cleanable(true)
+                    .w_full()),
+                theme,
+            ))
+            .child(setting_toggle(
+                t::instance::settings_page::sync(),
+                t::instance::settings_page::sync_desc(),
+                Switch::new("syncing").checked(!self.disable_file_syncing).on_click(cx.listener(|page, value: &bool, _, cx| {
+                    page.disable_file_syncing = !*value;
+                    page.backend_handle.send(MessageToBackend::SetInstanceDisableFileSyncing {
+                        id: page.instance_id,
+                        disable_file_syncing: page.disable_file_syncing
+                    });
+                    cx.notify();
+                })),
+                None,
+                theme,
+            ))
+            .when(show_sandbox, |this| this.child(setting_toggle(
+                t::instance::security::sandbox(),
+                if self.sandbox_available {
+                    t::instance::security::sandbox::tooltip()
+                } else {
+                    t::instance::security::sandbox::not_available()
+                },
+                Switch::new("sandbox")
+                    .disabled(!self.sandbox && !self.sandbox_available)
+                    .checked(self.sandbox)
+                    .on_click(cx.listener(|page, value, _, cx| {
+                        page.sandbox = *value;
+                        page.backend_handle.send(MessageToBackend::SetInstanceSandboxing {
+                            id: page.instance_id,
+                            sandbox: *value
                         });
-                    }, window, cx);
-                })))
-            )
-            .child(v_flex()
-                .gap_1()
-                .child(Checkbox::new("system_glfw").label(t::instance::glfw_lib()).checked(self.override_glfw_enabled).on_click(cx.listener(|page, value, _, cx| {
+                        cx.notify();
+                    })),
+                None,
+                theme,
+            )))
+    }
+
+    fn render_advanced(&self, cx: &Context<Self>) -> Div {
+        let theme = cx.theme();
+
+        let panel = section::panel(theme)
+            .child(section::section_header(UnluckyIcon::SquareTerminal, t::instance::settings_page::advanced(), None, theme))
+            .child(setting_toggle(
+                t::instance::glfw_lib(),
+                t::instance::settings_page::glfw_desc(),
+                Switch::new("system_glfw").checked(self.override_glfw_enabled).on_click(cx.listener(|page, value, _, cx| {
                     if page.override_glfw_enabled != *value {
                         page.override_glfw_enabled = *value;
-                        page.backend_handle.send(MessageToBackend::SetInstanceSystemLibraries {
-                            id: page.instance_id,
-                            system_libraries: page.get_system_libraries_configuration()
-                        });
+                        page.send_system_libraries();
                         cx.notify();
                     }
-                })))
-                .child(PathLabel::button_opt(&self.override_glfw_path, "select_glfw").disabled(!self.override_glfw_enabled).on_click(cx.listener(|this, _, window, cx| {
-                    this.select_file(t::instance::select_glfw_lib(), |this, path| {
-                        this.override_glfw_path = path.map(|path| PathLabel::new(path, false));
-                        this.backend_handle.send(MessageToBackend::SetInstanceSystemLibraries {
-                            id: this.instance_id,
-                            system_libraries: this.get_system_libraries_configuration()
-                        });
-                    }, window, cx);
-                })))
-            ).child(v_flex()
-                .gap_1()
-                .child(Checkbox::new("system_openal").label(t::instance::openal_lib()).checked(self.override_openal_enabled).on_click(cx.listener(|page, value, _, cx| {
+                })),
+                self.override_glfw_enabled.then(|| h_flex().w_full().child(PathLabel::button_opt(&self.override_glfw_path, "select_glfw")
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.select_file(t::instance::select_glfw_lib(), |this, path| {
+                            this.override_glfw_path = path.map(|path| PathLabel::new(path, false));
+                            this.send_system_libraries();
+                        }, window, cx);
+                    }))).into_any_element()),
+                theme,
+            ))
+            .child(setting_toggle(
+                t::instance::openal_lib(),
+                t::instance::settings_page::openal_desc(),
+                Switch::new("system_openal").checked(self.override_openal_enabled).on_click(cx.listener(|page, value, _, cx| {
                     if page.override_openal_enabled != *value {
                         page.override_openal_enabled = *value;
-                        page.backend_handle.send(MessageToBackend::SetInstanceSystemLibraries {
-                            id: page.instance_id,
-                            system_libraries: page.get_system_libraries_configuration()
-                        });
+                        page.send_system_libraries();
                         cx.notify();
-
                     }
-                })))
-                .child(PathLabel::button_opt(&self.override_openal_path, "select_openal").disabled(!self.override_openal_enabled).on_click(cx.listener(|this, _, window, cx| {
-                    this.select_file(t::instance::select_openal_lib(), |this, path| {
-                        this.override_openal_path = path.map(|path| PathLabel::new(path, false));
-                        this.backend_handle.send(MessageToBackend::SetInstanceSystemLibraries {
-                            id: this.instance_id,
-                            system_libraries: this.get_system_libraries_configuration()
-                        });
-                    }, window, cx);
-                })))
-            ).child(v_flex()
-                .gap_1()
-                .child(Checkbox::new("wrapper_command").label(t::instance::wrapper_command()).checked(wrapper_command_enabled).on_click(cx.listener(|page, value, _, cx| {
+                })),
+                self.override_openal_enabled.then(|| h_flex().w_full().child(PathLabel::button_opt(&self.override_openal_path, "select_openal")
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.select_file(t::instance::select_openal_lib(), |this, path| {
+                            this.override_openal_path = path.map(|path| PathLabel::new(path, false));
+                            this.send_system_libraries();
+                        }, window, cx);
+                    }))).into_any_element()),
+                theme,
+            ))
+            .child(setting_toggle(
+                t::instance::settings_page::wrapper(),
+                t::instance::settings_page::wrapper_desc(),
+                Switch::new("wrapper_command").checked(self.wrapper_command_enabled).on_click(cx.listener(|page, value, _, cx| {
                     if page.wrapper_command_enabled != *value {
                         page.wrapper_command_enabled = *value;
                         page.backend_handle.send(MessageToBackend::SetInstanceWrapperCommand {
@@ -1035,194 +1103,185 @@ impl Render for InstanceSettingsSubpage {
                         });
                         cx.notify();
                     }
-                })))
-                .child(Textarea::new(&self.wrapper_command_input_state).disabled(!wrapper_command_enabled))
-            );
+                })),
+                self.wrapper_command_enabled.then(|| Textarea::new(&self.wrapper_command_input_state).into_any_element()),
+                theme,
+            ));
 
         #[cfg(target_os = "linux")]
-        let runtime_content = runtime_content.child(v_flex()
-            .gap_1()
-            .child(t::instance::linux::label())
-            .child(Checkbox::new("use_mangohud")
-                .label(t::instance::linux::use_mangohud())
-                .checked(self.use_mangohud && self.mangohud_available)
-                .disabled(!self.mangohud_available)
-                .on_click(cx.listener(|page, value, _, cx| {
-                    if page.use_mangohud != *value {
-                        page.use_mangohud = *value;
-                        page.backend_handle.send(MessageToBackend::SetInstanceLinuxWrapper {
-                            id: page.instance_id,
-                            linux_wrapper: page.get_linux_wrapper_configuration()
-                        });
-                        cx.notify();
-                    }
-                })))
-            .child(Checkbox::new("use_gamemode")
-                .label(t::instance::linux::use_gamemode())
-                .checked(self.use_gamemode && self.gamemode_available)
-                .disabled(!self.gamemode_available)
-                .on_click(cx.listener(|page, value, _, cx| {
-                    if page.use_gamemode != *value {
-                        page.use_gamemode = *value;
-                        page.backend_handle.send(MessageToBackend::SetInstanceLinuxWrapper {
-                            id: page.instance_id,
-                            linux_wrapper: page.get_linux_wrapper_configuration()
-                        });
-                        cx.notify();
-                    }
-                })))
-            .child(Checkbox::new("use_discrete_gpu")
-                .label(t::instance::linux::use_discrete_gpu())
-                .checked(self.use_discrete_gpu)
-                .on_click(cx.listener(|page, value, _, cx| {
-                    if page.use_discrete_gpu != *value {
-                        page.use_discrete_gpu = *value;
-                        page.backend_handle.send(MessageToBackend::SetInstanceLinuxWrapper {
-                            id: page.instance_id,
-                            linux_wrapper: page.get_linux_wrapper_configuration()
-                        });
-                        cx.notify();
-                    }
-                })))
-            .child(Checkbox::new("disable_gl_threaded_optimizations")
-                .label(t::instance::linux::disable_gl_threaded_optimizations())
-                .checked(self.disable_gl_threaded_optimizations)
-                .on_click(cx.listener(|page, value, _, cx| {
-                    if page.disable_gl_threaded_optimizations != *value {
-                        page.disable_gl_threaded_optimizations = *value;
-                        page.backend_handle.send(MessageToBackend::SetInstanceLinuxWrapper {
-                            id: page.instance_id,
-                            linux_wrapper: page.get_linux_wrapper_configuration()
-                        });
-                        cx.notify();
-                    }
-                })))
-        );
+        let panel = panel
+            .child(self.linux_toggle("use_mangohud", t::instance::linux::use_mangohud(), self.mangohud_available, self.use_mangohud, |page| &mut page.use_mangohud, cx))
+            .child(self.linux_toggle("use_gamemode", t::instance::linux::use_gamemode(), self.gamemode_available, self.use_gamemode, |page| &mut page.use_gamemode, cx))
+            .child(self.linux_toggle("use_discrete_gpu", t::instance::linux::use_discrete_gpu(), true, self.use_discrete_gpu, |page| &mut page.use_discrete_gpu, cx))
+            .child(self.linux_toggle("disable_gl_threaded_optimizations", t::instance::linux::disable_gl_threaded_optimizations(), true, self.disable_gl_threaded_optimizations, |page| &mut page.disable_gl_threaded_optimizations, cx));
 
-        let actions_content = v_flex()
-            .gap_4()
+        panel
+    }
+
+    #[cfg(target_os = "linux")]
+    fn linux_toggle(&self, id: &'static str, title: &'static str, available: bool, value: bool, field: fn(&mut Self) -> &mut bool, cx: &Context<Self>) -> Div {
+        setting_row(title, None, Switch::new(id)
+            .checked(value && available)
+            .disabled(!available)
+            .on_click(cx.listener(move |page, value, _, cx| {
+                if *field(page) != *value {
+                    *field(page) = *value;
+                    page.backend_handle.send(MessageToBackend::SetInstanceLinuxWrapper {
+                        id: page.instance_id,
+                        linux_wrapper: page.get_linux_wrapper_configuration()
+                    });
+                    cx.notify();
+                }
+            })), cx.theme())
+    }
+
+    fn send_system_libraries(&self) {
+        self.backend_handle.send(MessageToBackend::SetInstanceSystemLibraries {
+            id: self.instance_id,
+            system_libraries: self.get_system_libraries_configuration()
+        });
+    }
+
+    fn render_manage(&self, cx: &Context<Self>) -> Div {
+        let theme = cx.theme();
+
+        let relocate = Button::new("relocate").icon(UnluckyIcon::Folder).label(t::instance::settings_page::relocate()).on_click({
+            let instance = self.instance.clone();
+            let backend_handle = self.backend_handle.clone();
+            move |_: &ClickEvent, _, cx| {
+                let id = instance.read(cx).id;
+                let receiver = cx.prompt_for_paths(PathPromptOptions {
+                    files: false,
+                    directories: true,
+                    multiple: false,
+                    prompt: Some(t::instance::select_empty_directory().into()),
+                });
+                let backend_handle = backend_handle.clone();
+                cx.spawn(async move |_| {
+                    let Ok(Ok(Some(mut paths))) = receiver.await else {
+                        return;
+                    };
+                    if paths.is_empty() {
+                        return;
+                    }
+                    backend_handle.send(MessageToBackend::RelocateInstance { id, path: paths.swap_remove(0) });
+                }).detach();
+            }
+        });
+
+        let shortcut = Button::new("shortcut").label(t::instance::settings_page::create()).icon(UnluckyIcon::ExternalLink).on_click({
+            let instance = self.instance.clone();
+            let backend_handle = self.backend_handle.clone();
+            move |_: &ClickEvent, _, cx| {
+                let user_dirs = directories::UserDirs::new();
+                let directory = user_dirs.as_ref()
+                    .and_then(directories::UserDirs::desktop_dir).unwrap_or(Path::new("."));
+                let instance = instance.read(cx);
+                let id = instance.id;
+                let name = instance.name.clone();
+
+                #[cfg(target_os = "linux")]
+                let suggested_name = format!("{name}.desktop");
+                #[cfg(target_os = "windows")]
+                let suggested_name = format!("{name}.lnk");
+                #[cfg(target_os = "macos")]
+                let suggested_name = format!("{name}.app");
+
+                let receiver = cx.prompt_for_new_path(directory, Some(&suggested_name));
+                let backend_handle = backend_handle.clone();
+                cx.spawn(async move |_| {
+                    let Ok(Ok(Some(path))) = receiver.await else {
+                        return;
+                    };
+                    backend_handle.send(MessageToBackend::CreateInstanceShortcut { id, path });
+                }).detach();
+            }
+        });
+
+        let duplicate = Button::new("duplicate").label(t::instance::duplicate::action()).icon(UnluckyIcon::Copy).on_click({
+            let instance = self.instance.clone();
+            let instances = self.data.instances.clone();
+            let backend_handle = self.backend_handle.clone();
+            move |_: &ClickEvent, window, cx| {
+                let instance = instance.read(cx);
+                crate::modals::duplicate_instance::open_duplicate_instance(instance.id, instance.name.clone(), instances.clone(), backend_handle.clone(), window, cx);
+            }
+        });
+
+        let export = Button::new("export").label(t::instance::export::action()).icon(UnluckyIcon::Archive).on_click({
+            let instance = self.instance.clone();
+            let backend_handle = self.backend_handle.clone();
+            move |_: &ClickEvent, window, cx| {
+                let instance = instance.read(cx);
+                crate::modals::export_instance::open_export_instance(instance.id, instance.name.clone(), backend_handle.clone(), window, cx);
+            }
+        });
+
+        section::panel(theme)
+            .child(section::section_header(UnluckyIcon::HardDrive, t::instance::settings_page::manage(), None, theme))
+            .child(v_flex()
+                .w_full()
+                .gap_1()
+                .child(setting_row(t::instance::settings_page::folder(), Some(t::instance::settings_page::folder_desc()), relocate, theme))
+                .child(div().w_full().text_sm().text_color(theme.muted_foreground).child(self.instance_root_label.clone())))
+            .child(setting_row(t::instance::settings_page::shortcut(), Some(t::instance::settings_page::shortcut_desc()), shortcut, theme))
+            .child(setting_row(t::instance::settings_page::duplicate(), Some(t::instance::settings_page::duplicate_desc()), duplicate, theme))
+            .child(setting_row(t::instance::settings_page::export(), Some(t::instance::settings_page::export_desc()), export, theme))
+    }
+
+    fn render_danger(&self, cx: &Context<Self>) -> Div {
+        let theme = cx.theme();
+
+        let delete = Button::new("delete").label(t::instance::settings_page::delete()).icon(UnluckyIcon::Trash2).danger().on_click({
+            let instance = self.instance.clone();
+            let backend_handle = self.backend_handle.clone();
+            move |click: &ClickEvent, window, cx| {
+                let instance = instance.read(cx);
+                let id = instance.id;
+                let name = instance.name.clone();
+
+                if InterfaceConfig::get(cx).quick_delete_instance && click.modifiers().shift {
+                    backend_handle.send(MessageToBackend::DeleteInstance { id });
+                } else {
+                    crate::modals::delete_instance::open_delete_instance(id, name, backend_handle.clone(), window, cx);
+                }
+            }
+        });
+
+        section::panel(theme)
+            .border_color(theme.danger.opacity(0.45))
+            .child(h_flex()
+                .w_full()
+                .gap_6()
+                .child(v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_0p5()
+                    .child(div().font_medium().child(t::instance::delete()))
+                    .child(div().text_sm().text_color(theme.muted_foreground).child(t::instance::settings_page::delete_desc())))
+                .child(div().flex_none().child(delete)))
+    }
+}
+
+impl Render for InstanceSettingsSubpage {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let identity = self.render_identity(cx);
+
+        div()
             .size_full()
             .overflow_y_scrollbar()
-            .child(crate::labelled(
-                t::instance::folder(),
-                self.instance_root_label.button("relocate").on_click({
-                    let instance = self.instance.clone();
-                    let backend_handle = self.backend_handle.clone();
-                    move |_: &ClickEvent, _, cx| {
-                        let instance = instance.read(cx);
-                        let id = instance.id;
-
-                        let receiver = cx.prompt_for_paths(PathPromptOptions {
-                            files: false,
-                            directories: true,
-                            multiple: false,
-                            prompt: Some(t::instance::select_empty_directory().into()),
-                        });
-                        let backend_handle = backend_handle.clone();
-                        cx.spawn(async move |_| {
-                            let Ok(Ok(Some(mut paths))) = receiver.await else {
-                                return;
-                            };
-                            if paths.is_empty() {
-                                return;
-                            }
-                            backend_handle.send(MessageToBackend::RelocateInstance { id, path: paths.swap_remove(0) });
-                        }).detach();
-                    }
-                })
-            ))
-            .child(Button::new("shortcut").label(t::instance::create_shortcut()).icon(UnluckyIcon::ExternalLink).overflow_x_hidden().success().on_click({
-                let instance = self.instance.clone();
-                let backend_handle = self.backend_handle.clone();
-                move |_: &ClickEvent, _, cx| {
-                    let user_dirs = directories::UserDirs::new();
-                    let directory = user_dirs.as_ref()
-                        .and_then(directories::UserDirs::desktop_dir).unwrap_or(Path::new("."));
-                    let instance = instance.read(cx);
-                    let id = instance.id;
-                    let name = instance.name.clone();
-
-                    #[cfg(target_os = "linux")]
-                    let suggested_name = format!("{name}.desktop");
-                    #[cfg(target_os = "windows")]
-                    let suggested_name = format!("{name}.lnk");
-                    #[cfg(target_os = "macos")]
-                    let suggested_name = format!("{name}.app");
-
-                    let receiver = cx.prompt_for_new_path(directory, Some(&suggested_name));
-                    let backend_handle = backend_handle.clone();
-                    cx.spawn(async move |_| {
-                        let Ok(Ok(Some(path))) = receiver.await else {
-                            return;
-                        };
-                        backend_handle.send(MessageToBackend::CreateInstanceShortcut { id, path });
-                    }).detach();
-                }
-            }))
-            .child(Button::new("duplicate")
-                .label(t::instance::duplicate::action())
-                .icon(UnluckyIcon::Copy)
-                .overflow_x_hidden()
-                .on_click({
-                    let instance = self.instance.clone();
-                    let instances = self.data.instances.clone();
-                    let backend_handle = self.backend_handle.clone();
-                    move |_: &ClickEvent, window, cx| {
-                        let instance = instance.read(cx);
-                        crate::modals::duplicate_instance::open_duplicate_instance(instance.id, instance.name.clone(), instances.clone(), backend_handle.clone(), window, cx);
-                    }
-                })
-            )
-            .child(Button::new("export")
-                .label(t::instance::export::action())
-                .icon(UnluckyIcon::Archive)
-                .overflow_x_hidden()
-                .on_click({
-                    let instance = self.instance.clone();
-                    let backend_handle = self.backend_handle.clone();
-                    move |_: &ClickEvent, window, cx| {
-                        let instance = instance.read(cx);
-                        crate::modals::export_instance::open_export_instance(instance.id, instance.name.clone(), backend_handle.clone(), window, cx);
-                    }
-                })
-            )
-            .child(Button::new("delete").label(t::instance::delete()).icon(UnluckyIcon::Trash2).overflow_x_hidden().danger().on_click({
-                let instance = self.instance.clone();
-                let backend_handle = self.backend_handle.clone();
-                move |click: &ClickEvent, window, cx| {
-                    let instance = instance.read(cx);
-                    let id = instance.id;
-                    let name = instance.name.clone();
-
-                    if InterfaceConfig::get(cx).quick_delete_instance && click.modifiers().shift {
-                        backend_handle.send(bridge::message::MessageToBackend::DeleteInstance {
-                            id
-                        });
-                    } else {
-                        crate::modals::delete_instance::open_delete_instance(id, name, backend_handle.clone(), window, cx);
-                    }
-
-                }
-            }));
-
-        let sections = HorizontalSections::new()
-            .size_full()
-            .p_4()
-            .gap_8()
-            .child(basic_content)
-            .child(runtime_content)
-            .child(actions_content);
-
-        v_flex()
-            .p_4()
-            .size_full()
-            .child(header)
-            .child(div()
-                .size_full()
-                .border_1()
-                .rounded(theme_radius)
-                .border_color(theme_border)
-                .child(sections)
-            )
+            .child(v_flex()
+                .w_full()
+                .max_w(px(960.))
+                .mx_auto()
+                .p_4()
+                .gap_4()
+                .child(identity)
+                .child(self.render_game(cx))
+                .child(self.render_performance(cx))
+                .child(self.render_behaviour(cx))
+                .child(self.render_advanced(cx))
+                .child(self.render_manage(cx))
+                .child(self.render_danger(cx)))
     }
 }

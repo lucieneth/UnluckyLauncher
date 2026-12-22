@@ -3,7 +3,7 @@ use std::sync::Arc;
 use bridge::message::EmbeddedOrRaw;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    button::{Button, ButtonVariants}, v_flex, Icon, Sizable, WindowExt
+    button::Button, v_flex, Icon, Sizable, WindowExt
 };
 use parking_lot::RwLock;
 
@@ -19,7 +19,7 @@ pub fn open_select_icon(
     window.open_dialog(cx, move |dialog, _, _| {
         let icons = ICONS.iter().enumerate().map(|(index, icon)| {
             let icon = *icon;
-            Button::new(index).success().icon(Icon::default().path(icon)).with_size(px(64.0)).on_click({
+            Button::new(index).icon(Icon::default().path(icon)).with_size(px(64.0)).on_click({
                 let selected = selected.clone();
                 move |_, window, cx| {
                     if let Some(selected) = selected.write().take() {
@@ -41,7 +41,7 @@ pub fn open_select_icon(
         let content = v_flex()
             .size_full()
             .gap_2()
-            .child(Button::new("custom_icon").success().label(t::common::custom_icon()).icon(UnluckyIcon::File).on_click({
+            .child(Button::new("custom_icon").label(t::common::custom_icon()).icon(UnluckyIcon::File).on_click({
                 let selected = selected.clone();
                 let select_file_task = select_file_task.clone();
                 move |_, window, cx| {

@@ -5,7 +5,7 @@ use bridge::{
 };
 use gpui::{prelude::*, *};
 use gpui_component::{
-    button::{Button, ButtonVariants}, h_flex, select::{Select, SelectEvent, SelectState}, spinner::Spinner, v_flex, ActiveTheme as _, Sizable
+    button::Button, h_flex, select::{Select, SelectEvent, SelectState}, spinner::Spinner, v_flex, ActiveTheme as _, Sizable
 };
 
 use crate::{component::{named_dropdown::{DropdownName, NamedDropdown, NamedDropdownItem}, readonly_text_field::{ReadonlyTextField, ReadonlyTextFieldWithControls}}, entity::instance::InstanceEntry, icon::UnluckyIcon, root};
@@ -172,18 +172,25 @@ impl Render for InstanceLogsSubpage {
 
         let mut header = h_flex()
             .gap_3()
-            .mb_1()
-            .ml_1()
-            .child(div().text_lg().child(t::instance::logs::title()));
+            .mb_3()
+            .child(div().font_family(crate::interface_config::HEADING_FONT).font_weight(FontWeight::BOLD).text_lg().child(t::instance::logs::title()));
 
         let mut content = div()
-            .size_full()
-            .border_1()
-            .rounded(theme.radius)
-            .border_color(theme.border);
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .rounded(theme.radius_lg)
+            .when(!self.no_available_logs, |this| this
+                .overflow_hidden()
+                .bg(theme.popover.opacity(0.8))
+                .border_1()
+                .border_color(theme.border));
 
         if self.no_available_logs {
-            content = content.child(h_flex().justify_center().size_full().text_lg().child(t::instance::logs::none()));
+            content = content.child(h_flex().justify_center().items_center().size_full().p_6().child(
+                crate::component::empty_state::EmptyState::new(crate::icon::UnluckyIcon::Scroll, t::instance::logs::none())
+                    .hint(t::empty::logs_hint()),
+            ));
         } else {
             if let Some(available_logs) = self.available_logs.as_ref() {
                 header = header.child(Select::new(&available_logs).small().mt_0p5().placeholder(t::instance::logs::select_file()));
@@ -203,7 +210,7 @@ impl Render for InstanceLogsSubpage {
         }
 
         if let Some(clean_old_logs_text) = self.clean_old_logs_text.clone() {
-            header = header.child(Button::new("cleanold").label(clean_old_logs_text).success().compact().small().on_click({
+            header = header.child(Button::new("cleanold").label(clean_old_logs_text).compact().small().on_click({
                 let backend_handle = self.backend_handle.clone();
                 let instance = self.instance.clone();
                 cx.listener(move |this, _, window, cx| {
@@ -213,7 +220,7 @@ impl Render for InstanceLogsSubpage {
             }));
         }
 
-        v_flex().p_4().size_full().child(header).child(content)
+        v_flex().px_6().pt_5().pb_4().size_full().child(header).child(content)
     }
 }
 

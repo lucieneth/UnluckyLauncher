@@ -8,10 +8,11 @@ use bridge::{
 };
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Colorize, Disableable, IndexPath, Sizable, Theme, button::{Button, ButtonVariants}, h_flex, list::{List, ListDelegate, ListItem, ListState}, v_flex
+    ActiveTheme as _, Colorize, Disableable, IndexPath, Sizable, button::{Button, ButtonVariants}, h_flex, list::{ListDelegate, ListState}, v_flex
 };
 
 use crate::{
+    component::{card_row::{CARD_ROW, CardRow, card_list, inner_radius}, section::section_header},
     entity::{DataEntities, instance::InstanceEntry}, icon::UnluckyIcon, interface_config::InterfaceConfig, png_render_cache, root,
 };
 
@@ -113,7 +114,8 @@ impl Render for InstanceQuickplaySubpage {
     fn render(&mut self, _window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
         let theme = cx.theme();
         let instance = self.instance.read(cx);
-        let playtime = instance.playtime;
+        let worlds = instance.worlds.read(cx).as_ref().map(|worlds| worlds.len());
+        let servers = instance.servers.read(cx).as_ref().map(|servers| servers.len());
         let instance_id = instance.id;
 
         self.worlds_state.set_observed();
@@ -128,74 +130,26 @@ impl Render for InstanceQuickplaySubpage {
                 .send_with_serial(MessageToBackend::RequestLoadServers { id: instance_id }, &self.servers_serial);
         }
 
-        let worlds_header = div().mb_1().ml_1().text_lg().child(t::instance::worlds());
-        let servers_header = div().mb_1().ml_1().text_lg().child(t::instance::servers());
-        let total_playtime = format_playtime(playtime.total_secs);
-        let current_session = if playtime.current_session_secs > 0 {
-            format_playtime(playtime.current_session_secs)
-        } else {
-            t::instance::current_session::not_running().into()
-        };
+        let column = |icon, title: SharedString, count: Option<usize>| v_flex()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .gap_3()
+            .child(section_header(icon, title, count.filter(|count| *count > 0), theme));
 
-        v_flex()
-            .p_4()
-            .gap_4()
+        h_flex()
+            .px_6()
+            .pt_5()
+            .gap_6()
             .size_full()
-            .child(
-                h_flex()
-                    .gap_4()
-                    .child(card(
-                        t::instance::current_session(),
-                        current_session.into(),
-                        theme,
-                    ))
-                    .child(card(
-                        t::instance::total_playtime(),
-                        total_playtime,
-                        theme,
-                    )),
-            )
-            .child(
-                h_flex()
-                    .size_full()
-                    .gap_4()
-                    .child(
-                        v_flex().size_full().child(worlds_header).child(
-                            v_flex()
-                                .text_base()
-                                .size_full()
-                                .border_1()
-                                .rounded(theme.radius)
-                                .border_color(theme.border)
-                                .child(List::new(&self.world_list).search_placeholder(t::common::search())),
-                        ),
-                    )
-                    .child(
-                        v_flex().size_full().child(servers_header).child(
-                            v_flex()
-                                .text_base()
-                                .size_full()
-                                .border_1()
-                                .rounded(theme.radius)
-                                .border_color(theme.border)
-                                .child(List::new(&self.server_list).search_placeholder(t::common::search())),
-                        ),
-                    ),
-            )
+            .items_start()
+            .child(column(UnluckyIcon::Globe, t::instance::worlds().into(), worlds)
+                .child(div().flex_1().min_h_0().child(
+                    card_list(&self.world_list, cx))))
+            .child(column(UnluckyIcon::Server, t::instance::servers().into(), servers)
+                .child(div().flex_1().min_h_0().child(
+                    card_list(&self.server_list, cx))))
     }
-}
-
-fn card(label: impl Into<SharedString>, value: SharedString, theme: &Theme) -> Div {
-    v_flex()
-        .gap_1()
-        .px_3()
-        .py_2()
-        .min_w_40()
-        .border_1()
-        .border_color(theme.border)
-        .rounded(theme.radius)
-        .child(div().text_sm().text_color(theme.muted_foreground).child(label.into()))
-        .child(div().text_lg().child(value))
 }
 
 pub(crate) fn format_playtime(total_secs: u64) -> SharedString {
@@ -222,7 +176,7 @@ pub struct WorldsListDelegate {
 }
 
 impl ListDelegate for WorldsListDelegate {
-    type Item = ListItem;
+    type Item = CardRow;
 
     fn items_count(&self, _section: usize, _cx: &App) -> usize {
         self.searched.len()
@@ -254,14 +208,12 @@ impl ListDelegate for WorldsListDelegate {
             gpui::img(ImageSource::Resource(Resource::Embedded("images/default_world.png".into())))
         };
 
-        let description = v_flex().child(SharedString::from(summary.title.clone())).child(
-            div()
-                .text_color(Hsla {
-                    h: 0.0,
-                    s: 0.0,
-                    l: 0.5,
-                    a: 1.0,
-                })
+        let description = v_flex().flex_1().min_w_0().gap_0p5()
+            .child(div().truncate().font_weight(FontWeight::SEMIBOLD).child(crate::component::section_code_text(&summary.title, false, cx.theme())))
+            .child(div()
+                .truncate()
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
                 .child(SharedString::from(summary.subtitle.clone())),
         );
 
@@ -269,26 +221,19 @@ impl ListDelegate for WorldsListDelegate {
         let name = self.name.clone();
         let data = self.data.clone();
         let target = summary.relative_path.file_name().unwrap_or_default().to_owned();
-        let item = ListItem::new(ix).p_1().child(
-            h_flex()
-                .gap_1()
-                .child(
-                    div()
-                        .child(Button::new(ix).primary().icon(UnluckyIcon::Play).on_click(move |_, window, cx| {
-                            root::start_instance(
-                                id,
-                                name.clone(),
-                                Some(QuickPlayLaunch::Singleplayer(target.clone().into())),
-                                &data,
-                                window,
-                                cx,
-                            );
-                        }))
-                        .px_2(),
-                )
-                .child(icon.size_16().min_w_16().min_h_16())
-                .child(description),
-        );
+        let item = CardRow::new(ix)
+            .child(icon.size_12().min_w_12().min_h_12().rounded(inner_radius(cx.theme(), px(8.))))
+            .child(description)
+            .child(Button::new(ix).primary().icon(UnluckyIcon::Play).on_click(move |_, window, cx| {
+                root::start_instance(
+                    id,
+                    name.clone(),
+                    Some(QuickPlayLaunch::Singleplayer(target.clone().into())),
+                    &data,
+                    window,
+                    cx,
+                );
+            }));
 
         Some(item)
     }
@@ -314,7 +259,7 @@ pub struct ServersListDelegate {
 }
 
 impl ListDelegate for ServersListDelegate {
-    type Item = ListItem;
+    type Item = CardRow;
 
     fn items_count(&self, _section: usize, _cx: &App) -> usize {
         self.searched.len()
@@ -358,17 +303,19 @@ impl ListDelegate for ServersListDelegate {
         };
         let theme = cx.theme();
         let description = v_flex()
+            .flex_1()
             .min_w_0()
-            .w(px(542.0))
-            .max_w(px(542.0))
-            .gap_2()
-            .line_height(rems(1.0))
+            .gap_0p5()
+            .line_height(rems(1.35))
             .overflow_x_hidden()
             .child(h_flex()
                 .gap_2()
-                .child(SharedString::from(summary.name.clone()))
+                .child(div().flex_none().max_w(relative(0.6)).truncate().font_weight(FontWeight::SEMIBOLD).child(SharedString::from(summary.name.clone())))
                 .child(div()
                     .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_sm()
                     .text_color(theme.muted_foreground)
                     .child(ip_text))
                 .when_some(summary.status.as_ref(), |this, status| {
@@ -397,24 +344,29 @@ impl ListDelegate for ServersListDelegate {
 
                     this.child(div().text_color(color).child(format!("{}ms", millis)))
                 })
-                .when(summary.status.is_none() && summary.pinging, |this| {
-                    this.child(t::instance::quickplay::pinging())
-                })
             )
+            .when(summary.status.is_none() && summary.pinging, |this| {
+                this.child(div()
+                    .truncate()
+                    .text_sm()
+                    .text_color(theme.muted_foreground)
+                    .child(t::instance::quickplay::pinging()))
+            })
             .when_some(summary.status.as_ref(), |this, status| {
                 this.child(div()
                     .whitespace_nowrap()
                     .line_clamp(2)
                     .h(rems(2.0))
+                    .line_height(rems(1.0))
                     .text_2xl()
                     .font_family("Minecraft Default")
                     .child(crate::component::create_styled_text(&status.description, false)))
             })
             .when(summary.status.is_none() && !summary.pinging, |this| {
                 this.child(div()
-                    .whitespace_nowrap()
+                    .truncate()
+                    .text_sm()
                     .text_color(theme.danger)
-                    .h(rems(2.0))
                     .child(t::instance::quickplay::unable_to_get_status()))
             });
 
@@ -426,7 +378,8 @@ impl ListDelegate for ServersListDelegate {
 
         let move_up = Button::new(("server-up", row_index))
             .compact()
-            .small()
+            .xsmall()
+            .ghost()
             .icon(UnluckyIcon::ArrowUp)
             .disabled(!can_reorder || row_index == 0)
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -439,7 +392,8 @@ impl ListDelegate for ServersListDelegate {
 
         let move_down = Button::new(("server-down", row_index))
             .compact()
-            .small()
+            .xsmall()
+            .ghost()
             .icon(UnluckyIcon::ArrowDown)
             .disabled(!can_reorder || row_index + 1 >= self.searched.len())
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -450,34 +404,25 @@ impl ListDelegate for ServersListDelegate {
                 delegate.reorder_servers(row_index, row_index + 1, cx);
             }));
 
-        let item = ListItem::new(ix)
-            .p_1()
-            .child(
-                h_flex()
-                    .gap_1()
-                    .child(
-                        div()
-                            .child(Button::new(ix).primary().icon(UnluckyIcon::Play).on_click(move |_, window, cx| {
-                                root::start_instance(
-                                    id,
-                                    name.clone(),
-                                    Some(QuickPlayLaunch::Multiplayer(target.clone())),
-                                    &data,
-                                    window,
-                                    cx,
-                                );
-                            }))
-                            .px_2(),
-                    )
-                    .child(icon.size_16().min_w_16().min_h_16())
-                    .child(description)
-                    .child(v_flex()
-                        .gap_1()
-                        .child(move_up)
-                        .child(move_down)
-                        .px_2(),
-                    ),
-            );
+        let item = CardRow::new(ix)
+            .child(icon.size_12().min_w_12().min_h_12().rounded(inner_radius(cx.theme(), px(8.))))
+            .child(description)
+            .child(v_flex()
+                .flex_none()
+                .opacity(0.)
+                .group_hover(CARD_ROW, |this| this.opacity(1.))
+                .child(move_up)
+                .child(move_down))
+            .child(Button::new(ix).primary().icon(UnluckyIcon::Play).on_click(move |_, window, cx| {
+                root::start_instance(
+                    id,
+                    name.clone(),
+                    Some(QuickPlayLaunch::Multiplayer(target.clone())),
+                    &data,
+                    window,
+                    cx,
+                );
+            }));
 
         Some(item)
     }

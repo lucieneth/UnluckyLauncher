@@ -15,7 +15,7 @@ use rustc_hash::FxHashSet;
 use schema::quickplay::QuickplayPreset;
 use ustr::Ustr;
 
-use crate::{Backwards, CloseWindow, Confirm, Dismiss, Forwards, OpenPalette, OpenSettings, entity::{DataEntities, instance::InstanceEntries}, game_output::{GameOutput, GameOutputRoot}, interface_config::{InterfaceConfig, LiveGameOutputDisplay}, modals, pages::instance::instance_page::InstanceSubpageType, ui::{LauncherUI, PageType}};
+use crate::{Backwards, CloseWindow, Confirm, Dismiss, Forwards, OpenPalette, OpenSettings, ToggleSidebar, entity::{DataEntities, instance::InstanceEntries}, game_output::{GameOutput, GameOutputRoot}, interface_config::{InterfaceConfig, LiveGameOutputDisplay}, modals, pages::instance::instance_page::InstanceSubpageType, ui::{LauncherUI, PageType}};
 
 pub struct LauncherRootGlobal {
     pub root: Entity<LauncherRoot>,
@@ -97,6 +97,12 @@ impl Render for LauncherRoot {
                 let data = self.data.clone();
                 move |_: &OpenPalette, window, cx| {
                     crate::component::palette::open(&data, window, cx);
+                }
+            })
+            .on_action({
+                let ui = self.ui.clone();
+                move |_: &ToggleSidebar, _, cx| {
+                    ui.update(cx, |ui, cx| ui.toggle_sidebar(cx));
                 }
             })
             .on_action({

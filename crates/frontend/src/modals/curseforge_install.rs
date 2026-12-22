@@ -326,7 +326,7 @@ impl InstallDialog {
                     dialog.install_dependencies = *value;
                 })))
             })
-            .child(Button::new("install").success().label(t::instance::content::install::label()).on_click(cx.listener(
+            .child(Button::new("install").primary().label(t::instance::content::install::label()).on_click(cx.listener(
                 move |this, _, window, cx| {
                     let content_folder = match this.project_type {
                         CurseforgeClassId::Mod => bridge::instance::ContentFolder::Mods,
@@ -334,13 +334,13 @@ impl InstallDialog {
                         CurseforgeClassId::Resourcepack => bridge::instance::ContentFolder::ResourcePacks,
                         CurseforgeClassId::Shader => bridge::instance::ContentFolder::Shaders,
                         _ => {
-                            window.push_notification((NotificationType::Error, t::instance::content::install::unable_install_other()), cx);
+                            crate::notifications::notify(window, NotificationType::Error, t::instance::content::install::unable_install_other(), cx);
                             return;
                         },
                     };
 
                     let Some(relative_path_in_content_folder) = SafePath::new(&*selected_file.file_name) else {
-                        window.push_notification((NotificationType::Error, t::instance::content::install::invalid_filename()), cx);
+                        crate::notifications::notify(window, NotificationType::Error, t::instance::content::install::invalid_filename(), cx);
                         return;
                     };
                     let path = InstancePath::InContentFolder {
@@ -385,19 +385,19 @@ impl InstallDialog {
                         .find(|hash| hash.algo == 1).map(|hash| hash.value.clone());
 
                     let Some(sha1) = sha1 else {
-                        window.push_notification((NotificationType::Error, t::instance::content::install::missing_sha1_hash()), cx);
+                        crate::notifications::notify(window, NotificationType::Error, t::instance::content::install::missing_sha1_hash(), cx);
                         return;
                     };
 
                     let mut hash = [0u8; 20];
                     let Ok(_) = hex::decode_to_slice(&*sha1, &mut hash) else {
                         let warning = t::instance::content::install::file_invalid_sha1(&selected_file.file_name, &sha1);
-                        window.push_notification((NotificationType::Error, SharedString::new(warning)), cx);
+                        crate::notifications::notify(window, NotificationType::Error, SharedString::new(warning), cx);
                         return;
                     };
 
                     let Some(download_url) = selected_file.download_url.clone() else {
-                        window.push_notification((NotificationType::Error, t::instance::content::install::no_third_party_downloads()), cx);
+                        crate::notifications::notify(window, NotificationType::Error, t::instance::content::install::no_third_party_downloads(), cx);
                         return;
                     };
 
@@ -462,7 +462,7 @@ impl InstallDialog {
                             }),
                     )
                     .when_some(selected_instance, |dialog, instance| {
-                        dialog.child(Button::new("instance").success().h_full().label(t::instance::content::install::add_to_instance()).on_click(
+                        dialog.child(Button::new("instance").primary().h_full().label(t::instance::content::install::add_to_instance()).on_click(
                             cx.listener(move |this, _, _, _| {
                                 this.target = Some(InstallTarget::Instance(instance.id));
                                 this.fixed_minecraft_version = Some(instance.configuration.minecraft_version.as_str());
@@ -474,7 +474,7 @@ impl InstallDialog {
 
                 content.child(button_and_dropdown).child(format!("— {} —", t::common::or_upper()))
             })
-            .child(Button::new("create").success().label(create_instance_label).on_click(cx.listener(
+            .child(Button::new("create").primary().label(create_instance_label).on_click(cx.listener(
                 |this, _, _, _| {
                     this.target = Some(InstallTarget::NewInstance {
                         name: None,

@@ -1,18 +1,19 @@
 use std::{path::{Path, PathBuf}, sync::Arc};
 
 use bridge::{
-    handle::BackendHandle, install::{ContentDownload, ContentInstall, ContentInstallFile, ContentInstallPath, InstallTarget}, instance::{ContentFolder, InstanceContentSummary, InstanceID}, safe_path::SafePath
+    handle::BackendHandle, install::{ContentDownload, ContentInstall, ContentInstallFile, ContentInstallPath, InstallTarget}, instance::{ContentFolder, ContentUpdateStatus, InstanceContentSummary, InstanceID}, safe_path::SafePath
 };
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, IndexPath, Sizable, WindowExt, button::{Button, ButtonVariants, DropdownButton}, h_flex, input::SelectAll, list::{List, ListState}, menu::PopupMenuItem, notification::{Notification, NotificationType}, select::{Select, SelectEvent, SelectState}, switch::Switch, v_flex
+    ActiveTheme as _, Icon, IndexPath, Sizable, Theme, button::{Button, ButtonVariants, DropdownButton}, h_flex, input::SelectAll, list::ListState, menu::PopupMenuItem, notification::NotificationType, select::{Select, SelectEvent, SelectState}, switch::Switch, v_flex
 };
 use parking_lot::Mutex;
 use rustc_hash::FxHashSet;
 use schema::{content::{ContentInstallReason, ContentSource}, curseforge::CurseforgeClassId, loader::Loader, modrinth::ModrinthProjectType};
 use ustr::Ustr;
 
-use crate::{component::{content_list::ContentListDelegate, named_dropdown::{NamedDropdown, NamedDropdownItem}}, entity::{DataEntities, instance::{ContentStates, InstanceEntry}}, interface_config::{InstanceContentSortKey, InterfaceConfig, PreferredAddContentSource}, root, ui::PageType};
+use crate::icon::UnluckyIcon;
+use crate::{component::{card_row::card_list, content_list::ContentListDelegate, named_dropdown::{NamedDropdown, NamedDropdownItem}}, entity::{DataEntities, instance::{ContentStates, InstanceEntry}}, interface_config::{InstanceContentSortKey, InterfaceConfig, PreferredAddContentSource}, root, ui::PageType};
 
 pub struct InstanceContentSubpage {
     content_type: ContentType,
@@ -27,8 +28,7 @@ pub struct InstanceContentSubpage {
     content: Entity<Option<Arc<[InstanceContentSummary]>>>,
     sort_dropdown: Entity<SelectState<NamedDropdown<InstanceContentSortKey>>>,
 
-    needs_update_check: bool,
-    update_count: usize,
+    update_summary: UpdateSummary,
 
     _add_from_file_task: Option<Task<()>>,
 }
@@ -162,11 +162,11 @@ impl InstanceContentSubpage {
         let updating = Arc::new(Mutex::new(FxHashSet::default()));
         let mut content_list_delegate = ContentListDelegate::new(instance_id, data, instance_loader, instance_version, sort_key, enabled_first, updating.clone());
 
-        let (needs_update_check, update_count) = if let Some(new_content) = content.read(cx) {
+        let update_summary = if let Some(new_content) = content.read(cx) {
             content_list_delegate.set_content(new_content);
-            calculate_update_count(instance_loader, instance_version, new_content)
+            UpdateSummary::new(instance_loader, instance_version, new_content)
         } else {
-            (false, 0)
+            UpdateSummary::default()
         };
 
         let sort_dropdown = cx.new(|cx| {
@@ -184,9 +184,7 @@ impl InstanceContentSubpage {
 
         cx.observe(&content, |page, content, cx| {
             if let Some(new_content) = content.read(cx) {
-                let (needs_update_check, update_count) = calculate_update_count(page.instance_loader, page.instance_version, new_content);
-                page.needs_update_check = needs_update_check;
-                page.update_count = update_count;
+                page.update_summary = UpdateSummary::new(page.instance_loader, page.instance_version, new_content);
             }
 
             page.content_list.update(cx, |list, cx| {
@@ -238,8 +236,7 @@ impl InstanceContentSubpage {
             updating,
             content,
             sort_dropdown,
-            needs_update_check,
-            update_count,
+            update_summary,
             _add_from_file_task: None,
         }
     }
@@ -266,27 +263,50 @@ impl InstanceContentSubpage {
     }
 }
 
-fn calculate_update_count(loader: Loader, version: Ustr, content: &Arc<[InstanceContentSummary]>) -> (bool, usize) {
-    let mut update_count = 0;
+#[derive(Clone, Copy, Default)]
+struct UpdateSummary {
+    unchecked: usize,
+    updates: usize,
+    up_to_date: usize,
+    problems: usize,
+}
 
-    for content in content.iter() {
-        let status = content.update.status_if_matches(loader, version.as_str());
-        match status {
-            bridge::instance::ContentUpdateStatus::Unknown => {
-                return (true, 0);
-            },
-            bridge::instance::ContentUpdateStatus::Modrinth | bridge::instance::ContentUpdateStatus::Curseforge => {
-                update_count += 1;
-            },
-            _ => {},
+impl UpdateSummary {
+    fn new(loader: Loader, version: Ustr, content: &[InstanceContentSummary]) -> Self {
+        let mut summary = Self::default();
+        for content in content {
+            match content.update.status_if_matches(loader, version.as_str()) {
+                ContentUpdateStatus::Unknown => summary.unchecked += 1,
+                ContentUpdateStatus::Modrinth | ContentUpdateStatus::Curseforge => summary.updates += 1,
+                ContentUpdateStatus::AlreadyUpToDate => summary.up_to_date += 1,
+                ContentUpdateStatus::ErrorNotFound | ContentUpdateStatus::ErrorInvalidHash => summary.problems += 1,
+                ContentUpdateStatus::ManualInstall => {},
+            }
         }
+        summary
     }
 
-    (false, update_count)
+    fn render(self, compact: bool, theme: &Theme) -> impl IntoElement {
+        let part = |icon, color: Hsla, count: usize, text: String| h_flex()
+            .gap_1p5()
+            .flex_none()
+            .child(Icon::new(icon).small().text_color(color))
+            .child(if compact { count.to_string() } else { text });
+        h_flex()
+            .gap_4()
+            .text_sm()
+            .text_color(theme.muted_foreground)
+            .when(self.up_to_date > 0, |this| this.child(
+                part(UnluckyIcon::CircleCheck, theme.success, self.up_to_date, t::instance::content::status::count_up_to_date(self.up_to_date).to_string())))
+            .when(self.unchecked > 0, |this| this.child(
+                part(UnluckyIcon::RefreshCcw, theme.muted_foreground, self.unchecked, t::instance::content::status::count_unchecked(self.unchecked).to_string())))
+            .when(self.problems > 0, |this| this.child(
+                part(UnluckyIcon::TriangleAlert, theme.warning, self.problems, t::instance::content::status::count_problems(self.problems).to_string())))
+    }
 }
 
 impl Render for InstanceContentSubpage {
-    fn render(&mut self, _window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+    fn render(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
         let (source, sort_enabled_first) = {
             let config = InterfaceConfig::get(cx);
             (config.preferred_add_content_source, self.content_type.sort_enabled_first(config))
@@ -296,36 +316,51 @@ impl Render for InstanceContentSubpage {
 
         let self_entity = cx.entity();
         let header = h_flex()
-            .gap_3()
-            .mb_1()
-            .ml_1()
-            .child(div().text_lg().child(self.content_type.title()))
-            .child(Button::new("update_check").label(t::instance::content::update::check::label(false)).success().compact().small().on_click({
+            .gap_2()
+            .mb_4()
+            .child(div().font_family(crate::interface_config::HEADING_FONT).font_weight(FontWeight::BOLD).text_lg().child(self.content_type.title()))
+            .child(div().w_1())
+            .child(self.update_summary.render(window.viewport_size().width < px(1360.), cx.theme()))
+            .child(div().flex_1())
+            .child(Button::new("update_check").label(t::instance::content::status::check()).icon(UnluckyIcon::RefreshCcw).on_click({
                 let backend_handle = self.backend_handle.clone();
                 let instance_id = self.instance;
                 move |_, window, cx| {
                     crate::root::start_update_check(instance_id, &backend_handle, window, cx);
                 }
             }))
+            .when(self.update_summary.updates > 0, |this| {
+                this.child(Button::new("update_all")
+                    .label(t::instance::content::status::update_all(self.update_summary.updates))
+                    .icon(UnluckyIcon::Download)
+                    .on_click({
+                        cx.listener(move |page, _, window, cx| {
+                            if let Some(content) = page.content.read(cx).clone() {
+                                let mods = content.iter().filter_map(|summary| {
+                                    summary.update.can_update(page.instance_loader, page.instance_version.as_str())
+                                        .then_some((summary.id, summary.filename_hash))
+                                });
+                                crate::root::update_mods(page.instance, mods, &page.updating, &page.backend_handle, window, cx);
+                                page.content_list.update(cx, |_, cx| cx.notify());
+                            }
+                        })
+                    }))
+            })
             .child(DropdownButton::new("addcontent")
-                .success()
-                .small()
+                .primary()
                 .button(match source {
                     PreferredAddContentSource::Modrinth => {
                         Button::new("addmr")
-                            .compact()
                             .label(t::instance::content::install::from_modrinth())
                             .on_click(cx.listener(InstanceContentSubpage::add_from_modrinth))
                     },
                     PreferredAddContentSource::CurseForge => {
                         Button::new("addcf")
-                            .compact()
                             .label(t::instance::content::install::from_curseforge())
                             .on_click(cx.listener(InstanceContentSubpage::add_from_curseforge))
                     },
                     PreferredAddContentSource::File => {
                         Button::new("addfile")
-                            .compact()
                             .label(t::instance::content::install::from_file())
                             .on_click(cx.listener(InstanceContentSubpage::add_from_file))
                     },
@@ -339,30 +374,7 @@ impl Render for InstanceContentSubpage {
                             .on_click(window.listener_for(&self_entity, InstanceContentSubpage::add_from_file));
 
                     this.item(mr).item(cf).item(file)
-                }))
-            .when(!self.needs_update_check && self.update_count > 0, |this| {
-                this.child(Button::new("update_all")
-                    .label(match self.content_type {
-                        ContentType::Mods => t::instance::content::update_all_mods(self.update_count),
-                        ContentType::ResourcePacks => t::instance::content::update_all_resourcepacks(self.update_count),
-                        ContentType::Shaders => t::instance::content::update_all_shaders(self.update_count),
-                    })
-                    .success()
-                    .compact()
-                    .small()
-                    .on_click({
-                        cx.listener(move |page, _, window, cx| {
-                            if let Some(content) = page.content.read(cx).clone() {
-                                let mods = content.iter().filter_map(|summary| {
-                                    summary.update.can_update(page.instance_loader, page.instance_version.as_str())
-                                        .then_some((summary.id, summary.filename_hash))
-                                });
-                                crate::root::update_mods(page.instance, mods, &page.updating, &page.backend_handle, window, cx);
-                                page.content_list.update(cx, |_, cx| cx.notify());
-                            }
-                        })
-                    }))
-            });
+                }));
 
         let filter_bar_controls = h_flex()
             .cursor_default()
@@ -400,10 +412,10 @@ impl Render for InstanceContentSubpage {
             )
             .absolute()
             .top(px(4.0))
-            .right(px(12.0));
+            .right_0();
 
         let theme = cx.theme();
-        v_flex().p_4().size_full()
+        v_flex().px_6().pt_5().size_full()
             .child(header)
             .child(div()
                 .id("content-list-area")
@@ -414,12 +426,31 @@ impl Render for InstanceContentSubpage {
                 .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
                     this.install_paths(paths.paths(), window, cx);
                 }))
-                .size_full()
-                .border_1()
-                .rounded(theme.radius)
-                .border_color(theme.border)
-                .child(List::new(&self.content_list).search_placeholder(t::common::search()))
-                .child(filter_bar_controls)
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .rounded(theme.radius_lg)
+                .map(|this| {
+                    if self.content.read(cx).as_ref().is_some_and(|content| content.is_empty()) {
+                        let (icon, title, hint) = match self.content_type {
+                            ContentType::Mods => (UnluckyIcon::PackageOpen, t::empty::mods(), t::empty::mods_hint()),
+                            ContentType::ResourcePacks => (UnluckyIcon::FolderOpen, t::empty::resourcepacks(), t::empty::content_hint()),
+                            ContentType::Shaders => (UnluckyIcon::FolderOpen, t::empty::shaders(), t::empty::content_hint()),
+                        };
+                        this.child(div().size_full().flex().items_center().justify_center().p_6().child(
+                            crate::component::empty_state::EmptyState::new(icon, title)
+                                .hint(hint)
+                                .action(Button::new("empty-browse-modrinth")
+                                    .icon(UnluckyIcon::Compass)
+                                    .label(t::empty::browse_modrinth())
+                                    .primary()
+                                    .on_click(cx.listener(InstanceContentSubpage::add_from_modrinth))),
+                        ))
+                    } else {
+                        this.child(card_list(&self.content_list, cx))
+                            .child(filter_bar_controls)
+                    }
+                })
                 .on_click({
                     let content_list = self.content_list.clone();
                     move |_, _, cx| {
@@ -489,11 +520,7 @@ impl InstanceContentSubpage {
                     Ok(None) => {},
                     Err(error) => {
                         let error = format!("{}", error);
-                        let notification = Notification::new()
-                            .autohide(false)
-                            .with_type(NotificationType::Error)
-                            .title(error);
-                        window.push_notification(notification, cx);
+                        crate::notifications::notify(window, NotificationType::Error, error, cx);
                     },
                 }
             });

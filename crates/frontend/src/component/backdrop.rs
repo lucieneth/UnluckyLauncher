@@ -1,9 +1,9 @@
-use std::{sync::Arc, time::{Duration, Instant}};
+use std::{path::Path, sync::Arc};
 
 use gpui::{prelude::*, *};
 use gpui_component::ActiveTheme;
 
-use super::motion;
+use crate::{FrontendDirectories, entity::instance::InstanceEntry, interface_config::InterfaceConfig};
 
 /// The user's own screenshots, one picked at random behind pages that show artwork.
 pub(crate) const BACKDROPS: &[&str] = &[
@@ -14,129 +14,61 @@ pub(crate) const BACKDROPS: &[&str] = &[
     "images/backgrounds/bg5.webp",
 ];
 
-/// What a backdrop layer shows: bundled art or an instance's own screenshot.
-#[derive(Clone)]
+/// What a backdrop layer shows: bundled art or a picture from the user's backgrounds folder.
+#[derive(Clone, PartialEq)]
 pub(crate) enum BackdropSource {
     Bundled(usize),
-    Cover(Arc<RenderImage>),
+    Custom(Arc<Path>),
 }
 
-impl PartialEq for BackdropSource {
-    fn eq(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Bundled(a), Self::Bundled(b)) => a == b,
-            (Self::Cover(a), Self::Cover(b)) => Arc::ptr_eq(a, b),
-            _ => false,
-        }
-    }
-}
-
-/// One slow pan across the picture and back.
-const KEN_BURNS: Duration = Duration::from_secs(30);
-/// How far the picture drifts, as a fraction of its size.
-const DRIFT: f32 = 0.035;
-
-/// Blend from what is currently visible, including when navigation interrupts a fade.
-pub(crate) struct Backdrop {
-    from: Vec<(BackdropSource, f32)>,
-    target: Option<BackdropSource>,
-    started: Option<Instant>,
-    epoch: Instant,
-}
-
-impl Default for Backdrop {
-    fn default() -> Self {
-        Self { from: Vec::new(), target: None, started: None, epoch: Instant::now() }
-    }
-}
-
-impl Backdrop {
-    pub fn show(&mut self, target: Option<BackdropSource>, cx: &mut Context<Self>) {
-        if self.target == target {
-            return;
-        }
-        self.from = self.sample(self.progress(cx));
-        self.target = target;
-        self.started = Some(Instant::now());
-        cx.notify();
-    }
-
-    fn progress(&self, cx: &App) -> f32 {
-        self.started.map_or(1., |start| motion::progress(start, motion::BACKDROP, cx.reduce_motion()))
-    }
-
-    fn sample(&self, t: f32) -> Vec<(BackdropSource, f32)> {
-        let t = motion::smooth(t);
-        let mut layers: Vec<(BackdropSource, f32)> = self.from.iter()
-            .map(|(source, weight)| (source.clone(), weight * (1. - t)))
-            .filter(|(_, weight)| *weight > 0.001)
-            .collect();
-        if let Some(target) = &self.target {
-            match layers.iter_mut().find(|(source, _)| source == target) {
-                Some((_, weight)) => *weight += t,
-                None => layers.push((target.clone(), t)),
+impl BackdropSource {
+    /// A random picture: the user's own when custom backgrounds are on and the folder has any,
+    /// otherwise one of ours. Never the same as `previous` when there is a choice.
+    pub fn random(previous: Option<&BackdropSource>, cx: &App) -> Self {
+        let mut pool: Vec<BackdropSource> = Vec::new();
+        if InterfaceConfig::get(cx).custom_backgrounds {
+            let folder = cx.global::<FrontendDirectories>().background_folder.clone();
+            if let Ok(entries) = std::fs::read_dir(&folder) {
+                pool.extend(entries.flatten().map(|entry| entry.path()).filter(|path| {
+                    path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| {
+                        matches!(ext.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "webp")
+                    })
+                }).map(|path| BackdropSource::Custom(path.into())));
             }
         }
-        layers
+        if pool.is_empty() {
+            pool.extend((0..BACKDROPS.len()).map(BackdropSource::Bundled));
+        }
+        if pool.len() > 1 {
+            if let Some(previous) = previous {
+                pool.retain(|source| source != previous);
+            }
+        }
+        let index = rand::Rng::gen_range(&mut rand::thread_rng(), 0..pool.len());
+        pool.swap_remove(index)
     }
 }
 
-impl Render for Backdrop {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let progress = self.progress(cx);
-        if progress >= 1. {
-            self.started = None;
-        }
-        let layers = self.sample(progress);
-        if layers.is_empty() {
-            return div().absolute().into_any_element();
-        }
-        let reduced = cx.reduce_motion();
-        if progress < 1. || !reduced {
-            window.request_animation_frame();
-        }
-        let drift = if reduced {
-            0.
-        } else {
-            let phase = self.epoch.elapsed().as_secs_f32() / KEN_BURNS.as_secs_f32();
-            (phase * std::f32::consts::TAU).sin()
-        };
-        // Convert linear weights to source-over opacity. With two images the lower
-        // image stays opaque, so there is no flash of the background between them.
-        let mut remaining = 1.0_f32;
-        let mut elements = Vec::new();
-        for (source, weight) in layers.into_iter().rev() {
-            elements.push(image_layer(&source, (weight / remaining).min(1.), drift));
-            remaining = (remaining - weight).max(0.);
-        }
-        artwork().children(elements.into_iter().rev()).child(shading(cx)).into_any_element()
-    }
-}
-
-fn image_layer(source: &BackdropSource, opacity: f32, drift: f32) -> Img {
+fn image_layer(source: &BackdropSource) -> Img {
     let image = match source {
         BackdropSource::Bundled(index) => gpui::img(ImageSource::Resource(Resource::Embedded(BACKDROPS[*index].into()))),
-        BackdropSource::Cover(image) => gpui::img(image.clone()),
+        BackdropSource::Custom(path) => gpui::img(path.to_path_buf()),
     };
-    // Oversized by twice the drift so the moving picture never shows an edge.
-    image.absolute()
-        .top(relative(-DRIFT))
-        .left(relative(-DRIFT + DRIFT * drift))
-        .w(relative(1. + 2. * DRIFT))
-        .h(relative(1. + 2. * DRIFT))
-        .object_fit(ObjectFit::Cover)
-        .opacity(opacity)
+    image.absolute().inset_0().size_full().object_fit(ObjectFit::Cover)
 }
 
 fn artwork() -> Div {
     div().absolute().top_0().left_0().right_0().h(px(440.)).overflow_hidden()
 }
 
-pub(crate) fn settings_artwork(path: &'static str, cx: &App) -> impl IntoElement {
-    let index = BACKDROPS.iter().position(|candidate| *candidate == path).unwrap_or(0);
-    artwork().child(image_layer(&BackdropSource::Bundled(index), 1., 0.)).child(shading(cx))
-        .with_animation("settings-artwork", Animation::new(motion::BACKDROP).with_easing(motion::ease_out),
-            |view, t| view.opacity(t))
+pub(crate) fn background_artwork(source: &BackdropSource, cx: &App) -> impl IntoElement {
+    artwork().child(image_layer(source)).child(shading(cx))
+}
+
+/// The instance's own cover behind its page, shorter than the shared backdrops so lists stay calm.
+pub(crate) fn instance_artwork(instance: &Entity<InstanceEntry>, cx: &mut App) -> AnyElement {
+    let art = instance.update(cx, |entry, cx| super::instance_list::instance_art(entry, true, px(0.), cx));
+    artwork().h(px(290.)).child(art).child(shading(cx)).into_any_element()
 }
 
 fn shading(cx: &App) -> Div {

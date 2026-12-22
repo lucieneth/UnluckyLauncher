@@ -266,7 +266,7 @@ impl InstanceList {
                 }
             });
 
-        let art = instance_art(item, true, cx);
+        let art = instance_art(item, true, cx.theme().radius_lg, cx);
         let theme = cx.theme();
         Some(h_flex()
             .w_full()
@@ -362,7 +362,7 @@ impl InstanceList {
                 }
             });
 
-        let art = instance_art(item, false, cx);
+        let art = instance_art(item, false, cx.theme().radius_lg, cx);
         let theme = cx.theme();
         let playtime = crate::pages::instance::quickplay_subpage::format_playtime(item.playtime.total_secs);
         let radius = theme.radius_lg;
@@ -417,8 +417,7 @@ impl InstanceList {
 }
 
 /// The instance's own screenshot when it has one, otherwise a stable bundled panorama.
-fn instance_art(item: &InstanceEntry, hero: bool, cx: &mut App) -> AnyElement {
-    let radius = cx.theme().radius_lg;
+pub(crate) fn instance_art(item: &InstanceEntry, hero: bool, radius: Pixels, cx: &mut App) -> AnyElement {
     let width = if hero { super::covers::HERO_WIDTH } else { super::covers::CARD_WIDTH };
     let round = move |img: Img| img
         .absolute().inset_0().size_full().object_fit(ObjectFit::Cover)
@@ -519,7 +518,7 @@ impl TableDelegate for InstanceList {
                         .gap_2()
                         .border_r_4()
                         .child(play_button.w_1_2().small())
-                        .child(Button::new("view").w_1_2().small().info().label(t::instance::view()).on_click({
+                        .child(Button::new("view").w_1_2().small().label(t::instance::view()).on_click({
                             let name = item.name.clone();
                             move |_, window, cx| {
                                 root::switch_page(ui::PageType::InstancePage { name: name.clone() },
@@ -554,7 +553,7 @@ pub(crate) fn render_play_button(item: &InstanceEntry, index: usize, data: DataE
         },
         InstanceStatus::Launching => {
             Button::new(("launching", index))
-                .warning()
+                .loading(true)
                 .label("...")
         },
         InstanceStatus::Stopping => {

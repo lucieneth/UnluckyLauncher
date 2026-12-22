@@ -2646,6 +2646,7 @@ dependencies = [
  "open",
  "parking_lot",
  "rand 0.8.8",
+ "raw-window-handle",
  "relative-path",
  "reqwest_client",
  "rust-embed",

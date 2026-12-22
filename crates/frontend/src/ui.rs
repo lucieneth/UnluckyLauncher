@@ -1,18 +1,18 @@
 use std::{collections::VecDeque, sync::Arc};
 
-use crate::component::{backdrop::{Backdrop, BackdropSource, BACKDROPS}, motion};
+use crate::component::{backdrop::{background_artwork, BackdropSource}, sidebar_avatar::SidebarAvatar, skin_sprite, motion};
 
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Icon, InteractiveElementExt, h_flex, scroll::ScrollableElement, tooltip::Tooltip, v_flex
+    ActiveTheme as _, Selectable, Sizable, button::Button, InteractiveElementExt, h_flex, scroll::ScrollableElement, tooltip::Tooltip, v_flex
 };
 use rustc_hash::FxHashMap;
 use schema::unlucky_update::UpdatePrompt;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    component::{generic_title_bar::TitleBarState, main_title_bar::MainTitleBar, menu::{MenuGroup, MenuGroupItem}, page_path::PagePath, resize_panel::{ResizePanel, ResizePanelState}, shrinking_text::ShrinkingText}, entity::{
-        DataEntities, account::AccountExt, instance::{InstanceAddedEvent, InstanceEntries, InstanceEntry, InstanceModifiedEvent, InstanceMovedToTopEvent, InstanceRemovedEvent}
+    component::{generic_title_bar::TitleBarState, main_title_bar::MainTitleBar, menu::{MenuGroup, MenuGroupItem}, page_path::PagePath, side_panel::side_panel, shrinking_text::ShrinkingText}, entity::{
+        DataEntities, account::AccountExt, instance::{InstanceEntries, InstanceModifiedEvent, InstanceRemovedEvent}
     }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{curseforge_page::CurseforgeSearchPage, import::ImportPage, instance::instance_page::InstancePage, instances_page::InstancesPage, modrinth_page::ModrinthSearchPage, modrinth_project_page::ModrinthProjectPage, page::Page, quickplay::QuickplayPage, skins_page::SkinsPage, syncing_page::SyncingPage}, png_render_cache,
 };
 
@@ -20,28 +20,26 @@ pub struct LauncherUI {
     data: DataEntities,
     page: LauncherPage,
     pub update: Option<UpdatePrompt>,
-    sidebar_state: ResizePanelState,
-    recent_instances: heapless::Vec<InstanceEntry, 3>,
+    /// When the sidebar started to open or close, and how wide it was.
+    sidebar_transition: Option<(std::time::Instant, f32)>,
+    avatar: Entity<SidebarAvatar>,
     page_history_backwards: VecDeque<(PageType, Arc<[PageType]>)>,
     page_history_forwards: Vec<(PageType, Arc<[PageType]>)>,
     previous_pages: FxHashMap<PageType, LauncherPage>,
     pending_page: Option<(PageType, Arc<[PageType]>)>,
-    /// Which of the user's screenshots is behind the current page; picked at random on every page switch.
-    backdrop_index: usize,
-    backdrop: Entity<Backdrop>,
+    /// The picture behind the current page; shared between the two Mods providers.
+    backdrop_source: BackdropSource,
     navigation_id: usize,
     account_panel: Option<Entity<crate::modals::accounts::Accounts>>,
     account_panel_open: bool,
     account_transition: Option<(std::time::Instant, f32)>,
-    _instance_added_subscription: Subscription,
     _instance_modified_subscription: Subscription,
     _instance_removed_subscription: Subscription,
-    _instance_moved_to_top_subscription: Subscription,
 }
 
+/// The sidebar is either icons only or full, nothing in between.
 pub const ICONIZED_SIDEBAR_WIDTH: f32 = 64.0;
-pub const MIN_SIDEBAR_WIDTH: f32 = 150.0;
-pub const MAX_SIDEBAR_WIDTH: f32 = 225.0;
+pub const FULL_SIDEBAR_WIDTH: f32 = 225.0;
 
 #[derive(Default, Clone, Debug, PartialEq, Eq, Deserialize, Serialize, Hash, PartialOrd, Ord)]
 #[serde(rename_all = "snake_case")]
@@ -73,19 +71,19 @@ impl PageType {
         match self {
             PageType::Quickplay => t::quickplay::title().into(),
             PageType::Instances => t::instance::title().into(),
-            PageType::Skins => t::skins::title().into(),
+            PageType::Skins => t::sidebar::wardrobe().into(),
             PageType::Modrinth { installing_for } => {
                 if installing_for.is_some() {
                     t::instance::content::install::from_modrinth().into()
                 } else {
-                    t::modrinth::name().into()
+                    t::sidebar::mods().into()
                 }
             },
             PageType::Curseforge { installing_for } => {
                 if installing_for.is_some() {
                     t::instance::content::install::from_curseforge().into()
                 } else {
-                    t::curseforge::name().into()
+                    t::sidebar::mods().into()
                 }
             },
             PageType::Import => t::import::label().into(),
@@ -113,23 +111,25 @@ pub enum LauncherPage {
 }
 
 impl LauncherPage {
-    fn render(self, ui: &LauncherUI, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, ui: &LauncherUI, window: &mut Window, cx: &mut Context<LauncherUI>) -> impl IntoElement {
         fn process(entity: Entity<impl Page>, window: &mut Window, cx: &mut App) -> (bool, AnyElement, AnyElement) {
             entity.update(cx, |page, cx| {
                 (page.scrollable(cx), page.controls(window, cx).into_any_element(), page.render(window, cx).into_any_element())
             })
         }
 
-        let bundled = BackdropSource::Bundled(ui.backdrop_index);
         let backdrop = match &self {
-            // Quickplay shows the selected instance's own screenshot when it has one.
-            LauncherPage::Quickplay(page) => Some(page.update(cx, |page, cx| page.cover(cx)).map_or(bundled, BackdropSource::Cover)),
-            LauncherPage::Modrinth(_) | LauncherPage::Curseforge(_)
-            | LauncherPage::Import(_) | LauncherPage::Syncing(_) => Some(bundled),
+            LauncherPage::Quickplay(_) | LauncherPage::Modrinth(_) | LauncherPage::Curseforge(_)
+            | LauncherPage::Import(_) | LauncherPage::Syncing(_) => {
+                Some(background_artwork(&ui.backdrop_source, cx).into_any_element())
+            },
+            LauncherPage::InstancePage(page) => {
+                let instance = page.read(cx).instance.clone();
+                Some(crate::component::backdrop::instance_artwork(&instance, cx))
+            },
             _ => None,
         };
         let has_backdrop = backdrop.is_some();
-        ui.backdrop.update(cx, |art, cx| art.show(backdrop, cx));
         let (scrollable, controls, page) = match self {
             LauncherPage::Quickplay(entity) => process(entity, window, cx),
             LauncherPage::Instances(entity) => process(entity, window, cx),
@@ -144,7 +144,31 @@ impl LauncherPage {
 
         let config = InterfaceConfig::get(cx);
         let page_path = PagePath::new(ui.data.clone(), config.main_page.clone(), config.page_path.clone());
+        let controls = match &config.main_page {
+            PageType::Modrinth { installing_for } | PageType::Curseforge { installing_for } => {
+                let curseforge = matches!(config.main_page, PageType::Curseforge { .. });
+                let path = config.page_path.clone();
+                let target = installing_for.clone();
+                h_flex().gap_1().children([
+                    (false, t::modrinth::name()), (true, t::curseforge::name())
+                ].into_iter().map(|(is_cf, label)| {
+                    let path = path.clone();
+                    let installing_for = target.clone();
+                    Button::new(label).small().label(label).selected(curseforge == is_cf)
+                        .on_click(cx.listener(move |ui, _, window, cx| {
+                            if curseforge == is_cf { return; }
+                            let installing_for = installing_for.clone();
+                            let page = if is_cf { PageType::Curseforge { installing_for } }
+                                else { PageType::Modrinth { installing_for } };
+                            InterfaceConfig::get_mut(cx).mods_source_curseforge = is_cf;
+                            ui.switch_page(page, &path, window, cx);
+                        }))
+                })).into_any_element()
+            }
+            _ => controls,
+        };
         let title_bar = MainTitleBar {
+            sidebar_collapsed: InterfaceConfig::get(cx).sidebar_collapsed(),
             page_path,
             controls,
             update: ui.update.clone(),
@@ -161,7 +185,7 @@ impl LauncherPage {
         };
 
         v_flex().relative().size_full().overflow_hidden()
-            .child(ui.backdrop.clone())
+            .children(backdrop)
             .child(title_bar)
             .child(motion::page(("page", ui.navigation_id), content))
     }
@@ -173,6 +197,20 @@ impl LauncherUI {
         let Some((started, from)) = self.account_transition else { return target };
         let t = motion::progress(started, motion::PANEL, false);
         from + (target - from) * motion::ease_out(t)
+    }
+
+    fn sidebar_width(&self, cx: &App) -> f32 {
+        let target = if InterfaceConfig::get(cx).sidebar_collapsed() { ICONIZED_SIDEBAR_WIDTH } else { FULL_SIDEBAR_WIDTH };
+        let Some((started, from)) = self.sidebar_transition else { return target };
+        let t = motion::progress(started, motion::SWAP, false);
+        if t >= 1. { target } else { from + (target - from) * motion::smooth(t) }
+    }
+
+    pub fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
+        self.sidebar_transition = Some((std::time::Instant::now(), self.sidebar_width(cx)));
+        let config = InterfaceConfig::get_mut(cx);
+        config.sidebar_width = if config.sidebar_collapsed() { FULL_SIDEBAR_WIDTH } else { ICONIZED_SIDEBAR_WIDTH };
+        cx.notify();
     }
 
     /// Esc: close the account panel.
@@ -201,39 +239,8 @@ impl LauncherUI {
     }
 
     pub fn new(data: &DataEntities, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let recent_instances = data
-            .instances
-            .read(cx)
-            .entries
-            .values()
-            .filter_map(|entry| {
-                let entry = entry.read(cx).clone();
-                if entry.name == schema::quickplay::INSTANCE_NAME {
-                    None
-                } else {
-                    Some(entry)
-                }
-            })
-            .take(3)
-            .collect();
-
-        let _instance_added_subscription =
-            cx.subscribe::<_, InstanceAddedEvent>(&data.instances, |this, _, event, cx| {
-                if event.instance.name == schema::quickplay::INSTANCE_NAME {
-                    return;
-                }
-                if this.recent_instances.is_full() {
-                    this.recent_instances.pop();
-                }
-                let _ = this.recent_instances.insert(0, event.instance.clone());
-                cx.notify();
-            });
         let _instance_modified_subscription =
             cx.subscribe_in::<_, InstanceModifiedEvent>(&data.instances, window, |this, _, event, window, cx| {
-                if let Some(existing) = this.recent_instances.iter_mut().find(|instance| instance.id == event.instance.id) {
-                    *existing = event.instance.clone();
-                    cx.notify();
-                }
                 if let LauncherPage::InstancePage(page) = &this.page
                     && page.read(cx).instance.read(cx).id == event.instance.id
                 {
@@ -244,8 +251,6 @@ impl LauncherUI {
             });
         let _instance_removed_subscription =
             cx.subscribe_in::<_, InstanceRemovedEvent>(&data.instances, window, |this, _, event, window, cx| {
-                this.recent_instances.retain(|entry| entry.id != event.id);
-
                 if let LauncherPage::InstancePage(page) = &this.page
                     && page.read(cx).instance.read(cx).id == event.id
                 {
@@ -253,52 +258,14 @@ impl LauncherUI {
                 }
                 cx.notify();
             });
-        let _instance_moved_to_top_subscription =
-            cx.subscribe::<_, InstanceMovedToTopEvent>(&data.instances, |this, _, event, cx| {
-                if event.instance.name == schema::quickplay::INSTANCE_NAME {
-                    return;
-                }
-                this.recent_instances.retain(|entry| entry.id != event.instance.id);
-                if this.recent_instances.is_full() {
-                    this.recent_instances.pop();
-                }
-                let _ = this.recent_instances.insert(0, event.instance.clone());
-                cx.notify();
-            });
-
         let config = InterfaceConfig::get(cx);
 
-        let mut default_sidebar_width = config.sidebar_width;
-        if default_sidebar_width <= 0.0 {
-            default_sidebar_width = (MIN_SIDEBAR_WIDTH + MAX_SIDEBAR_WIDTH)/2.0;
-        } else if default_sidebar_width < MIN_SIDEBAR_WIDTH {
-            let min_distance = (default_sidebar_width - MIN_SIDEBAR_WIDTH).abs();
-            let icon_distance = (default_sidebar_width - ICONIZED_SIDEBAR_WIDTH).abs();
-            if icon_distance < min_distance {
-                default_sidebar_width = ICONIZED_SIDEBAR_WIDTH;
-            } else {
-                default_sidebar_width = MIN_SIDEBAR_WIDTH;
-            }
-        }
-
-        let sidebar_state = ResizePanelState::new(px(default_sidebar_width), px(150.0), px(225.0))
-            .snap_point(px(ICONIZED_SIDEBAR_WIDTH))
-            .on_resize(|width, _, cx| {
-                InterfaceConfig::get_mut(cx).sidebar_width = width.as_f32();
-            });
-
-        let mut main_page = config.main_page.clone();
-        let original_page_path = config.page_path.clone();
-
-        // If quickplay is hidden, fall back to the instances page
-        if !config.show_quickplay_page && main_page == PageType::Quickplay {
-            main_page = PageType::Instances;
-            InterfaceConfig::get_mut(cx).main_page = PageType::Instances;
-        }
-
-        // If main_page failed to deserialize, also reset the path
-        if main_page == PageType::Instances {
+        // The launcher always opens on Quickplay (or Instances when Quickplay is hidden).
+        let main_page = if config.show_quickplay_page { PageType::Quickplay } else { PageType::Instances };
+        let original_page_path: Arc<[PageType]> = [].into();
+        {
             let config = InterfaceConfig::get_mut(cx);
+            config.main_page = main_page.clone();
             config.page_path = [].into();
         }
 
@@ -316,26 +283,27 @@ impl LauncherUI {
             },
         };
 
+        let avatar = cx.new(|cx| SidebarAvatar::new(data.clone(), cx));
+        // The account button shows its figure even when the sidebar is collapsed.
+        cx.observe(&avatar, |_, _, cx| cx.notify()).detach();
+
         Self {
             data: data.clone(),
             page,
             update: None,
-            sidebar_state,
-            recent_instances,
+            sidebar_transition: None,
+            avatar,
             page_history_backwards: VecDeque::with_capacity(32),
             page_history_forwards: Vec::new(),
             previous_pages: FxHashMap::default(),
             pending_page,
-            backdrop: cx.new(|_| Backdrop::default()),
             navigation_id: 0,
-            backdrop_index: rand::Rng::gen_range(&mut rand::thread_rng(), 0..BACKDROPS.len()),
+            backdrop_source: BackdropSource::random(None, cx),
             account_panel: None,
             account_panel_open: false,
             account_transition: None,
-            _instance_added_subscription,
             _instance_modified_subscription,
             _instance_removed_subscription,
-            _instance_moved_to_top_subscription,
         }
     }
 
@@ -427,9 +395,11 @@ impl LauncherUI {
         self.navigation_id = self.navigation_id.wrapping_add(1);
         self.set_accounts_open(false);
 
-        // A different screenshot than last time, so switching pages feels alive.
-        let offset = rand::Rng::gen_range(&mut rand::thread_rng(), 1..BACKDROPS.len());
-        self.backdrop_index = (self.backdrop_index + offset) % BACKDROPS.len();
+        // The two providers share the same Mods view and background.
+        let is_mods = |page: &PageType| matches!(page, PageType::Modrinth { .. } | PageType::Curseforge { .. });
+        if !(is_mods(&page) && is_mods(&InterfaceConfig::get(cx).main_page)) {
+            self.backdrop_source = BackdropSource::random(Some(&self.backdrop_source), cx);
+        }
 
         let config = InterfaceConfig::get_mut(cx);
         let previous_page_type = std::mem::replace(&mut config.main_page, page.clone());
@@ -486,6 +456,18 @@ impl LauncherUI {
     }
 }
 
+/// Which sidebar layout to show at this width (true for the icons), and how visible it is.
+fn sidebar_fade(width: f32) -> (bool, f32) {
+    /// How far open the sidebar is when the layouts swap.
+    const SWAP_AT: f32 = 0.35;
+    let open = ((width - ICONIZED_SIDEBAR_WIDTH) / (FULL_SIDEBAR_WIDTH - ICONIZED_SIDEBAR_WIDTH)).clamp(0., 1.);
+    if open < SWAP_AT {
+        (true, 1. - open / SWAP_AT)
+    } else {
+        (false, (open - SWAP_AT) / (1. - SWAP_AT))
+    }
+}
+
 impl Render for LauncherUI {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if let Some(pending_page) = self.pending_page.clone() {
@@ -505,75 +487,65 @@ impl Render for LauncherUI {
 
         let (page_type, show_skins, iconized_sidebar, show_sidebar_icons, show_quickplay_page) = {
             let config = InterfaceConfig::get(cx);
-            (config.main_page.clone(), !config.hide_skins, config.sidebar_width == ICONIZED_SIDEBAR_WIDTH, config.show_sidebar_icons, config.show_quickplay_page)
+            (config.main_page.clone(), !config.hide_skins, config.sidebar_collapsed(), config.show_sidebar_icons, config.show_quickplay_page)
         };
+        if cx.reduce_motion() { self.sidebar_transition = None; }
+        let sidebar_width = self.sidebar_width(cx);
+        let sidebar_target = if iconized_sidebar { ICONIZED_SIDEBAR_WIDTH } else { FULL_SIDEBAR_WIDTH };
+        if sidebar_width == sidebar_target {
+            self.sidebar_transition = None;
+        } else {
+            window.request_animation_frame();
+        }
+        // While it slides, one layout fades out and the other fades in, and they swap while neither is visible.
+        let (iconized_sidebar, sidebar_opacity) = sidebar_fade(sidebar_width);
+        let sidebar_layout_width = if iconized_sidebar { ICONIZED_SIDEBAR_WIDTH } else { FULL_SIDEBAR_WIDTH };
 
-        let page_groups: &[(&'static str, &[(bool, &'static str, UnluckyIcon, PageType)])] = &[
-            (t::sidebar::library(), &[
-                (show_quickplay_page, t::quickplay::title(), UnluckyIcon::Rocket, PageType::Quickplay),
-                (true, t::instance::title(), UnluckyIcon::Box, PageType::Instances),
-                (show_skins, t::skins::title(), UnluckyIcon::FaceSlightlySmiling, PageType::Skins),
+        let mods_page = if InterfaceConfig::get(cx).mods_source_curseforge {
+            PageType::Curseforge { installing_for: None }
+        } else {
+            PageType::Modrinth { installing_for: None }
+        };
+        let mods_active = matches!(page_type, PageType::Modrinth { .. } | PageType::Curseforge { .. } | PageType::ModrinthProject { .. });
+        // (show, title, icon, target page, active, work in progress)
+        let page_groups: [(&'static str, Vec<(bool, &'static str, UnluckyIcon, PageType, bool, bool)>); 3] = [
+            (t::sidebar::game(), vec![
+                (show_quickplay_page, t::quickplay::title(), UnluckyIcon::Rocket, PageType::Quickplay, page_type == PageType::Quickplay, false),
+                (true, t::instance::title(), UnluckyIcon::Box, PageType::Instances, page_type == PageType::Instances, false),
             ]),
-            (t::sidebar::discover(), &[
-                (true, t::modrinth::name(), UnluckyIcon::CircleCheck, PageType::Modrinth { installing_for: None }),
-                (true, t::curseforge::name(), UnluckyIcon::Anvil, PageType::Curseforge { installing_for: None }),
+            (t::sidebar::discover(), vec![
+                (true, t::sidebar::mods(), UnluckyIcon::Compass, mods_page, mods_active, false),
+                (true, t::sidebar::modpacks(), UnluckyIcon::Box, PageType::Quickplay, false, true),
             ]),
-            (t::sidebar::tools(), &[
-                (true, t::import::label(), UnluckyIcon::Download, PageType::Import),
-                (true, t::instance::sync::label(), UnluckyIcon::RefreshCcw, PageType::Syncing),
+            (t::sidebar::tools(), vec![
+                (true, t::import::label(), UnluckyIcon::Download, PageType::Import, page_type == PageType::Import, false),
+                (true, t::sidebar::sync(), UnluckyIcon::RefreshCcw, PageType::Syncing, page_type == PageType::Syncing, false),
             ]),
         ];
 
         let sidebar_pages = if !iconized_sidebar {
             let mut groups: heapless::Vec<MenuGroup, 4> = heapless::Vec::new();
 
-            for (group_name, group_entries) in page_groups {
+            for (group_name, group_entries) in &page_groups {
                 let mut group = MenuGroup::new(*group_name);
-                for (show, title, icon, page) in *group_entries {
+                for (show, title, icon, page, active, wip) in group_entries {
                     if !*show {
                         continue;
                     }
                     let page = page.clone();
-                    group = group.child(MenuGroupItem::new(*title)
+                    let mut item = MenuGroupItem::new(*title)
                         .when(show_sidebar_icons, |this| this.icon(icon.clone()))
-                        .active(page_type == page)
-                        .on_click(cx.listener(move |launcher, _, window, cx| {
+                        .active(*active);
+                    if *wip {
+                        item = item.badge(t::sidebar::wip());
+                    } else {
+                        item = item.on_click(cx.listener(move |launcher, _, window, cx| {
                             launcher.switch_page(page.clone(), &[], window, cx);
-                        })));
+                        }));
+                    }
+                    group = group.child(item);
                 }
                 let _ = groups.push(group);
-            }
-
-            if !self.recent_instances.is_empty() {
-                let mut recent_instances_group = MenuGroup::new(t::instance::recent());
-
-                for instance in &self.recent_instances {
-                    let name = instance.name.clone();
-                    let active = page_type == PageType::InstancePage { name: name.clone() };
-                    let item = MenuGroupItem::new(name.clone())
-                        .when(show_sidebar_icons, |this| {
-                            let size = (window.rem_size().as_f32() * 0.875).round() as u32;
-                            let size_px = px(size as f32);
-                            let icon = if let Some(icon) = instance.icon.clone() {
-                                let transform = png_render_cache::ImageTransformation::Resize { width: size, height: size };
-                                png_render_cache::render_with_transform(icon, transform, cx)
-                                    .rounded(cx.theme().radius).size(size_px).min_w(size_px).min_h(size_px).into_any_element()
-                            } else {
-                                let icon_path = instance.configuration.instance_fallback_icon
-                                    .map(|s| s.as_str())
-                                    .unwrap_or("icons/box.svg");
-                                Icon::default().path(icon_path).size(size_px).min_w(size_px).min_h(size_px).into_any_element()
-                            };
-                            this.icon(icon)
-                        })
-                        .active(active)
-                        .on_click(cx.listener(move |launcher, _, window, cx| {
-                            launcher.switch_page(PageType::InstancePage { name: name.clone() }, &[PageType::Instances], window, cx);
-                        }));
-                    recent_instances_group = recent_instances_group.child(item);
-                }
-
-                let _ = groups.push(recent_instances_group);
             }
 
             v_flex()
@@ -582,27 +554,32 @@ impl Render for LauncherUI {
                 .px_3()
                 .gap_y_3()
                 .children(groups)
+                .when(show_skins, |view| view.child(
+                    v_flex().flex_1().min_h(px(100.)).items_center().justify_center()
+                        .child(self.avatar.clone())
+                ))
                 .overflow_y_scrollbar()
                 .into_any_element()
         } else {
             let mut groups = Vec::new();
 
-            for (_group_name, group_entries) in page_groups {
+            for (_group_name, group_entries) in &page_groups {
                 let mut group = v_flex()
                     .items_center().min_w_full().max_w_full().w_full()
                     .min_h_0()
                     .gap_y_0p5();
-                for (show, title, icon, page) in *group_entries {
-                    if !*show {
+                for (show, title, icon, page, active, wip) in group_entries {
+                    if !*show || *wip {
                         continue;
                     }
+                    let active = *active;
                     let title = *title;
                     let page = page.clone();
                     group = group.child(div()
                         .id(title)
                         .p_2()
                         .rounded(cx.theme().radius)
-                        .when_else(page_type == page, |this| {
+                        .when_else(active, |this| {
                             this.bg(cx.theme().sidebar_accent)
                                 .text_color(cx.theme().sidebar_accent_foreground)
                         }, |this| {
@@ -622,59 +599,10 @@ impl Render for LauncherUI {
                 groups.push(group.into_any_element());
             }
 
-            if !self.recent_instances.is_empty() {
-                let mut group = v_flex()
-                    .items_center().min_w_full().max_w_full().w_full()
-                    .min_h_0()
-                    .gap_y_0p5();
-
-                for instance in &self.recent_instances {
-                    let name = instance.name.clone();
-                    let active = page_type == PageType::InstancePage { name: name.clone() };
-
-                    let size = window.rem_size().as_f32().round() as u32;
-                    let size_px = px(size as f32);
-                    let icon = if let Some(icon) = instance.icon.clone() {
-                        let transform = png_render_cache::ImageTransformation::Resize { width: size, height: size };
-                        png_render_cache::render_with_transform(icon, transform, cx)
-                            .rounded(cx.theme().radius).size(size_px).min_w(size_px).min_h(size_px).into_any_element()
-                    } else {
-                        let icon_path = instance.configuration.instance_fallback_icon
-                            .map(|s| s.as_str())
-                            .unwrap_or("icons/box.svg");
-                        Icon::default().path(icon_path).size(size_px).min_w(size_px).min_h(size_px).into_any_element()
-                    };
-
-                    group = group.child(div()
-                        .id(name.clone())
-                        .p_2()
-                        .rounded(cx.theme().radius)
-                        .when_else(active, |this| {
-                            this.bg(cx.theme().sidebar_accent)
-                                .text_color(cx.theme().sidebar_accent_foreground)
-                        }, |this| {
-                            this.hover(|this| {
-                                this.bg(cx.theme().sidebar_accent)
-                                    .text_color(cx.theme().sidebar_accent_foreground)
-                            })
-                        })
-                        .child(icon)
-                        .tooltip({
-                            let name = name.clone();
-                            move |window, cx| {
-                                Tooltip::new(name.clone()).build(window, cx)
-                            }
-                        })
-                        .on_click(cx.listener(move |launcher, _, window, cx| {
-                            launcher.switch_page(PageType::InstancePage { name: name.clone() }, &[PageType::Instances], window, cx);
-                        })));
-                }
-                groups.push(group.into_any_element());
-            }
-
             v_flex()
                 .items_center().min_w_full().max_w_full().w_full()
                 .min_h_0()
+                .flex_1()
                 .pt_1()
                 .px_2()
                 .gap_y_3()
@@ -683,6 +611,21 @@ impl Render for LauncherUI {
                 .into_any_element()
         };
 
+
+        let wardrobe = Button::new("wardrobe")
+            .selected(page_type == PageType::Skins)
+            .when_else(iconized_sidebar,
+                |button| button.icon(UnluckyIcon::FaceSlightlySmiling).tooltip(t::sidebar::wardrobe()),
+                |button| button.w_full().label(t::sidebar::wardrobe()))
+            .on_click(cx.listener(|ui, _, window, cx| ui.switch_page(PageType::Skins, &[], window, cx)));
+
+        // A whole number of device pixels per texel keeps the figure sharp on every display.
+        let texel = (window.scale_factor() * if iconized_sidebar { 1. } else { 1.5 }).round().max(1.);
+        let figure_size = size(
+            px(skin_sprite::WIDTH as f32 * texel / window.scale_factor()),
+            px(skin_sprite::HEIGHT as f32 * texel / window.scale_factor()),
+        );
+        let figure = show_skins.then(|| self.avatar.update(cx, |avatar, cx| avatar.sprite(texel as u32, cx))).flatten();
 
         let accounts = self.data.accounts.read(cx);
         let account_count = accounts.accounts.len();
@@ -725,7 +668,12 @@ impl Render for LauncherUI {
                 this.bg(cx.theme().sidebar_accent)
                     .text_color(cx.theme().sidebar_accent_foreground)
             })
-            .child(account_head.size_8().min_w_8().min_h_8().rounded(cx.theme().radius))
+            .child(match figure {
+                Some(figure) => gpui::img(figure).flex_none().w(figure_size.width).h(figure_size.height).into_any_element(),
+                None => h_flex().flex_none().min_w(figure_size.width).h(figure_size.height).justify_center()
+                    .child(account_head.size_8().flex_none().rounded(cx.theme().radius))
+                    .into_any_element(),
+            })
             .when(!iconized_sidebar, |this| this.child(v_flex()
                 .min_w_0()
                 .gap_0p5()
@@ -757,9 +705,7 @@ impl Render for LauncherUI {
 
             // Reveal the full-size list from its lower left without reflowing rows during animation.
             let rem = window.rem_size();
-            let sidebar = InterfaceConfig::get(cx).sidebar_width;
-            let sidebar = if sidebar > 0. { sidebar } else { (MIN_SIDEBAR_WIDTH + MAX_SIDEBAR_WIDTH) / 2. };
-            let start_width = px(sidebar) - rem * 1.5;
+            let start_width = px(sidebar_width) - rem * 1.5;
             let start_height = rem * 3.25;
             let width = px(PANEL_WIDTH).max(rem * 16.5);
             let height = panel_height(account_count, window);
@@ -900,12 +846,16 @@ impl Render for LauncherUI {
             .size_full()
             .min_size_full()
             .max_size_full()
-            .bg(cx.theme().sidebar)
             .text_color(cx.theme().sidebar_foreground)
-            .child(header)
-            .child(sidebar_pages)
-            .child(footer);
+            .child(v_flex()
+                .size_full()
+                .opacity(sidebar_opacity)
+                .child(header)
+                .child(sidebar_pages)
+                .when(show_skins, |view| view.child(h_flex().justify_center().px_3().py_2().child(wardrobe)))
+                .child(footer));
 
-        ResizePanel::new(&self.sidebar_state, sidebar, self.page.clone().render(&self, window, cx))
+        let page = self.page.clone().render(self, window, cx).into_any_element();
+        side_panel(px(sidebar_width), px(sidebar_layout_width), sidebar, page, cx)
     }
 }

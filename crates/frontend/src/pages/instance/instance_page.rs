@@ -1,16 +1,17 @@
 use bridge::{
     handle::BackendHandle,
-    instance::{InstanceID, InstanceStatus},
+    instance::{ContentFolder, InstanceID, InstanceStatus},
     message::MessageToBackend,
 };
 use gpui::{prelude::*, *};
 use gpui_component::{
-    WindowExt, button::{Button, ButtonGroup, ButtonVariants}, h_flex, tab::{Tab, TabBar}, v_flex
+    ActiveTheme, Icon, Sizable, Theme, WindowExt, button::{Button, ButtonVariants}, h_flex, v_flex
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    entity::{DataEntities, instance::InstanceEntry}, game_output::GameOutputRoot, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{instance::{content_subpage::InstanceContentSubpage, logs_subpage::InstanceLogsSubpage, quickplay_subpage::InstanceQuickplaySubpage, settings_subpage::InstanceSettingsSubpage}, page::Page}, root
+    component::{depth, motion::SlidingHighlight, instance_list::render_instance_icon, section::lavender_button},
+    entity::{DataEntities, instance::InstanceEntry}, game_output::GameOutputRoot, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{instance::{content_subpage::InstanceContentSubpage, logs_subpage::InstanceLogsSubpage, quickplay_subpage::InstanceQuickplaySubpage, settings_subpage::InstanceSettingsSubpage}, page::Page, quickplay::{render_launch_progress, render_running}}, root
 };
 
 use super::content_subpage::ContentType;
@@ -19,6 +20,8 @@ pub struct InstancePage {
     data: DataEntities,
     pub instance: Entity<InstanceEntry>,
     subpage: InstanceSubpage,
+    tab_highlight: SlidingHighlight,
+    _instance_subscription: Subscription,
 }
 
 impl InstancePage {
@@ -33,7 +36,17 @@ impl InstancePage {
             InstanceSubpageType::Quickplay.create(&instance, data, data.backend_handle.clone(), window, cx).unwrap()
         });
 
+        // The hero shows status, playtime and launch progress.
+        let _instance_subscription = cx.observe(&instance, |_, _, cx| cx.notify());
+
+        // The tabs show how much of each content there is.
+        for content in instance.read(cx).content.values().cloned().collect::<Vec<_>>() {
+            cx.observe(&content, |_, _, cx| cx.notify()).detach();
+        }
+
         Self {
+            tab_highlight: SlidingHighlight::default(),
+            _instance_subscription,
             data: data.clone(),
             instance,
             subpage,
@@ -41,103 +54,255 @@ impl InstancePage {
     }
 }
 
+fn start_again_button(id: InstanceID, name: SharedString, data: DataEntities) -> Button {
+    Button::new("start_again")
+        .large()
+        .size(px(40.))
+        .icon(UnluckyIcon::Play)
+        .tooltip(t::instance::already_running::start_anyway())
+        .on_click(move |_, window, cx| {
+            let name = name.clone();
+            let data = data.clone();
+            window.open_dialog(cx, move |dialog, _, _| {
+                dialog.title(t::instance::already_running::title())
+                    .overlay_closable(false)
+                    .flex()
+                    .line_height(rems(1.2))
+                    .child(t::instance::already_running::body())
+                    .child(div().h_2())
+                    .child(t::instance::already_running::body2())
+                    .footer(h_flex()
+                        .gap_2()
+                        .w_full()
+                        .child(Button::new("cancel")
+                            .label(t::common::cancel())
+                            .on_click(|_, window, cx| window.close_dialog(cx))
+                            .flex_grow(1.0))
+                        .child(Button::new("ok")
+                            .primary()
+                            .label(t::instance::already_running::start_anyway())
+                            .on_click({
+                                let name = name.clone();
+                                let data = data.clone();
+                                move |_, window, cx| {
+                                    window.close_dialog(cx);
+                                    root::start_instance(id, name.clone(), None, &data, window, cx);
+                                }
+                            })))
+            })
+        })
+}
+
+/// Play, launch progress or the running clock, depending on what the instance is doing.
+fn launch_control(entry: &InstanceEntry, data: &DataEntities, cx: &App) -> AnyElement {
+    let id = entry.id;
+    if let Some(launch) = entry.launch.clone() {
+        return render_launch_progress(launch, cx);
+    }
+    match entry.status {
+        InstanceStatus::NotRunning => {
+            let name = entry.name.clone();
+            let data = data.clone();
+            let radius = cx.theme().radius;
+            let button = lavender_button("start_instance", true, move |_, window, cx| {
+                root::start_instance(id, name.clone(), None, &data, window, cx);
+            })
+                .h(px(44.))
+                .min_w(px(150.))
+                .px_6()
+                .gap_2()
+                .rounded(radius)
+                .font_weight(FontWeight::BOLD)
+                .child(Icon::new(UnluckyIcon::Play).size_5())
+                .child(SharedString::from(t::instance::play()));
+            depth::glow(button, radius, cx).into_any_element()
+        },
+        InstanceStatus::Launching => {
+            Button::new("launching").large().loading(true).label(t::instance::start::starting()).into_any_element()
+        },
+        InstanceStatus::Stopping => {
+            let backend_handle = data.backend_handle.clone();
+            Button::new("stopping")
+                .large()
+                .danger()
+                .icon(UnluckyIcon::Loader)
+                .label(t::instance::start::stopping())
+                .on_click(move |_, _, _| backend_handle.send(MessageToBackend::KillInstance { id }))
+                .into_any_element()
+        },
+        InstanceStatus::Running => h_flex()
+            .gap_2()
+            .child(render_running(entry, data, cx))
+            .child(start_again_button(id, entry.name.clone(), data.clone()))
+            .into_any_element(),
+    }
+}
+
+fn meta_chip(icon: UnluckyIcon, text: impl Into<SharedString>, theme: &Theme) -> Div {
+    h_flex()
+        .flex_none()
+        .h(px(26.))
+        .px_2p5()
+        .gap_1p5()
+        .rounded_full()
+        .text_sm()
+        .bg(theme.background.opacity(0.55))
+        .border_1()
+        .border_color(theme.foreground.opacity(0.12))
+        .child(Icon::new(icon).small().text_color(theme.primary))
+        .child(text.into())
+}
+
+impl InstancePage {
+    fn render_hero(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let icon = self.instance.update(cx, |entry, cx| render_instance_icon(entry, 72, cx));
+        let entry = self.instance.read(cx);
+        let theme = cx.theme();
+        let version = format!("{} {}",
+            entry.configuration.loader.pretty_name(), entry.configuration.minecraft_version.as_str());
+        let playtime = super::quickplay_subpage::format_playtime(entry.playtime.total_secs);
+        let dot_minecraft = entry.dot_minecraft_folder.clone();
+
+        h_flex()
+            .w_full()
+            .flex_none()
+            .px_6()
+            .pt_3()
+            .pb_5()
+            .gap_5()
+            .items_center()
+            .child(div()
+                .flex_none()
+                .p_2()
+                .rounded(theme.radius_lg)
+                .bg(theme.background.opacity(0.5))
+                .border_1()
+                .border_color(theme.foreground.opacity(0.16))
+                .shadow(depth::shadows(0.5))
+                .child(icon))
+            .child(v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap_2()
+                .child(div()
+                    .font_family(crate::interface_config::HEADING_FONT)
+                    .font_weight(FontWeight::BOLD)
+                    .text_size(rems(2.25))
+                    .line_height(rems(2.5))
+                    .truncate()
+                    .child(entry.name.clone()))
+                .child(h_flex()
+                    .gap_2()
+                    .flex_wrap()
+                    .child(meta_chip(UnluckyIcon::Layers, version, theme))
+                    .child(meta_chip(UnluckyIcon::Clock, t::quickplay::played(playtime.as_ref()), theme))))
+            .child(h_flex()
+                .flex_none()
+                .gap_2()
+                .child(launch_control(entry, &self.data, cx))
+                .child(Button::new("open_dot_minecraft")
+                    .large()
+                    .size(px(44.))
+                    .icon(UnluckyIcon::FolderOpen)
+                    .tooltip(t::instance::open_folder())
+                    .on_click(move |_, window, cx| crate::open_folder(&dot_minecraft, window, cx))))
+    }
+
+    fn render_tab(
+        &self, tab: InstanceSubpageType, icon: UnluckyIcon, label: impl Into<SharedString>,
+        count: Option<Option<usize>>, compact: bool, cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let theme = cx.theme();
+        let selected = self.subpage.page_type() == tab;
+        h_flex()
+            .id(("instance-tab", tab as usize))
+            .relative()
+            .flex_none()
+            .h(px(34.))
+            .px(px(if compact { 11. } else { 14. }))
+            .gap_2()
+            .rounded(crate::component::card_row::inner_radius(theme, px(4.)))
+            .text_sm()
+            .font_weight(FontWeight::SEMIBOLD)
+            .cursor_pointer()
+            .map(|this| if selected {
+                this.child(self.tab_highlight.marker(tab as usize)).text_color(theme.foreground)
+            } else {
+                this.text_color(theme.muted_foreground)
+                    .hover(|this| this.bg(theme.foreground.opacity(0.07)).text_color(theme.foreground))
+            })
+            .when(selected || !compact, |this| {
+                this.child(Icon::new(icon).small().when(selected, |icon| icon.text_color(theme.primary)))
+            })
+            .child(label.into())
+            // The badge has its place before the number is known, so the tabs never shift.
+            .when_some(count, |this, count| this.child(h_flex()
+                .justify_center()
+                .min_w(px(28.))
+                .px_1p5()
+                .rounded_full()
+                .text_xs()
+                .bg(theme.foreground.opacity(0.1))
+                .when_some(count, |this, count| this.child(count.to_string()))
+                .when(count.is_none(), |this| this.child("\u{2013}"))))
+            .on_click(cx.listener(move |_, _, _, cx| {
+                InterfaceConfig::get_mut(cx).instance_subpage = tab;
+                cx.notify();
+            }))
+    }
+
+    fn render_tabs(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let entry = self.instance.read(cx);
+        let show_shaders = entry.configuration.show_shader_tab || matches!(self.subpage, InstanceSubpage::Shaders(_));
+        let show_live_output = entry.live_game_output.is_some();
+        let count = |folder: ContentFolder| entry.content[folder].read(cx).as_ref().map(|content| content.len());
+        let mods = count(ContentFolder::Mods);
+        let resource_packs = count(ContentFolder::ResourcePacks);
+        let shaders = count(ContentFolder::Shaders);
+
+        // Icons of the other tabs give way first, so the switcher stays on one line.
+        let compact = window.viewport_size().width < px(1060.);
+        let mut tabs = vec![
+            self.render_tab(InstanceSubpageType::Quickplay, UnluckyIcon::Rocket, t::instance::quickplay(), None, compact, cx),
+            self.render_tab(InstanceSubpageType::Mods, UnluckyIcon::Puzzle, t::instance::content::mods(), Some(mods), compact, cx),
+            self.render_tab(InstanceSubpageType::ResourcePacks, UnluckyIcon::Palette, t::instance::content::resourcepacks(), Some(resource_packs), compact, cx),
+        ];
+        if show_shaders {
+            tabs.push(self.render_tab(InstanceSubpageType::Shaders, UnluckyIcon::Sun, t::instance::content::shaders(), Some(shaders), compact, cx));
+        }
+        tabs.push(self.render_tab(InstanceSubpageType::Logs, UnluckyIcon::Scroll, t::instance::logs::title(), None, compact, cx));
+        if show_live_output {
+            tabs.push(self.render_tab(InstanceSubpageType::LiveGameOutput, UnluckyIcon::SquareTerminal, t::instance::live_game_output(), None, compact, cx));
+        }
+        let settings = self.render_tab(InstanceSubpageType::Settings, UnluckyIcon::Settings, t::settings::title(), None, compact, cx);
+
+        let theme = cx.theme();
+        let radius = crate::component::card_row::inner_radius(theme, px(4.));
+        let bar = || h_flex()
+            .relative()
+            .p_1()
+            .gap_1()
+            .rounded(theme.radius_lg)
+            .bg(theme.popover.opacity(0.75))
+            .border_1()
+            .border_color(theme.border)
+            .child(self.tab_highlight.layer(radius));
+        h_flex()
+            .w_full()
+            .flex_none()
+            .px_6()
+            .gap_2()
+            .items_start()
+            .justify_between()
+            .child(bar().min_w_0().flex_wrap().children(tabs))
+            .child(bar().flex_none().child(settings))
+    }
+}
+
 impl Page for InstancePage {
-    fn controls(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let instance = self.instance.read(cx);
-        let id = instance.id;
-        let name = instance.name.clone();
-        let data = self.data.clone();
-
-        let button = match instance.status {
-            InstanceStatus::NotRunning => {
-                Button::new("start_instance").success().icon(UnluckyIcon::Play).label(t::instance::start::label()).on_click(
-                    move |_, window, cx| {
-                        root::start_instance(id, name.clone(), None, &data, window, cx);
-                    },
-                ).into_any_element()
-            },
-            InstanceStatus::Launching => {
-                Button::new("launching").warning().icon(UnluckyIcon::Loader).label(t::instance::start::starting()).into_any_element()
-            },
-            InstanceStatus::Stopping => {
-                Button::new("stopping")
-                    .danger()
-                    .icon(UnluckyIcon::Loader)
-                    .label(t::instance::start::stopping())
-                    .on_click({
-                        let backend_handle = data.backend_handle.clone();
-                        move |_, _, _| {
-                            backend_handle.send(MessageToBackend::KillInstance { id });
-                        }
-                    })
-                    .into_any_element()
-            },
-            InstanceStatus::Running => {
-                ButtonGroup::new("running")
-                    .child(Button::new("kill_instance")
-                        .danger()
-                        .icon(UnluckyIcon::Close)
-                        .label(t::instance::kill_instance())
-                        .on_click({
-                            let backend_handle = data.backend_handle.clone();
-                            move |_, _, _| {
-                                backend_handle.send(MessageToBackend::KillInstance { id });
-                            }
-                        }))
-                    .child(Button::new("start_again")
-                        .success()
-                        .icon(UnluckyIcon::Play)
-                        .on_click(move |_, window, cx| {
-                            let name = name.clone();
-                            let data = data.clone();
-                            window.open_dialog(cx, move |dialog, _, _| {
-                                dialog.title(t::instance::already_running::title())
-                                    .overlay_closable(false)
-                                    .flex()
-                                    .line_height(rems(1.2))
-                                    .child(t::instance::already_running::body())
-                                    .child(div().h_2())
-                                    .child(t::instance::already_running::body2())
-                                    .footer(h_flex()
-                                        .gap_2()
-                                        .w_full()
-                                        .child(
-                                            Button::new("cancel")
-                                                .label(t::common::cancel())
-                                                .on_click(|_, window, cx| {
-                                                    window.close_dialog(cx);
-                                                }).flex_grow(1.0)
-                                        )
-                                        .child(
-                                            Button::new("ok")
-                                                .success()
-                                                .label(t::instance::already_running::start_anyway())
-                                                .on_click({
-                                                    let name = name.clone();
-                                                    let data = data.clone();
-                                                    move |_, window, cx| {
-                                                        window.close_dialog(cx);
-                                                        root::start_instance(id, name.clone(), None, &data, window, cx);
-                                                    }
-                                                })
-                                        ))
-                            })
-                        })).into_any_element()
-            },
-        };
-
-        let open_dot_minecraft_button = Button::new("open_dot_minecraft")
-            .info()
-            .icon(UnluckyIcon::FolderOpen)
-            .label(t::instance::open_folder())
-            .on_click({
-            let dot_minecraft = instance.dot_minecraft_folder.clone();
-            move |_, window, cx| {
-                crate::open_folder(&dot_minecraft, window, cx);
-            }
-        });
-
-        h_flex().gap_3().child(button).child(open_dot_minecraft_button)
+    // Everything lives in the hero, so the title bar only shows where you are.
+    fn controls(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
     }
 
     fn scrollable(&self, _cx: &App) -> bool {
@@ -157,79 +322,23 @@ impl Render for InstancePage {
             });
         }
 
-        let entry = self.instance.read(cx);
-        let show_shader_tab = entry.configuration.show_shader_tab || matches!(self.subpage, InstanceSubpage::Shaders(_));
-        let show_live_game_output = entry.live_game_output.is_some();
+        self.instance.read(cx).content_states.observe_all();
 
         // Update live game output
         if let InstanceSubpage::LiveGameOutput(current_output) = &self.subpage
-            && let Some(desired_output) = &entry.live_game_output
+            && let Some(desired_output) = &self.instance.read(cx).live_game_output
             && current_output != desired_output
         {
             self.subpage = InstanceSubpage::LiveGameOutput(desired_output.clone());
         }
 
-        let selected_index = match &self.subpage {
-            InstanceSubpage::Quickplay(_) => 0,
-            InstanceSubpage::Logs(_) => 1,
-            InstanceSubpage::Mods(_) => 2,
-            InstanceSubpage::ResourcePacks(_) => 3,
-            InstanceSubpage::Shaders(_) => 4,
-            InstanceSubpage::Settings(_) => if show_shader_tab { 5 } else { 4 },
-            InstanceSubpage::LiveGameOutput(_) => if show_shader_tab { 6 } else { 5 },
-        };
-
         v_flex()
             .size_full()
-            .child(
-                TabBar::new("bar")
-                    .prefix(div().w_4())
-                    .selected_index(selected_index)
-                    .underline()
-                    .child(Tab::new().label(t::instance::quickplay()))
-                    .child(Tab::new().label(t::instance::logs::title()))
-                    .child(Tab::new().label(t::instance::content::mods()))
-                    .child(Tab::new().label(t::instance::content::resourcepacks()))
-                    .when(show_shader_tab, |this| {
-                        this.child(Tab::new().label(t::instance::content::shaders()))
-                    })
-                    .child(Tab::new().label(t::settings::title()))
-                    .when(show_live_game_output, |this| {
-                        this.child(Tab::new().label(t::instance::live_game_output()))
-                    })
-                    .on_click(cx.listener(move |_, index, _, cx| {
-                        let page_type = match *index {
-                            0 => InstanceSubpageType::Quickplay,
-                            1 => InstanceSubpageType::Logs,
-                            2 => InstanceSubpageType::Mods,
-                            3 => InstanceSubpageType::ResourcePacks,
-                            4 => if show_shader_tab {
-                                InstanceSubpageType::Shaders
-                            } else {
-                                InstanceSubpageType::Settings
-                            },
-                            5 => {
-                                if show_shader_tab {
-                                    InstanceSubpageType::Settings
-                                } else if show_live_game_output {
-                                    InstanceSubpageType::LiveGameOutput
-                                } else {
-                                    return;
-                                }
-                            },
-                            6 => {
-                                InstanceSubpageType::LiveGameOutput
-                            },
-                            _ => {
-                                return;
-                            },
-                        };
-                        InterfaceConfig::get_mut(cx).instance_subpage = page_type;
-                    })),
-            )
-            .child(crate::component::motion::page(
-                ("instance-tab", selected_index), self.subpage.clone().into_any_element(),
-            ))
+            .child(self.render_hero(cx))
+            .child(self.render_tabs(window, cx))
+            .child(v_flex().flex_1().min_h_0().w_full().child(crate::component::motion::page(
+                ("instance-tab", self.subpage.page_type() as usize), self.subpage.clone().into_any_element(),
+            )))
     }
 }
 

@@ -43,3 +43,6 @@ impl AccountExt for Account {
         }
     }
 }
+
+pub struct AppearanceChanged(pub Uuid);
+impl gpui::EventEmitter<AppearanceChanged> for AccountEntries {}

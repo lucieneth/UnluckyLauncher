@@ -3,11 +3,11 @@ use std::{hash::{DefaultHasher, Hash, Hasher}, sync::{
 }};
 
 use bridge::{
-    handle::BackendHandle, instance::{ContentSummary, ContentType, InstanceContentID, InstanceContentSummary, InstanceID, ModpackFilePath, UNKNOWN_CONTENT_SUMMARY}, message::MessageToBackend, modal_action::ModalAction
+    handle::BackendHandle, instance::{ContentSummary, ContentType, ContentUpdateStatus, InstanceContentID, InstanceContentSummary, InstanceID, ModpackFilePath, UNKNOWN_CONTENT_SUMMARY}, message::MessageToBackend, modal_action::ModalAction
 };
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, Disableable, IndexPath, Sizable, button::{Button, ButtonVariants}, h_flex, list::{ListDelegate, ListItem, ListState}, switch::Switch, v_flex
+    ActiveTheme, Disableable, Icon, IndexPath, Sizable, Theme, button::{Button, ButtonVariants}, h_flex, list::{ListDelegate, ListState}, switch::Switch, tooltip::Tooltip, v_flex
 };
 use parking_lot::Mutex;
 use rustc_hash::FxHashSet;
@@ -15,7 +15,10 @@ use schema::{content::ContentSource, loader::Loader, text_component::FlatTextCom
 use strum::IntoEnumIterator;
 use ustr::Ustr;
 
-use crate::{component::error_alert::ErrorAlert, entity::DataEntities, icon::UnluckyIcon, interface_config::{InstanceContentSortKey, InterfaceConfig}, png_render_cache};
+use crate::{component::{card_row::{CardRow, inner_radius, row_delete_button}, error_alert::ErrorAlert}, entity::DataEntities, icon::UnluckyIcon, interface_config::{InstanceContentSortKey, InterfaceConfig}, png_render_cache};
+
+/// Leaves 8px above and below inside a dense row.
+const ICON_SIZE: Pixels = px(38.);
 
 #[derive(Clone)]
 struct ContentEntryChild {
@@ -123,24 +126,24 @@ impl ContentListDelegate {
         self.enabled_first = enabled_first;
     }
 
-    pub fn render_summary(&self, summary: &InstanceContentSummary, selected: bool, expand_index: Option<usize>, cx: &mut Context<ListState<Self>>) -> ListItem {
+    pub fn render_summary(&self, summary: &InstanceContentSummary, selected: bool, expand_index: Option<usize>, wide: bool, cx: &mut Context<ListState<Self>>) -> CardRow {
         let icon = if let Some(png_icon) = summary.content_summary.png_icon.as_ref() {
             png_render_cache::render(png_icon.clone(), cx)
         } else {
             gpui::img(ImageSource::Resource(Resource::Embedded("images/default_mod.png".into())))
         };
 
-        let (desc1, desc2) = create_descriptions(summary.content_summary.name.clone(),
+        let description = create_description(summary.content_summary.name.clone(),
             summary.content_summary.version_str.clone(), summary.content_summary.authors.clone(),
             summary.content_summary.rich_description.clone(),
-            !summary.enabled, summary.filename.clone(), cx.theme().muted_foreground);
+            !summary.enabled, summary.filename.clone(), wide, cx.theme());
 
         let id = self.id;
         let content_id = summary.id;
         let element_id = summary.filename_hash;
 
         let delete_button = if self.confirming_delete.lock().contains(&element_id) {
-            Button::new(("delete", element_id)).danger().icon(UnluckyIcon::Check).on_click({
+            Button::new(("delete", element_id)).danger().icon(UnluckyIcon::Check).tooltip(t::instance::content::delete_confirm()).on_click({
                 let backend_handle = self.backend_handle.clone();
                 cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
@@ -159,7 +162,7 @@ impl ContentListDelegate {
         } else {
             let confirming_delete = self.confirming_delete.clone();
             let backend_handle = self.backend_handle.clone();
-            Button::new(("delete", element_id)).danger().icon(UnluckyIcon::Trash2).on_click(cx.listener(move |this, click: &ClickEvent, _, cx| {
+            row_delete_button(("delete", element_id), cx).tooltip(t::instance::content::delete()).on_click(cx.listener(move |this, click: &ClickEvent, _, cx| {
                 cx.stop_propagation();
                 let delegate = this.delegate();
 
@@ -205,78 +208,80 @@ impl ContentListDelegate {
             ContentSource::CurseforgeProject { .. } => t::curseforge::name(),
             _ => t::common::unknown(),
         };
+        let theme = cx.theme();
+        let status_button = |icon: Icon, label: &'static str| Button::new(("update", element_id))
+            .small()
+            .icon(icon)
+            .label(label)
+            .loading(is_loading);
         let update_button = match status {
-            bridge::instance::ContentUpdateStatus::Unknown | bridge::instance::ContentUpdateStatus::ManualInstall => {
-                if summary.content_source == ContentSource::Manual {
-                    Some(
-                        Button::new(("update", element_id)).warning().icon(UnluckyIcon::FileQuestionMark)
-                            .tooltip(t::instance::content::change_version::installed_manually())
-                    )
-                } else {
-                    Some(
-                        Button::new(("update", element_id)).icon(UnluckyIcon::ArrowLeftRight)
-                            .loading(is_loading)
-                            .tooltip(t::instance::content::change_version::button(source_name))
-                            .on_click(open_change_version.clone())
-                    )
-                }
+            ContentUpdateStatus::Unknown if summary.content_source == ContentSource::Manual => {
+                status_button(Icon::new(UnluckyIcon::RefreshCcw).text_color(theme.muted_foreground), t::instance::content::status::unchecked())
+                    .ghost()
+                    .text_color(theme.muted_foreground)
+                    .tooltip(t::instance::content::status::unchecked_hint())
             },
-            bridge::instance::ContentUpdateStatus::ErrorNotFound => {
-                Some(
-                    Button::new(("update", element_id)).danger().icon(UnluckyIcon::TriangleAlert)
-                        .loading(is_loading)
-                        .tooltip(t::instance::content::change_version::no_compatible_versions())
-                        .on_click(open_change_version.clone())
-                )
+            ContentUpdateStatus::Unknown => {
+                status_button(Icon::new(UnluckyIcon::RefreshCcw).text_color(theme.muted_foreground), t::instance::content::status::unchecked())
+                    .ghost()
+                    .text_color(theme.muted_foreground)
+                    .tooltip(t::instance::content::change_version::button(source_name))
+                    .on_click(open_change_version)
             },
-            bridge::instance::ContentUpdateStatus::ErrorInvalidHash => {
-                Some(
-                    Button::new(("update", element_id)).danger().icon(UnluckyIcon::TriangleAlert)
-                        .loading(is_loading)
-                        .tooltip(t::instance::content::update::check::invalid_hash_error())
-                        .on_click(open_change_version.clone())
-                )
+            ContentUpdateStatus::ManualInstall => {
+                status_button(Icon::new(UnluckyIcon::FileQuestionMark).text_color(theme.muted_foreground), t::instance::content::status::manual())
+                    .ghost()
+                    .text_color(theme.muted_foreground)
+                    .tooltip(t::instance::content::change_version::installed_manually())
             },
-            bridge::instance::ContentUpdateStatus::AlreadyUpToDate => {
-                Some(
-                    Button::new(("update", element_id)).icon(UnluckyIcon::ArrowLeftRight)
-                        .loading(is_loading)
-                        .tooltip(t::instance::content::change_version::up_to_date())
-                        .on_click(open_change_version.clone())
-                )
+            ContentUpdateStatus::ErrorNotFound => {
+                status_button(Icon::new(UnluckyIcon::TriangleAlert).text_color(theme.warning), t::instance::content::status::not_found())
+                    .ghost()
+                    .tooltip(t::instance::content::change_version::no_compatible_versions())
+                    .on_click(open_change_version)
             },
-            bridge::instance::ContentUpdateStatus::Modrinth | bridge::instance::ContentUpdateStatus::Curseforge => {
+            ContentUpdateStatus::ErrorInvalidHash => {
+                status_button(Icon::new(UnluckyIcon::TriangleAlert).text_color(theme.danger), t::instance::content::status::failed())
+                    .ghost()
+                    .tooltip(t::instance::content::update::check::invalid_hash_error())
+                    .on_click(open_change_version)
+            },
+            ContentUpdateStatus::AlreadyUpToDate => {
+                status_button(Icon::new(UnluckyIcon::CircleCheck).text_color(theme.success), t::instance::content::status::up_to_date())
+                    .ghost()
+                    .tooltip(t::instance::content::change_version::up_to_date())
+                    .on_click(open_change_version)
+            },
+            ContentUpdateStatus::Modrinth | ContentUpdateStatus::Curseforge => {
                 let updating = self.updating.clone();
                 let backend_handle = self.backend_handle.clone();
-                Some(
-                    Button::new(("update", element_id)).success().icon(UnluckyIcon::Download)
-                        .loading(is_loading)
-                        .tooltip(t::instance::content::change_version::update_available(source_name))
-                        .on_click(cx.listener(move |this, click: &ClickEvent, window, cx| {
-                            cx.stop_propagation();
+                status_button(Icon::new(UnluckyIcon::Download), t::instance::content::status::update())
+                    .primary()
+                    .tooltip(t::instance::content::change_version::update_available(source_name))
+                    .on_click(cx.listener(move |this, click: &ClickEvent, window, cx| {
+                        cx.stop_propagation();
 
-                            if !click.modifiers().shift {
-                                open_change_version(click, window, cx);
-                                return;
-                            }
+                        if !click.modifiers().shift {
+                            open_change_version(click, window, cx);
+                            return;
+                        }
 
-                            let delegate = this.delegate_mut();
-                            if delegate.is_selected(element_id) {
-                                let mods = delegate.content.iter().filter_map(|summary| {
-                                    (delegate.is_selected(summary.filename_hash)
-                                        && summary.update.can_update(delegate.for_loader, delegate.for_version.as_str()))
-                                        .then_some((summary.id, summary.filename_hash))
-                                });
-                                crate::root::update_mods(id, mods, &updating, &backend_handle, window, cx);
-                                delegate.selected.clear();
-                                delegate.selected_range.clear();
-                                delegate.last_clicked_non_range = None;
-                            } else {
-                                crate::root::update_single_mod(id, content_id, element_id, &updating, &backend_handle, window, cx);
-                            }
-                            cx.notify();
-                        }))
-                )
+                        let delegate = this.delegate_mut();
+                        if delegate.is_selected(element_id) {
+                            let mods = delegate.content.iter().filter_map(|summary| {
+                                (delegate.is_selected(summary.filename_hash)
+                                    && summary.update.can_update(delegate.for_loader, delegate.for_version.as_str()))
+                                    .then_some((summary.id, summary.filename_hash))
+                            });
+                            crate::root::update_mods(id, mods, &updating, &backend_handle, window, cx);
+                            delegate.selected.clear();
+                            delegate.selected_range.clear();
+                            delegate.last_clicked_non_range = None;
+                        } else {
+                            crate::root::update_single_mod(id, content_id, element_id, &updating, &backend_handle, window, cx);
+                        }
+                        cx.notify();
+                    }))
             },
         };
 
@@ -342,7 +347,7 @@ impl ContentListDelegate {
                 UnluckyIcon::ArrowRight
             };
 
-            let expand_control = Button::new(("expand", element_id)).icon(expand_icon).compact().small().info().on_click({
+            let expand_control = Button::new(("expand", element_id)).icon(expand_icon).compact().small().ghost().on_click({
                 let expanded = self.expanded.clone();
                 move |_, _, _| {
                     let value = expanded.load(Ordering::Relaxed);
@@ -363,28 +368,16 @@ impl ContentListDelegate {
             toggle_control.into_any_element()
         };
 
-        let mut item_content = h_flex()
-            .gap_1()
+        let row = CardRow::new(("item", element_id))
+            .dense()
             .child(controls)
-            .child(icon.size_16().min_w_16().min_h_16().grayscale(!summary.enabled))
-            .when(!summary.enabled, |this| this.line_through())
-            .line_height(rems(1.2))
-            .child(desc1.pl_2())
-            .when_some(desc2, |div, desc2| div.child(desc2))
-            .border_1()
-            .when(selected, |content| content.border_color(cx.theme().selection).bg(cx.theme().selection.alpha(0.2)));
+            .child(icon.size(ICON_SIZE).min_w(ICON_SIZE).min_h(ICON_SIZE).rounded(inner_radius(cx.theme(), px(8.))).grayscale(!summary.enabled))
+            .child(description.when(!summary.enabled, |this| this.opacity(0.55)))
+            .children(unzip_button)
+            .child(h_flex().flex_none().w(px(150.)).justify_start().child(update_button))
+            .child(delete_button);
 
-        let mut right_buttons = Vec::new();
-        if let Some(unzip_button) = unzip_button {
-            right_buttons.push(unzip_button.into_any_element());
-        }
-        if let Some(update_button) = update_button {
-            right_buttons.push(update_button.into_any_element());
-        }
-        right_buttons.push(delete_button.into_any_element());
-        item_content = item_content.child(h_flex().absolute().right_4().gap_2().children(right_buttons));
-
-        ListItem::new(("item", element_id)).p_1().child(item_content).on_click(cx.listener(move |this, click: &ClickEvent, _, cx| {
+        gpui_component::Selectable::selected(row, selected).on_click(cx.listener(move |this, click: &ClickEvent, _, cx| {
             cx.stop_propagation();
             if click.standard_click() {
                 let delegate = this.delegate_mut();
@@ -466,7 +459,7 @@ impl ContentListDelegate {
         }))
     }
 
-    fn render_child_entry(&self, child: &ContentEntryChild, cx: &mut App) -> ListItem {
+    fn render_child_entry(&self, child: &ContentEntryChild, wide: bool, cx: &mut App) -> CardRow {
         let summary = &child.summary;
         let icon = if let Some(png_icon) = summary.png_icon.as_ref() {
             png_render_cache::render(png_icon.clone(), cx)
@@ -482,13 +475,13 @@ impl ContentListDelegate {
         let enabled = child.enabled;
         let visually_enabled = enabled && child.parent_enabled && !child.disabled_third_party_downloads;
 
-        let (desc1, desc2) = create_descriptions(summary.name.clone(),
+        let description = create_description(summary.name.clone(),
             summary.version_str.clone(), summary.authors.clone(), summary.rich_description.clone(),
-            !visually_enabled, child.path.clone(), cx.theme().muted_foreground);
+            !visually_enabled, child.path.clone(), wide, cx.theme());
 
-        let mut item_content = h_flex()
-            .gap_1()
-            .pl_4()
+        let mut row = CardRow::new(("item", element_id))
+            .dense()
+            .indent(px(28.))
             .child(
                 Switch::new(("toggle", element_id))
                     .checked(enabled && !child.disabled_third_party_downloads)
@@ -521,15 +514,13 @@ impl ContentListDelegate {
                     })
                     .px_2()
             )
-            .child(icon.size_16().min_w_16().min_h_16().grayscale(!visually_enabled))
-            .line_height(rems(1.2))
-            .child(desc1.pl_2().when(!visually_enabled, |this| this.line_through()))
-            .when_some(desc2, |div, desc2| div.child(desc2.when(!visually_enabled, |this| this.line_through())));
+            .child(icon.size(ICON_SIZE).min_w(ICON_SIZE).min_h(ICON_SIZE).rounded(inner_radius(cx.theme(), px(8.))).grayscale(!visually_enabled))
+            .child(description.when(!visually_enabled, |this| this.opacity(0.55)));
 
         if child.disabled_third_party_downloads {
-            item_content = item_content.child(ErrorAlert::new(t::instance::content::blocked().into(), t::instance::content::install::no_third_party_downloads().into()).w(Length::Auto));
+            row = row.child(ErrorAlert::new(t::instance::content::blocked().into(), t::instance::content::install::no_third_party_downloads().into()).w(Length::Auto));
         } else if child.is_missing {
-            item_content = item_content.child(Button::new("download").label(t::instance::content::download()).success().on_click({
+            row = row.child(Button::new("download").label(t::instance::content::download()).primary().on_click({
                 let backend_handle = self.backend_handle.clone();
                 let id = self.id;
                 let content_id = child.parent;
@@ -548,7 +539,7 @@ impl ContentListDelegate {
             }));
         }
 
-        ListItem::new(("item", element_id)).p_1().child(item_content)
+        row
     }
 
     pub fn set_content(&mut self, new_content: &[InstanceContentSummary]) {
@@ -802,7 +793,7 @@ impl ContentListDelegate {
 }
 
 impl ListDelegate for ContentListDelegate {
-    type Item = ListItem;
+    type Item = CardRow;
 
     fn items_count(&self, _section: usize, _cx: &App) -> usize {
         if let Some(searched) = &self.searched {
@@ -829,7 +820,8 @@ impl ListDelegate for ContentListDelegate {
         div().w_full().pt_2().child(crate::component::skeleton::rows(8, cx))
     }
 
-    fn render_item(&mut self, ix: IndexPath, _window: &mut Window, cx: &mut Context<ListState<Self>>) -> Option<Self::Item> {
+    fn render_item(&mut self, ix: IndexPath, window: &mut Window, cx: &mut Context<ListState<Self>>) -> Option<Self::Item> {
+        let wide = window.viewport_size().width >= px(1180.);
         let mut index = ix.row;
 
         if let Some(searched) = &self.searched {
@@ -837,10 +829,10 @@ impl ListDelegate for ContentListDelegate {
             match item {
                 SummaryOrChild::Summary(instance_mod_summary) => {
                     let selected = self.is_selected(instance_mod_summary.filename_hash);
-                    return Some(self.render_summary(instance_mod_summary, selected, None, cx));
+                    return Some(self.render_summary(instance_mod_summary, selected, None, wide, cx));
                 },
                 SummaryOrChild::Child(mod_entry_child) => {
-                    return Some(self.render_child_entry(mod_entry_child, cx));
+                    return Some(self.render_child_entry(mod_entry_child, wide, cx));
                 },
             }
         }
@@ -849,7 +841,7 @@ impl ListDelegate for ContentListDelegate {
 
         if expanded > 0 && index >= expanded {
             if let Some(child) = self.children[expanded - 1].get(index-expanded) {
-                return Some(self.render_child_entry(child, cx));
+                return Some(self.render_child_entry(child, wide, cx));
             }
             index -= self.children[expanded - 1].len();
         }
@@ -862,7 +854,7 @@ impl ListDelegate for ContentListDelegate {
         } else {
             Some(index+1)
         };
-        Some(self.render_summary(summary, selected, expand_index, cx))
+        Some(self.render_summary(summary, selected, expand_index, wide, cx))
 
     }
 
@@ -875,45 +867,64 @@ impl ListDelegate for ContentListDelegate {
     }
 }
 
-fn create_descriptions(name: Option<Arc<str>>, version: Arc<str>, authors: Arc<str>, rich_description: Option<Arc<FlatTextComponent>>, grayscale: bool, filename: Arc<str>, secondary: Hsla) -> (Div, Option<Div>) {
-    if name.is_none() && authors.is_empty() {
-        if let Some(rich_description) = rich_description {
-            let styled_text = super::create_styled_text(&*rich_description, grayscale);
+fn create_description(name: Option<Arc<str>>, version: Arc<str>, authors: Arc<str>, rich_description: Option<Arc<FlatTextComponent>>, grayscale: bool, filename: Arc<str>, wide: bool, theme: &Theme) -> Div {
+    // Packs without metadata are named after their file, often with formatting codes in it.
+    let title = name.as_deref().unwrap_or_else(|| filename.strip_suffix(".zip").unwrap_or(&filename));
+    let title = div()
+        .min_w_0()
+        .truncate()
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(super::section_code_text(title, grayscale, theme));
 
-            let description1 = v_flex()
-                .min_w_2_5()
-                .gap_2()
-                .whitespace_nowrap()
-                .overflow_x_hidden()
-                .line_height(relative(1.0))
-                .child(SharedString::from(filename))
-                .child(div().line_clamp(2).child(styled_text));
-            return (description1, None);
+    let secondary = if name.is_none() && authors.is_empty() && let Some(rich_description) = rich_description {
+        // Packs like to centre their description over several lines, but a row has room for one.
+        let full: SharedString = rich_description.content.lines()
+            .map(str::trim).filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n").into();
+        (!full.is_empty()).then(|| div()
+            .id("description")
+            .truncate()
+            .child(super::create_styled_line(&rich_description, grayscale))
+            .tooltip(move |window, cx| Tooltip::new(full.clone()).build(window, cx))
+            .into_any_element())
+    } else {
+        let mut details: Vec<&str> = Vec::new();
+        if !authors.is_empty() {
+            details.push(&authors);
         }
+        if name.is_some() && !wide {
+            details.push(&filename);
+        }
+        (!details.is_empty()).then(|| div().truncate().child(details.join("  \u{b7}  ")).into_any_element())
+    };
 
-        let description1 = v_flex()
-            .min_w_1_5()
-            .whitespace_nowrap()
-            .overflow_x_hidden()
-            .child(SharedString::from(filename))
-            .child(div().text_color(secondary).child(SharedString::from(version)));
-        return (description1, None);
-    }
+    // Wide windows give the file name a column of its own, so names line up down the list.
+    let filename_column = (wide && name.is_some()).then(|| div()
+        .w(relative(0.42))
+        .flex_none()
+        .truncate()
+        .text_sm()
+        .text_color(theme.muted_foreground)
+        .child(SharedString::from(filename.clone())));
 
-    let description1 = v_flex()
-        .min_w_1_5()
-        .whitespace_nowrap()
-        .overflow_x_hidden()
-        .child(SharedString::from(name.clone().unwrap_or(filename.clone())))
-        .child(div().text_color(secondary).child(SharedString::from(version)));
+    let text = v_flex()
+        .flex_1()
+        .min_w_0()
+        .gap_0p5()
+        .overflow_hidden()
+        .child(h_flex()
+            .gap_2()
+            .child(title)
+            .when(!version.is_empty(), |this| this.child(div()
+                .flex_none()
+                .max_w(px(180.))
+                .truncate()
+                .px_1p5()
+                .rounded(theme.radius)
+                .text_xs()
+                .text_color(theme.muted_foreground)
+                .bg(theme.foreground.opacity(0.07))
+                .child(SharedString::from(version)))))
+        .children(secondary.map(|secondary| div().text_sm().line_height(rems(1.1)).text_color(theme.muted_foreground).child(secondary)));
 
-    let mut description2 = v_flex()
-        .text_color(secondary)
-        .child(SharedString::from(authors));
-
-    if name.is_some() {
-        description2 = description2.child(SharedString::from(filename));
-    }
-
-    (description1, Some(description2))
+    h_flex().flex_1().min_w_0().gap_4().child(text).children(filename_column)
 }

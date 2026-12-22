@@ -212,8 +212,8 @@
           }
         }
       },
-      "radius": 10,
-      "radius.lg": 14
+      "radius": 8,
+      "radius.lg": 12
     }
   ]
 }
