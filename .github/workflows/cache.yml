@@ -1,0 +1,72 @@
+name: Build cache
+
+# Compiles the libraries for preview builds ahead of time. A build for one tag
+# cannot use what another tag cached, only what this branch did.
+on:
+  push:
+    branches: [unlucky]
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - vendor/**
+      - scripts/build_windows.sh
+      - .github/workflows/cache.yml
+  # GitHub deletes caches nobody used for a week. This also picks up new Rust versions.
+  schedule:
+    - cron: "0 4 * * 1,4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-cache
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      # Keep these three steps the same as in cd.yml
+      - name: Prepare for the cache
+        id: prepare
+        run: |
+          # A checkout makes every file look new, and cargo would rebuild the
+          # libraries. Their real changes are covered by the cache key.
+          find vendor -type f -exec touch -d 2020-01-01 {} +
+          echo "vendor=$(git rev-parse --short=16 HEAD:vendor)" >> "$GITHUB_OUTPUT"
+          echo "packager=$(sed -n 's/^packager_version=//p' scripts/build_windows.sh)" >> "$GITHUB_OUTPUT"
+
+      - uses: Swatinem/rust-cache@v2
+        id: libraries
+        with:
+          shared-key: preview-${{ steps.prepare.outputs.vendor }}
+          # vendor/ is inside the workspace, so without this nothing is cached
+          cache-workspace-crates: true
+          cache-bin: false
+
+      - uses: actions/cache@v4
+        id: packager
+        with:
+          path: ~/.cargo/bin/cargo-packager.exe
+          key: cargo-packager-${{ steps.prepare.outputs.packager }}-windows
+
+      - name: Build
+        if: steps.libraries.outputs.cache-hit != 'true'
+        run: |
+          cargo fetch --locked
+          cargo build --profile local --frozen --target x86_64-pc-windows-msvc -p unlucky_launcher
+
+      - name: Install cargo-packager
+        if: steps.packager.outputs.cache-hit != 'true'
+        run: cargo install cargo-packager --version "${{ steps.prepare.outputs.packager }}" --locked

@@ -48,6 +48,30 @@ jobs:
             exit 1
           fi
 
+      # The caches come from cache.yml. Keep these three steps the same as there
+      - name: Prepare for the cache
+        id: prepare
+        run: |
+          # A checkout makes every file look new, and cargo would rebuild the
+          # libraries. Their real changes are covered by the cache key.
+          find vendor -type f -exec touch -d 2020-01-01 {} +
+          echo "vendor=$(git rev-parse --short=16 HEAD:vendor)" >> "$GITHUB_OUTPUT"
+          echo "packager=$(sed -n 's/^packager_version=//p' scripts/build_windows.sh)" >> "$GITHUB_OUTPUT"
+
+      # Only previews: v* releases use another cargo profile
+      - uses: Swatinem/rust-cache@v2
+        if: startsWith(env.VERSION, 'preview-')
+        with:
+          shared-key: preview-${{ steps.prepare.outputs.vendor }}
+          cache-workspace-crates: true
+          cache-bin: false
+          save-if: false
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cargo/bin/cargo-packager.exe
+          key: cargo-packager-${{ steps.prepare.outputs.packager }}-windows
+
       # The build itself runs offline (--frozen)
       - name: Download dependencies
         run: cargo fetch --locked
