@@ -1,16 +1,21 @@
 name: Release
 
-# Pushing a v* tag builds the installer and puts it in a draft release. Users get
-# nothing until that draft is published by hand. Running this workflow manually
-# only builds, and leaves the files on the workflow run.
+# Pushing a v* or preview-* tag builds the installer and puts it in a draft
+# release. Users get nothing until that draft is published by hand. Running this
+# workflow manually only builds, and leaves the files on the workflow run, unless
+# it is told to make the draft for a tag that already exists.
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*", "preview-*"]
   workflow_dispatch:
     inputs:
       version:
-        description: Version for a test build, for example v0.1.0
+        description: Version to build, for example v0.1.0 or preview-3
         required: true
+      draft:
+        description: Build the existing tag with this name and make its draft release
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -26,13 +31,15 @@ jobs:
       VERSION: ${{ inputs.version || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.draft && format('refs/tags/{0}', inputs.version) || github.ref }}
 
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
 
       - name: Check that signing is set up
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || inputs.draft
         env:
           KEY: ${{ secrets.SIGNER_SECRET_KEY }}
         run: |
@@ -40,6 +47,10 @@ jobs:
             echo "::error::SIGNER_SECRET_KEY is not set, see docs/releasing.md"
             exit 1
           fi
+
+      # The build itself runs offline (--frozen)
+      - name: Download dependencies
+        run: cargo fetch --locked
 
       - name: Build
         env:
@@ -50,7 +61,17 @@ jobs:
           CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.SIGNER_PASSWORD }}
           DISCORD_INVITE: ${{ vars.DISCORD_INVITE }}
           GITHUB_REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
-        run: ./scripts/build_windows.sh "$VERSION"
+        run: |
+          if [[ "$VERSION" == preview-* ]]; then
+            # Previews fall back to the borrowed keys, but only when these are
+            # really unset: GitHub passes missing ones as empty strings
+            for name in UNLUCKY_MSA_CLIENT_ID UNLUCKY_CURSEFORGE_API_KEY; do
+              if [[ -z "${!name}" ]]; then unset "$name"; fi
+            done
+            ./scripts/build_windows.sh preview "${VERSION#preview-}"
+          else
+            ./scripts/build_windows.sh "$VERSION"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
@@ -60,12 +81,30 @@ jobs:
           retention-days: 7
 
       - name: Create draft release
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || inputs.draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          flags=(--draft --verify-tag --title "Unlucky Launcher ${VERSION#v}")
-          # The launcher only looks at the latest full release, so testers of a
-          # beta download it by hand
-          if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
+          flags=(--draft --verify-tag)
+          if [[ "$VERSION" == preview-* ]]; then
+            # Not a prerelease: the launcher only offers the latest full release
+            cat > notes.md <<'NOTES'
+          **What's new**
+          - TODO
+
+          **Install**
+          - Download `UnluckyLauncher-Windows-x86_64-Setup.exe` below and run it. It doesn't need administrator rights, and you can pick the folder.
+          - `UnluckyLauncher-Windows-x86_64-Portable.exe` runs without installing and keeps its data next to itself.
+          - Windows may show a SmartScreen warning, because the files aren't code-signed yet.
+
+          **Good to know**
+          - **The Microsoft sign-in page says "PandoraLauncher".** Unlucky Launcher is a fork of [PandoraLauncher](https://github.com/Moulberry/PandoraLauncher) and temporarily uses its app ID and CurseForge key until we have our own. This is not an official PandoraLauncher release, so please don't report problems with it there.
+          NOTES
+            flags+=(--title "Unlucky Launcher preview ${VERSION#preview-}" --notes-file notes.md)
+          else
+            flags+=(--title "Unlucky Launcher ${VERSION#v}")
+            # The launcher only looks at the latest full release, so testers of a
+            # beta download it by hand
+            if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
+          fi
           gh release create "$VERSION" dist/*.exe dist/*.json "${flags[@]}"
