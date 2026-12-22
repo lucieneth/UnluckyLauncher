@@ -45,7 +45,7 @@ a skins page, and a sandbox. Rebuilding all of that would have taken months.
       `crates/schema/src/curseforge.rs`).
 - [ ] **Our own icon and logo.** `package/windows.ico`, `package/*.svg`,
       `package/mac.icns`, and anything under `assets/` that carries Pandora's mark.
-- [ ] README: our own, with clear credit to Pandora and its MIT license.
+- [x] README: our own, with clear credit to Pandora and its MIT license.
 - [x] `scripts/build_windows.sh` and the GitHub workflows build our installer
       and update manifest. How to release: [docs/releasing.md](docs/releasing.md).
 - [ ] Before the first release: signing key and secrets in the GitHub repo,
