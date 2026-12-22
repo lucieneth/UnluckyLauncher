@@ -1,2 +1,4 @@
+# Bash rejects CRLF, and Windows runners check out with CRLF by default
+*.sh text eol=lf
 vendor/** -text
 crates/t/src/lib.rs text eol=lf

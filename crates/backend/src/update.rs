@@ -44,6 +44,13 @@ pub async fn check_for_updates(http_client: reqwest::Client, send: FrontendHandl
         },
     };
 
+    // GitHub answers 404 when nothing has been released yet, and for every request
+    // while the repository is private. Neither is something the user can act on.
+    if response.status() == StatusCode::NOT_FOUND {
+        log::warn!("No published update manifest found, skipping update check");
+        return;
+    }
+
     if response.status() != StatusCode::OK {
         send.send_error(format!("Unable to fetch Unlucky Launcher update manifest, non-200 status code: {}", response.status()));
         return;

@@ -46,10 +46,11 @@ a skins page, and a sandbox. Rebuilding all of that would have taken months.
 - [ ] **Our own icon and logo.** `package/windows.ico`, `package/*.svg`,
       `package/mac.icns`, and anything under `assets/` that carries Pandora's mark.
 - [ ] README: our own, with clear credit to Pandora and its MIT license.
-- [ ] `scripts/build_*.sh` and `.github/workflows/cd.yml`: they still build
-      `PandoraLauncher-*` and point the update manifest at Moulberry's releases.
-      Rewrite them before our first release; don't push a branch with CI
-      enabled until this is done.
+- [x] `scripts/build_windows.sh` and the GitHub workflows build our installer
+      and update manifest. How to release: [docs/releasing.md](docs/releasing.md).
+- [ ] Before the first release: signing key and secrets in the GitHub repo,
+      Mojang approval of our client id, and the repo public (the update check
+      can't read a private one).
 - [ ] Discord / bug-report links: both come from build env (`DISCORD_INVITE`,
       `GITHUB_REPOSITORY_URL`). The Discord fallback still points at
       Pandora's server, so either hide the button without the env var or
@@ -107,10 +108,14 @@ Measure before and after each one (baseline above). Order = expected impact.
       incl. icon.png) before `frontend::start`; tokio has `worker_threads(1)`
       while lots of std::fs runs in async code. Show window first, load lazily,
       2-4 workers or move fs work to spawn_blocking.
-- [ ] **O5 Prelaunch renames and copies the whole mods folder every launch**
+- [x] **O5 Prelaunch renames and copies the whole mods folder every launch**
       (`backend.rs` `prelaunch_setup_mods`), reading non-library mods into RAM
       (`FromBytes`). Copy from path or hardlink/reflink, skip when nothing
       changed, run in spawn_blocking.
+      Done: copies of the last session are kept in `.unlucky_kept_mods` and moved
+      back when unchanged (`mods_session.rs`), not for sandboxed instances. Not
+      hard linked, a game writing to a mod would damage the content library.
+      Copies from path, `block_in_place` so cancelling can't restore mid-copy.
 - [ ] **O6 Content install**: blocking `File::create`/`write_all` in the async
       download loop and a second hash via `get_path` right after download
       (`install_content.rs`). Reuse the known hash.

@@ -1,77 +1,71 @@
-name: CD
+name: Release
+
+# Pushing a v* tag builds the installer and puts it in a draft release. Users get
+# nothing until that draft is published by hand. Running this workflow manually
+# only builds, and leaves the files on the workflow run.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version for a test build, for example v0.1.0
+        required: true
 
 permissions:
   contents: write
 
-on:
-  push:
-    tags:
-      - "v*"
-
 jobs:
-  build:
-    strategy:
-      fail-fast: true
-      matrix:
-        platform:
-          - os_name: Linux-x86_64
-            os: ubuntu-latest
-            targets: x86_64-unknown-linux-gnu
-            buildscript: ./scripts/build_linux.sh
-          - os_name: Windows-x86_64
-            os: windows-latest
-            targets: x86_64-pc-windows-msvc
-            buildscript: ./scripts/build_windows.sh
-          - os_name: MacOS-arm64
-            os: macos-latest
-            targets: aarch64-apple-darwin,x86_64-apple-darwin
-            buildscript: ./scripts/build_mac.sh
-
-    runs-on: ${{ matrix.platform.os }}
-    environment: production
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ inputs.version || github.ref_name }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Install toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform.targets }}
+          targets: x86_64-pc-windows-msvc
 
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/master' }}
-
-      - name: Install mold linker
-        uses: rui314/setup-mold@v1
-
-      - name: Run build script
+      - name: Check that signing is set up
+        if: github.event_name == 'push'
         env:
+          KEY: ${{ secrets.SIGNER_SECRET_KEY }}
+        run: |
+          if [[ -z "$KEY" ]]; then
+            echo "::error::SIGNER_SECRET_KEY is not set, see docs/releasing.md"
+            exit 1
+          fi
+
+      - name: Build
+        env:
+          UNLUCKY_MSA_CLIENT_ID: ${{ vars.UNLUCKY_MSA_CLIENT_ID }}
+          UNLUCKY_CURSEFORGE_API_KEY: ${{ secrets.UNLUCKY_CURSEFORGE_API_KEY }}
+          UNLUCKY_UPDATE_PUBKEY: ${{ vars.UNLUCKY_UPDATE_PUBKEY }}
           CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.SIGNER_SECRET_KEY }}
           CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.SIGNER_PASSWORD }}
-          UNLUCKY_UPDATE_PUBKEY: ${{ secrets.SIGNER_PUBLIC_KEY }}
+          DISCORD_INVITE: ${{ vars.DISCORD_INVITE }}
           GITHUB_REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
-          UNLUCKY_DISTRIBUTION: official
-        run: ${{ matrix.platform.buildscript }} ${{ github.ref_name }}
-        shell: bash
+        run: ./scripts/build_windows.sh "$VERSION"
 
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: artifacts-${{ matrix.platform.os_name }}
+          name: UnluckyLauncher-Windows
           path: dist/*
-  release:
-    needs: [build]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: ./artifacts
-      - name: Create release
-        uses: softprops/action-gh-release@v2
-        with:
-          fail_on_unmatched_files: true
-          files: ./artifacts/**/*
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Create draft release
+        if: github.event_name == 'push'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=(--draft --verify-tag --title "Unlucky Launcher ${VERSION#v}")
+          # The launcher only looks at the latest full release, so testers of a
+          # beta download it by hand
+          if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$VERSION" dist/*.exe dist/*.json "${flags[@]}"
