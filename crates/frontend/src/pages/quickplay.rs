@@ -541,7 +541,7 @@ impl QuickplayPage {
                         .child(details.join(" · "))))
                 .child(play))
             .child(crate::component::depth::top_highlight(theme.radius_lg));
-        crate::component::depth::lift(card_id, card, cx)
+        crate::component::depth::lift(card_id, card).into_any_element()
     }
 
     fn render_servers(&self, entry: &InstanceEntry, cx: &mut Context<Self>) -> AnyElement {
@@ -631,7 +631,6 @@ impl QuickplayPage {
             .rounded(theme.radius_lg)
             .border_1()
             .border_color(theme.border)
-            .bg(theme.secondary.opacity(0.5))
             .child(icon.size_11().min_w_11().rounded(theme.radius))
             .child(v_flex()
                 .flex_1()
@@ -664,7 +663,7 @@ impl QuickplayPage {
                 .child(Icon::new(UnluckyIcon::Signal).small())
                 .child(text)))
             .child(play);
-        crate::component::depth::lift(card_id, row, cx)
+        crate::component::depth::lift_row(card_id, row, theme.secondary.opacity(0.5), theme.secondary.opacity(0.85)).into_any_element()
     }
 
     /// Unlucky's preset quickplay: a fresh temporary instance with a preset mod list.

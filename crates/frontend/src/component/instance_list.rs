@@ -367,8 +367,8 @@ impl InstanceList {
         let playtime = crate::pages::instance::quickplay_subpage::format_playtime(item.playtime.total_secs);
         let radius = theme.radius_lg;
         let card_id = ElementId::NamedInteger("instance-card".into(), index as u64);
-        let veil = super::depth::art_veil(card_id.clone(), radius, cx);
-        let theme = cx.theme();
+        let hover = super::depth::CardHover::default();
+        let veil = super::depth::ArtVeil { hover: hover.clone(), radius };
         let card = v_flex()
             .flex_1()
             .w_full()
@@ -412,7 +412,7 @@ impl InstanceList {
                         }
                     }))))
             .child(super::depth::top_highlight(radius));
-        super::depth::lift(card_id, card, cx)
+        super::depth::lift(card_id, card).hover(hover).into_any_element()
     }
 }
 
