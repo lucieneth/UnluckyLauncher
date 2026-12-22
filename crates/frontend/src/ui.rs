@@ -796,7 +796,7 @@ impl Render for LauncherUI {
             .pb_4()
             .gap_3()
             .w_full()
-            .when_else(iconized_sidebar, |this| this.justify_center(), |this| this.justify_start())
+            .justify_center()
             .when_else(iconized_sidebar,
                 |this| this.child(gpui::img(ImageSource::Resource(Resource::Embedded("images/logo_icon.png".into())))
                     .size_9()

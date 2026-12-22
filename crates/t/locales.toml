@@ -5793,6 +5793,14 @@ ru = "с"
 fr = "s"
 it = "s"
 
+[title_bar.snow_off]
+en = "Turn off snow"
+cs = "Vypnout sněžení"
+
+[title_bar.snow_on]
+en = "Turn on snow"
+cs = "Zapnout sněžení"
+
 [sidebar.collapse]
 en = "Minimize sidebar"
 cs = "Minimalizovat panel"
@@ -6120,6 +6128,22 @@ cs = "Vlastní pozadí"
 [settings.appearance.theme.custom_backgrounds_desc]
 en = "Show your own pictures behind pages instead of the bundled art. Put PNG, JPG or WebP files in the backgrounds folder"
 cs = "Za stránkami zobrazovat vlastní obrázky místo našich. Vlož soubory PNG, JPG nebo WebP do složky pozadí"
+
+[settings.appearance.theme.winter_snow]
+en = "Winter snow"
+cs = "Zimní sněžení"
+
+[settings.appearance.theme.winter_snow_desc]
+en = "Let Minecraft snow fall over the launcher from December to February"
+cs = "Od prosince do února nechat v launcheru padat minecraftový sníh"
+
+[settings.appearance.theme.winter_snow_amount]
+en = "Snow amount"
+cs = "Množství sněhu"
+
+[settings.appearance.theme.winter_snow_amount_desc]
+en = "How thick the winter snow is"
+cs = "Jak hustě zimní sníh padá"
 
 [settings.appearance.theme.open_background_folder]
 en = "Open backgrounds folder"

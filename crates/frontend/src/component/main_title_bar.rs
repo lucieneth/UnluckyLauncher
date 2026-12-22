@@ -53,6 +53,7 @@ impl RenderOnce for MainTitleBar {
                 self.controls
             ],
             right_content: vec![
+                crate::component::snow::SnowToggle.into_any_element(),
                 crate::component::notification_bell::NotificationBell.into_any_element(),
                 settings_button.into_any_element(),
             ],

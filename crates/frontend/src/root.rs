@@ -15,7 +15,7 @@ use rustc_hash::FxHashSet;
 use schema::quickplay::QuickplayPreset;
 use ustr::Ustr;
 
-use crate::{Backwards, CloseWindow, Confirm, Dismiss, Forwards, OpenPalette, OpenSettings, ToggleSidebar, entity::{DataEntities, instance::InstanceEntries}, game_output::{GameOutput, GameOutputRoot}, interface_config::{InterfaceConfig, LiveGameOutputDisplay}, modals, pages::instance::instance_page::InstanceSubpageType, ui::{LauncherUI, PageType}};
+use crate::{Backwards, CloseWindow, Confirm, Dismiss, Forwards, OpenPalette, OpenSettings, ToggleSidebar, component::snow::Snow, entity::{DataEntities, instance::InstanceEntries}, game_output::{GameOutput, GameOutputRoot}, interface_config::{InterfaceConfig, LiveGameOutputDisplay}, modals, pages::instance::instance_page::InstanceSubpageType, ui::{LauncherUI, PageType}};
 
 pub struct LauncherRootGlobal {
     pub root: Entity<LauncherRoot>,
@@ -25,6 +25,7 @@ impl Global for LauncherRootGlobal {}
 
 pub struct LauncherRoot {
     pub ui: Entity<LauncherUI>,
+    snow: Entity<Snow>,
     data: DataEntities,
     focus_handle: FocusHandle,
 }
@@ -42,6 +43,7 @@ impl LauncherRoot {
 
         Self {
             ui: launcher_ui,
+            snow: cx.new(|cx| Snow::new(window, cx)),
             data: data.clone(),
             focus_handle,
         }
@@ -82,9 +84,18 @@ impl Render for LauncherRoot {
         let dialog_layer = Root::render_dialog_layer(window, cx);
         let notification_layer = Root::render_notification_layer(window, cx);
 
+        // Dialogs and sheets can change what the page shows without notifying it, so it is not reused under them.
+        let snow_moved = self.snow.update(cx, |snow, _| snow.take_moved());
+        let ui = if snow_moved && !window.has_active_dialog(cx) && !window.has_active_sheet(cx) {
+            self.ui.clone().cached(StyleRefinement::default().size_full()).into_any_element()
+        } else {
+            self.ui.clone().into_any_element()
+        };
+
         v_flex()
             .size_full()
-            .child(self.ui.clone())
+            .child(ui)
+            .child(self.snow.clone())
             .children(sheet_layer)
             .children(dialog_layer)
             .children(notification_layer)

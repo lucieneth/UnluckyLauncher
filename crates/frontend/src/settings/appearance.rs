@@ -1,9 +1,9 @@
 use std::rc::Rc;
 
 use gpui::*;
-use gpui_component::{ActiveTheme, ThemeRegistry, switch::Switch, button::Button, select::{Select, SelectEvent}};
+use gpui_component::{ActiveTheme, ThemeRegistry, switch::Switch, button::Button, h_flex, select::{Select, SelectEvent}, slider::{Slider, SliderEvent, SliderState}};
 
-use crate::{FrontendDirectories, component::named_dropdown::{DropdownName, NamedDropdownItem, SearchableNamedDropdown}, icon::UnluckyIcon, interface_config::InterfaceConfig, settings::{SettingGroup, SettingItem, SettingItemWidget, SettingPage}};
+use crate::{FrontendDirectories, component::{named_dropdown::{DropdownName, NamedDropdownItem, SearchableNamedDropdown}, snow}, icon::UnluckyIcon, interface_config::InterfaceConfig, settings::{SettingGroup, SettingItem, SettingItemWidget, SettingPage}};
 
 pub(super) fn create_page(window: &mut Window, cx: &mut App) -> SettingPage {
     SettingPage {
@@ -68,6 +68,18 @@ pub(super) fn create_page(window: &mut Window, cx: &mut App) -> SettingPage {
                                 }).into_any_element()
                             }
                         })),
+                        ..Default::default()
+                    },
+                    SettingItem {
+                        title: t::settings::appearance::theme::winter_snow,
+                        description: t::settings::appearance::theme::winter_snow_desc,
+                        widget: SettingItemWidget::Switch(|cfg| cfg.winter_snow, |cfg, val| cfg.winter_snow = val),
+                        ..Default::default()
+                    },
+                    SettingItem {
+                        title: t::settings::appearance::theme::winter_snow_amount,
+                        description: t::settings::appearance::theme::winter_snow_amount_desc,
+                        widget: create_snow_amount_slider(cx),
                         ..Default::default()
                     },
                     SettingItem {
@@ -162,6 +174,35 @@ fn create_theme_dropdown(window: &mut Window, cx: &mut App) -> SettingItemWidget
 
     SettingItemWidget::Any(Rc::new(move |_, _| {
         Select::new(&dropdown).menu_width(px(200.0)).into_any_element()
+    }))
+}
+
+fn create_snow_amount_slider(cx: &mut App) -> SettingItemWidget {
+    let amount = InterfaceConfig::get(cx).winter_snow_amount;
+    let slider = cx.new(|_| {
+        SliderState::new()
+            .min(snow::MIN_AMOUNT as f32)
+            .max(snow::MAX_AMOUNT as f32)
+            .step(25.)
+            .default_value(amount as f32)
+    });
+
+    cx.subscribe(&slider, |_, event: &SliderEvent, cx| {
+        let SliderEvent::Change(value) = event else {
+            return
+        };
+
+        InterfaceConfig::get_mut(cx).winter_snow_amount = value.start().round() as u32;
+        cx.refresh_windows();
+    }).detach();
+
+    SettingItemWidget::Any(Rc::new(move |_, cx| {
+        let config = InterfaceConfig::get(cx);
+        h_flex()
+            .gap_3()
+            .child(div().w(px(160.)).child(Slider::new(&slider).disabled(!config.winter_snow)))
+            .child(div().min_w(px(56.)).whitespace_nowrap().text_right().child(format!("{} %", config.winter_snow_amount)))
+            .into_any_element()
     }))
 }
 

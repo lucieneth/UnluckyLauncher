@@ -43,6 +43,13 @@ pub struct InterfaceConfig {
     #[serde(default, deserialize_with = "schema::try_deserialize")]
     pub page_path: Arc<[PageType]>,
 
+    /// Snow over the main window from December to February.
+    #[serde(default = "schema::default_true", deserialize_with = "schema::try_deserialize")]
+    pub winter_snow: bool,
+    /// Percent of the usual number of flakes.
+    #[serde(default = "default_snow_amount", deserialize_with = "schema::try_deserialize")]
+    pub winter_snow_amount: u32,
+
     // Sidebar options
     #[serde(default, deserialize_with = "schema::try_deserialize")]
     pub sidebar_width: f32,
@@ -291,6 +298,10 @@ pub enum PreferredAddContentSource {
     File,
 }
 
+fn default_snow_amount() -> u32 {
+    50
+}
+
 fn default_zoom() -> i32 {
     100
 }
@@ -311,6 +322,8 @@ impl Default for InterfaceConfig {
             font_family: None,
             minecraft_font_everywhere: false,
             custom_backgrounds: false,
+            winter_snow: true,
+            winter_snow_amount: default_snow_amount(),
             font_size: None,
             main_window_bounds: Default::default(),
             main_page: Default::default(),

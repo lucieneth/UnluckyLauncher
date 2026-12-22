@@ -19,6 +19,7 @@ pub(crate) mod notification_bell;
 pub mod page_path;
 pub(crate) mod sidebar_avatar;
 pub(crate) mod skin_sprite;
+pub(crate) mod snow;
 pub mod player_model;
 pub mod player_model_widget;
 pub mod path_label;
