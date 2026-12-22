@@ -7,6 +7,7 @@
 Java instances, Bedrock, mods, skins and servers in one window.<br>
 No Electron, no web view: the interface is drawn on the GPU with [GPUI](https://www.gpui.rs/).
 
+[![Download](https://img.shields.io/github/v/release/lucieneth/UnluckyLauncher?style=for-the-badge&label=download&color=ec4899)](https://github.com/lucieneth/UnluckyLauncher/releases/latest)
 ![Status](https://img.shields.io/badge/status-in%20development-8b5cf6?style=for-the-badge)
 ![Rust](https://img.shields.io/badge/rust-2024-f97316?style=for-the-badge&logo=rust&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-windows-38bdf8?style=for-the-badge)
@@ -24,8 +25,15 @@ Unlucky Launcher keeps your Minecraft instances, mods, worlds and accounts toget
 
 It is a fork of [Pandora Launcher](https://github.com/Moulberry/PandoraLauncher) by Moulberry, with our own interface and features on top. See [Credits](#credits).
 
+## Download
+
+**[Download the latest version for Windows](https://github.com/lucieneth/UnluckyLauncher/releases/latest)**, run the `Setup.exe` and pick a folder. It doesn't need administrator rights.
+
 > [!WARNING]
-> Work in progress. There is no public release yet, so for now you have to [build it yourself](#building-from-source).
+> This is an early preview.
+> - Windows may show a SmartScreen warning, because the installer isn't code-signed yet.
+> - The Microsoft sign-in page says "PandoraLauncher", because we temporarily use Pandora's app ID until ours is approved.
+> - The preview doesn't update itself. Install the next version over it, and your instances and accounts stay.
 
 ## Screenshots
 
