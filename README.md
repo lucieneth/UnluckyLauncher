@@ -129,8 +129,6 @@ These are **not** in the launcher yet:
 - **Storage cleaner** that shows what takes up space and can restore what it removed.
 - **Skin editor** inside the Wardrobe.
 
-The full list is in [plan.md](plan.md).
-
 ## Building from source
 
 You need Windows, [Rust](https://rustup.rs/) and the Visual Studio C++ build tools.
@@ -141,7 +139,7 @@ cd UnluckyLauncher
 cargo run -p unlucky_launcher
 ```
 
-`run.bat` does the same with a double click. Installers and signed updates are described in [docs/releasing.md](docs/releasing.md), and the project rules are in [memories.md](memories.md).
+`run.bat` does the same with a double click. `scripts/build_windows.sh` builds the installer.
 
 ## Credits
 

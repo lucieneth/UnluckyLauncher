@@ -7,3 +7,14 @@ heaptrack*
 .DS_Store
 .idea/
 wrapper/**/*.class
+
+# Internal notes and working files, kept on disk only. Anchored to the root,
+# because the crates in vendor/ need their own .md files.
+/*.md
+!/README.md
+/docs/
+/screenshots/
+/assets/import/
+/scripts/skin-avatar/
+/flamegraph.sh
+/.zed/
