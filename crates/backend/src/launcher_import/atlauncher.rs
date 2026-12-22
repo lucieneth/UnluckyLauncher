@@ -289,9 +289,11 @@ async fn import_accounts_from_atlauncher(backend: &BackendState, import_job: &Im
         let mut last_account_username = None;
         for account in &accounts_json {
             tracker.add_count(1);
+            let verified = accounts.accounts.get(&account.uuid).is_some_and(BackendAccount::is_verified);
             accounts.accounts.insert(account.uuid, BackendAccount {
                 username: account.minecraft_username.clone().into(),
                 offline: false,
+                verified,
                 head: None,
             });
             if let Some(last_account) = launcher_config.last_account && account.username == last_account {

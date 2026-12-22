@@ -347,11 +347,13 @@ impl Render for Accounts {
             }
         }).collect::<Vec<_>>();
 
+        let owns_minecraft = self.accounts.read(cx).owns_minecraft;
+        let offline = self.offline && owns_minecraft;
         let actions = h_flex().w_full().flex_none().gap_2().h(px(ACTION_HEIGHT))
             .child(Button::new("add-account").small().flex_1().h_full().primary()
                 .icon(UnluckyIcon::Plus).label(t::account::add::label())
                 .on_click(cx.listener(|this, _, window, cx| {
-                    if this.offline {
+                    if this.offline && this.accounts.read(cx).owns_minecraft {
                         open_offline_dialog(&this.backend_handle, window, cx);
                     } else {
                         crate::root::start_new_account_login(&this.backend_handle, window, cx);
@@ -359,7 +361,8 @@ impl Render for Accounts {
                 })))
             .child(h_flex().gap_1p5().text_sm()
                 .child(t::account::add::offline_mode())
-                .child(Switch::new("offline-mode").small().checked(self.offline)
+                .child(Switch::new("offline-mode").small().checked(offline).disabled(!owns_minecraft)
+                    .when(!owns_minecraft, |this| this.tooltip(t::account::add::offline_locked()))
                     .on_click(cx.listener(|this, value, _, cx| {
                         this.offline = *value;
                         cx.notify();

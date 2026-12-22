@@ -3,65 +3,67 @@ use std::{ffi::{OsStr, OsString}, io::Cursor, path::{Path, PathBuf}, sync::Arc};
 use base64::Engine;
 use bridge::{handle::FrontendHandle, message::MessageToFrontend, modal_action::ModalAction};
 use reqwest::StatusCode;
-use schema::unlucky_update::{UpdateInstallType, UpdateManifest, UpdatePrompt};
+use schema::{forge::VersionFragment, unlucky_update::{UpdateCheckResult, UpdateInstallType, UpdateManifest, UpdatePrompt}};
 use sha1::{Digest, Sha1};
 use rand::RngCore;
 
 use crate::directories::LauncherDirectories;
 
-pub async fn check_for_updates(http_client: reqwest::Client, send: FrontendHandle) {
-    if option_env!("UNLUCKY_UPDATE_PUBKEY").is_none() {
-        return;
+pub async fn check_on_startup(http_client: reqwest::Client, send: FrontendHandle) {
+    match check_for_updates(http_client).await {
+        UpdateCheckResult::Available(update) => {
+            send.send(MessageToFrontend::UpdateAvailable { update, open_prompt: false });
+        },
+        UpdateCheckResult::Failed(error) => send.send_error(error),
+        // Nothing the user can act on, and they didn't ask
+        UpdateCheckResult::UpToDate | UpdateCheckResult::Unsupported | UpdateCheckResult::NotPublished => {},
     }
+}
 
-    let Some(version) = option_env!("UNLUCKY_RELEASE_VERSION") else {
-        log::warn!("Skipping update check because UNLUCKY_RELEASE_VERSION isn't set");
+pub async fn check_on_request(http_client: reqwest::Client, send: FrontendHandle, channel: tokio::sync::oneshot::Sender<UpdateCheckResult>) {
+    let result = check_for_updates(http_client).await;
+    if let UpdateCheckResult::Available(update) = &result {
+        send.send(MessageToFrontend::UpdateAvailable { update: update.clone(), open_prompt: true });
+    }
+    _ = channel.send(result);
+}
 
-        #[cfg(not(debug_assertions))] // Don't show error in non-release builds
-        send.send_warning("Unable to check for updates, missing UNLUCKY_RELEASE_VERSION");
-        return;
+async fn check_for_updates(http_client: reqwest::Client) -> UpdateCheckResult {
+    let (Some(_), Some(version), Some(repository_url)) = (
+        option_env!("UNLUCKY_UPDATE_PUBKEY"),
+        option_env!("UNLUCKY_RELEASE_VERSION"),
+        option_env!("GITHUB_REPOSITORY_URL"),
+    ) else {
+        log::info!("Skipping update check, this build has no public key, version or repository");
+        return UpdateCheckResult::Unsupported;
     };
-
-    let Some(repository_url) = option_env!("GITHUB_REPOSITORY_URL") else {
-        log::warn!("Skipping update check because GITHUB_REPOSITORY_URL isn't set");
-
-        #[cfg(not(debug_assertions))] // Don't show error in non-release builds
-        send.send_warning("Unable to check for updates, missing GITHUB_REPOSITORY_URL");
-        return;
-    };
-
-    let current_version = schema::forge::VersionFragment::string_to_parts(version);
 
     let url = format!("{repository_url}/releases/latest/download/update_manifest_{}.json", std::env::consts::OS);
-    let response = http_client.get(url).send().await;
-
-    let response = match response {
+    let response = match http_client.get(url).send().await {
         Ok(response) => response,
         Err(err) => {
             log::error!("Error while requesting update manifest: {}", err);
-            send.send_error("Unable to fetch Unlucky Launcher update manifest, see logs for more details");
-            return;
+            return UpdateCheckResult::Failed("Unable to fetch Unlucky Launcher update manifest, see logs for more details".into());
         },
     };
 
-    // GitHub answers 404 when nothing has been released yet, and for every request
-    // while the repository is private. Neither is something the user can act on.
+    // GitHub answers 404 when the latest release has no manifest, and for every
+    // request while the repository is private.
     if response.status() == StatusCode::NOT_FOUND {
-        log::warn!("No published update manifest found, skipping update check");
-        return;
+        log::warn!("No published update manifest found");
+        return UpdateCheckResult::NotPublished;
     }
 
     if response.status() != StatusCode::OK {
-        send.send_error(format!("Unable to fetch Unlucky Launcher update manifest, non-200 status code: {}", response.status()));
-        return;
+        log::error!("Update manifest request returned {}", response.status());
+        return UpdateCheckResult::Failed(format!("Unable to fetch Unlucky Launcher update manifest, non-200 status code: {}", response.status()).into());
     }
 
     let manifest_bytes = match response.bytes().await {
         Ok(manifest_bytes) => manifest_bytes,
         Err(err) => {
             log::error!("Error while downloading update manifest: {}", err);
-            send.send_error("Unable to download Unlucky Launcher update manifest, see logs for more details");
-            return;
+            return UpdateCheckResult::Failed("Unable to download Unlucky Launcher update manifest, see logs for more details".into());
         },
     };
 
@@ -69,16 +71,13 @@ pub async fn check_for_updates(http_client: reqwest::Client, send: FrontendHandl
         Ok(manifest) => manifest,
         Err(err) => {
             log::error!("Error while parsing update manifest: {}", err);
-            send.send_error("Unable to parse update manifest, see logs for more details");
-            return;
+            return UpdateCheckResult::Failed("Unable to parse update manifest, see logs for more details".into());
         },
     };
 
-    let update_version = schema::forge::VersionFragment::string_to_parts(&manifest.version);
-
-    if current_version >= update_version {
+    if !is_newer(&manifest.version, version) {
         log::info!("Unlucky Launcher is up-to-date");
-        return;
+        return UpdateCheckResult::UpToDate;
     }
 
     let exes = if let Some(universal) = manifest.downloads.archs.get("universal") {
@@ -87,28 +86,39 @@ pub async fn check_for_updates(http_client: reqwest::Client, send: FrontendHandl
         exes
     } else {
         log::warn!("Unable to update, can't find arch \"{}\" in {:?}", std::env::consts::ARCH, manifest.downloads.archs.keys());
-        return;
+        return UpdateCheckResult::NotPublished;
     };
 
     let Some(install_type) = determine_update_install_type() else {
         log::warn!("Unable to update, can't determine installation type");
-        return;
+        return UpdateCheckResult::Unsupported;
     };
 
     let install_type_key = install_type.key();
     let Some(executable) = exes.exes.get(install_type_key) else {
         log::warn!("Unable to update, installation type \"{}\" not in {:?}", install_type_key, exes.exes.keys());
-        return;
+        return UpdateCheckResult::NotPublished;
     };
 
-    send.send(MessageToFrontend::UpdateAvailable {
-        update: UpdatePrompt {
-            old_version: version.into(),
-            new_version: manifest.version.clone(),
-            install_type,
-            exe: executable.clone(),
+    UpdateCheckResult::Available(UpdatePrompt {
+        old_version: version.into(),
+        new_version: manifest.version.clone(),
+        install_type,
+        exe: executable.clone(),
+    })
+}
+
+/// Compares versions like `0.2.0` and `0.2.0-preview.3`. A version with a suffix
+/// comes before the same version without one.
+fn is_newer(candidate: &str, current: &str) -> bool {
+    fn key(version: &str) -> (Vec<VersionFragment>, bool, Vec<VersionFragment>) {
+        let version = version.split('+').next().unwrap_or(version);
+        match version.split_once('-') {
+            Some((core, suffix)) => (VersionFragment::string_to_parts(core), false, VersionFragment::string_to_parts(suffix)),
+            None => (VersionFragment::string_to_parts(version), true, Vec::new()),
         }
-    });
+    }
+    key(candidate) > key(current)
 }
 
 fn determine_update_install_type() -> Option<UpdateInstallType> {
@@ -201,21 +211,7 @@ async fn install_update_inner(http_client: reqwest::Client, dirs: &LauncherDirec
         return Err("Unable to update, missing UNLUCKY_UPDATE_PUBKEY at compile time".into());
     };
 
-    let pubkey = base64::engine::general_purpose::STANDARD.decode(pubkey).unwrap();
-    let sig = base64::engine::general_purpose::STANDARD.decode(&*update.exe.sig).unwrap();
-
-    let pk = minisign_verify::PublicKey::decode(std::str::from_utf8(&pubkey).unwrap()).unwrap();
-    let signature = minisign_verify::Signature::decode(std::str::from_utf8(&sig).unwrap()).unwrap();
-
-    match pk.verify(&bytes, &signature, false) {
-        Err(minisign_verify::Error::InvalidSignature) => {
-            return Err("Invalid signature, file was not properly signed".into());
-        },
-        Err(err) => {
-            return Err(format!("Error while validating signature: {:?}", err).into());
-        },
-        Ok(_) => {}
-    }
+    verify_signature(&bytes, pubkey, &update.exe.sig)?;
 
     match update.install_type {
         UpdateInstallType::AppImage(appimage) => {
@@ -270,9 +266,28 @@ async fn install_update_inner(http_client: reqwest::Client, dirs: &LauncherDirec
         },
     }
 
-    send.send_success("Unlucky Launcher update successful. Restart to apply changes");
+    send.send(MessageToFrontend::UpdateInstalled);
 
     Ok(())
+}
+
+fn verify_signature(bytes: &[u8], pubkey: &str, sig: &str) -> Result<(), Arc<str>> {
+    let decode = |text: &str| {
+        let decoded = base64::engine::general_purpose::STANDARD.decode(text).ok()?;
+        String::from_utf8(decoded).ok()
+    };
+
+    let Some(pubkey) = decode(pubkey).and_then(|text| minisign_verify::PublicKey::decode(&text).ok()) else {
+        return Err("Unable to read the update public key".into());
+    };
+    let Some(signature) = decode(sig).and_then(|text| minisign_verify::Signature::decode(&text).ok()) else {
+        return Err("Unable to read the update signature".into());
+    };
+
+    pubkey.verify(bytes, &signature, false).map_err(|err| match err {
+        minisign_verify::Error::InvalidSignature => "Invalid signature, file was not properly signed".into(),
+        err => format!("Error while validating signature: {:?}", err).into(),
+    })
 }
 
 fn add_new_extension(path: &Path) -> PathBuf {
@@ -317,8 +332,7 @@ fn replace_exe(old_exe: PathBuf, new_exe: PathBuf, data: &[u8], dirs: &LauncherD
     }
     #[cfg(windows)]
     {
-        launch_update_helper(old_exe, new_exe, &new_exe_temp);
-        return Ok(());
+        return launch_update_helper(old_exe, new_exe, &new_exe_temp);
     }
 }
 
@@ -343,56 +357,51 @@ fn try_canonicalize(path: &Path) -> Option<PathBuf> {
 
 // Windows doesn't like replacing currently running executables, so we spawn a powershell script that waits for the program to exit
 #[cfg(windows)]
-fn launch_update_helper(old_exe_path: PathBuf, new_exe_path: PathBuf, new_exe_data: &Path) {
-    let mut ps_arguments: Vec<&OsStr> = Vec::new();
+fn launch_update_helper(old_exe_path: PathBuf, new_exe_path: PathBuf, new_exe_data: &Path) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
 
-    let id_string = format!("{}", std::process::id());
+    // No window: closing it would silently lose the update
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
 
-    ps_arguments.push(OsStr::new("Write-Host"));
-    ps_arguments.push(OsStr::new("Waiting for launcher to close..."));
-    ps_arguments.push(OsStr::new(";"));
+    let script = update_helper_script(std::process::id(), &old_exe_path, &new_exe_path, new_exe_data);
+    log::info!("Running with powershell.exe: {}", script.to_string_lossy());
 
-    ps_arguments.push(OsStr::new("Wait-Process"));
-    ps_arguments.push(OsStr::new("-Id"));
-    ps_arguments.push(OsStr::new(&id_string));
-    ps_arguments.push(OsStr::new("-ErrorAction"));
-    ps_arguments.push(OsStr::new("SilentlyContinue;"));
+    let spawned = std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command"])
+        .arg(script)
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn();
 
-    ps_arguments.push(OsStr::new("if"));
-    ps_arguments.push(OsStr::new("($?)"));
-    ps_arguments.push(OsStr::new("{"));
-
-    ps_arguments.push(OsStr::new("Move-Item"));
-    ps_arguments.push(OsStr::new("-Path"));
-    ps_arguments.push(new_exe_data.as_os_str());
-    ps_arguments.push(OsStr::new("-Destination"));
-    ps_arguments.push(new_exe_path.as_os_str());
-
-    if old_exe_path == new_exe_path {
-        ps_arguments.push(OsStr::new("-Force"));
-    } else {
-        ps_arguments.push(OsStr::new("-Force;"));
-        ps_arguments.push(OsStr::new("if"));
-        ps_arguments.push(OsStr::new("($?)"));
-        ps_arguments.push(OsStr::new("{"));
-        ps_arguments.push(OsStr::new("Remove-Item"));
-        ps_arguments.push(OsStr::new("-Path"));
-        ps_arguments.push(old_exe_path.as_os_str());
-        ps_arguments.push(OsStr::new("-Force"));
-        ps_arguments.push(OsStr::new("}"));
+    if let Err(err) = spawned {
+        log::error!("Unable to start the update helper: {}", err);
+        _ = std::fs::remove_file(new_exe_data);
+        return Err("Unable to start the update helper, see logs for more details".into());
     }
 
-    ps_arguments.push(OsStr::new("}"));
+    Ok(())
+}
 
-    let ps_command = crate::join_windows_shell_os(&ps_arguments);
+#[cfg(windows)]
+fn update_helper_script(pid: u32, old_exe_path: &Path, new_exe_path: &Path, new_exe_data: &Path) -> OsString {
+    // Single quoted, so that nothing in a folder name is treated as code
+    let push_path = |script: &mut OsString, path: &Path| {
+        script.push("'");
+        script.push(replace_os_str(path.as_os_str(), "'", "''"));
+        script.push("'");
+    };
 
-    log::info!("Running with powershell.exe: {}", ps_command.to_string_lossy());
-
-    std::process::Command::new("powershell.exe")
-        .arg("-Command")
-        .arg(ps_command)
-        .spawn()
-        .unwrap();
+    let mut script = OsString::from(format!("Wait-Process -Id {pid} -ErrorAction SilentlyContinue; "));
+    // The file can stay locked for a moment after the launcher exits, for example by an antivirus
+    script.push("for ($i = 0; $i -lt 60; $i++) { try { Move-Item -ErrorAction Stop -Force -LiteralPath ");
+    push_path(&mut script, new_exe_data);
+    script.push(" -Destination ");
+    push_path(&mut script, new_exe_path);
+    if old_exe_path != new_exe_path {
+        script.push("; Remove-Item -ErrorAction SilentlyContinue -Force -LiteralPath ");
+        push_path(&mut script, old_exe_path);
+    }
+    script.push("; break } catch { Start-Sleep -Milliseconds 500 } }");
+    script
 }
 
 #[cfg(unix)]
@@ -614,4 +623,51 @@ fn find_child_with_extension(folder: &Path, extension: &OsStr) -> std::io::Resul
     }
 
     Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn newer_versions() {
+        for (newer, older) in [
+            ("0.1.1", "0.1.0"),
+            ("0.10.0", "0.9.0"),
+            ("0.1.0-preview.3", "0.1.0-preview.2"),
+            ("0.1.0-preview.10", "0.1.0-preview.9"),
+            ("0.1.0", "0.1.0-preview.2"),
+            ("0.2.0-preview.1", "0.1.0"),
+        ] {
+            assert!(is_newer(newer, older), "{newer} > {older}");
+            assert!(!is_newer(older, newer), "{older} < {newer}");
+        }
+        assert!(!is_newer("0.1.0", "0.1.0"));
+        assert!(!is_newer("0.1.0-preview.2", "0.1.0-preview.2"));
+    }
+
+    #[test]
+    fn unreadable_signature_is_an_error() {
+        assert!(verify_signature(b"data", "not base64!", "").is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn helper_replaces_the_exe() {
+        // Characters that powershell would otherwise interpret
+        let dir = std::env::temp_dir().join(format!("unlucky update $x [1] it's {}", rand::thread_rng().next_u64()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (old, new, data) = (dir.join("old.exe"), dir.join("new.exe"), dir.join("new.exe.1.new"));
+        std::fs::write(&old, "old").unwrap();
+        std::fs::write(&data, "updated").unwrap();
+
+        // An exited process must not stop the update
+        let script = update_helper_script(u32::MAX - 1, &old, &new, &data);
+        let status = std::process::Command::new("powershell.exe").args(["-NoProfile", "-Command"]).arg(script).status().unwrap();
+
+        assert!(status.success());
+        assert_eq!(std::fs::read_to_string(&new).unwrap(), "updated");
+        assert!(!old.exists() && !data.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

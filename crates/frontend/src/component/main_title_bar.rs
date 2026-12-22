@@ -1,6 +1,5 @@
 use gpui::*;
-use gpui_component::{ActiveTheme, Sizable, button::{Button, ButtonVariants}, tooltip::Tooltip};
-use schema::unlucky_update::UpdatePrompt;
+use gpui_component::{ActiveTheme, button::{Button, ButtonVariants}, tooltip::Tooltip};
 
 use crate::{component::{generic_title_bar::TitleBar, page_path::PagePath}, entity::DataEntities, icon::UnluckyIcon};
 
@@ -9,7 +8,6 @@ pub struct MainTitleBar {
     pub sidebar_collapsed: bool,
     pub page_path: PagePath,
     pub controls: AnyElement,
-    pub update: Option<UpdatePrompt>,
     pub data: DataEntities,
     pub borderless: bool,
 }
@@ -54,31 +52,10 @@ impl RenderOnce for MainTitleBar {
                 div().overflow_hidden().pr_8().child(self.page_path).into_any_element(),
                 self.controls
             ],
-            right_content: {
-                let mut right = vec![
-                    crate::component::notification_bell::NotificationBell.into_any_element(),
-                    settings_button.into_any_element(),
-                ];
-                if let Some(update) = self.update {
-                right.push(
-                    Button::new("update")
-                        .label(t::system::update::available())
-                        .primary()
-                        .compact()
-                        .small()
-                        .ml_2()
-                        .icon(UnluckyIcon::Download)
-                        .on_click({
-                            let send = self.data.backend_handle.clone();
-                            move |_, window, cx| {
-                                crate::modals::update_prompt::open_update_prompt(update.clone(), send.clone(), window, cx);
-                            }
-                        })
-                        .into_any_element()
-                );
-                }
-                right
-            },
+            right_content: vec![
+                crate::component::notification_bell::NotificationBell.into_any_element(),
+                settings_button.into_any_element(),
+            ],
             content_only: !crate::root::should_render_custom_titlebar(),
             borderless: self.borderless,
         }

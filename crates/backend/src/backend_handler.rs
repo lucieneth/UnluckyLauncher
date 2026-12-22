@@ -1434,14 +1434,11 @@ impl BackendState {
             },
             MessageToBackend::AddOfflineAccount { name, uuid } => {
                 let mut account_info = self.account_info.write();
-                account_info.modify(|account_info| {
-                    account_info.accounts.insert(uuid, BackendAccount {
-                        username: name,
-                        offline: true,
-                        head: None
-                    });
-                    account_info.selected_account = Some(uuid);
-                });
+                let mut added = false;
+                account_info.modify(|account_info| added = account_info.add_offline_account(uuid, name));
+                if !added {
+                    self.send.send_error("Can't add offline account. Sign in with a Microsoft account that owns Minecraft first");
+                }
             },
             MessageToBackend::SelectAccount { uuid } => {
                 let mut account_info = self.account_info.write();
@@ -1631,6 +1628,9 @@ impl BackendState {
                     }
 
                 }
+            },
+            MessageToBackend::CheckForUpdates { channel } => {
+                tokio::task::spawn(crate::update::check_on_request(self.http_client_provider.redirecting(), self.send.clone(), channel));
             },
             MessageToBackend::InstallUpdate { update, modal_action } => {
                 tokio::task::spawn(crate::update::install_update(self.http_client_provider.redirecting(), self.directories.clone(), self.send.clone(), update, modal_action));
@@ -2114,9 +2114,12 @@ impl BackendState {
             }
         }
 
-        let Some(login_info) = self.get_login_info(&modal_action, configuration.preferred_account).await else {
-            modal_action.set_finished_with_error("Unable to log in to Minecraft account".into());
-            return;
+        let login_info = match self.get_login_info(&modal_action, configuration.preferred_account).await {
+            Ok(login_info) => login_info,
+            Err(error) => {
+                modal_action.set_finished_with_error(error.into());
+                return;
+            },
         };
 
         if modal_action.get_finished_at().is_some() || modal_action.has_requested_cancel() {
@@ -2426,7 +2429,9 @@ impl BackendState {
         let mut account_info = self.account_info.write();
 
         let info = account_info.get();
-        if info.accounts.contains_key(&profile.id) && (!select || info.selected_account == Some(profile.id)) {
+        if info.accounts.get(&profile.id).is_some_and(|account| account.verified && !account.offline)
+            && (!select || info.selected_account == Some(profile.id))
+        {
             drop(account_info);
             if let Some(skin) = profile.active_skin().cloned() {
                 SkinManager::update_account(self, profile.id, skin.url);
@@ -2435,10 +2440,9 @@ impl BackendState {
         }
 
         account_info.modify(|info| {
-            if !info.accounts.contains_key(&profile.id) {
-                let account = BackendAccount::new_from_profile(profile);
-                info.accounts.insert(profile.id, account);
-            }
+            let account = info.accounts.entry(profile.id).or_insert_with(|| BackendAccount::new_from_profile(profile));
+            account.offline = false;
+            account.verified = true;
 
             if select {
                 info.selected_account = Some(profile.id);

@@ -1687,6 +1687,9 @@ sv = "Senare"
 ru = "Позже"
 fr = "Plus tard"
 it = "Più tardi"
+[system.update.installed]
+en = "Update downloaded. Close and reopen the launcher to finish it"
+cs = "Aktualizace je stažená. Dokončí se, až launcher zavřeš a znovu otevřeš"
 [system.update.install_error]
 en = "Unable to install update"
 cs = "Aktualizaci nelze nainstalovat"
@@ -1778,6 +1781,9 @@ it = "Aggiungi account"
 [account.add.offline_mode]
 en = "Offline"
 cs = "Offline"
+[account.add.offline_locked]
+en = "Sign in with a Microsoft account that owns Minecraft first"
+cs = "Nejdřív se přihlas Microsoft účtem, který vlastní Minecraft"
 
 [account.add.label]
 en = "Add Account"
@@ -4876,6 +4882,30 @@ hu = "Rejtett"
 ru = "Не показывать"
 it = "Nascosto"
 
+[settings.general.updates]
+en = "Updates"
+cs = "Aktualizace"
+[settings.general.updates.check]
+en = "Launcher updates"
+cs = "Aktualizace launcheru"
+[settings.general.updates.check_desc]
+en = "Checked automatically every time the launcher starts"
+cs = "Kontrolují se automaticky při každém spuštění launcheru"
+[settings.general.updates.check_button]
+en = "Check for updates"
+cs = "Zkontrolovat aktualizace"
+[settings.general.updates.available]
+en = "Version ${ver: &str} is available"
+cs = "Je dostupná verze ${ver: &str}"
+[settings.general.updates.up_to_date]
+en = "You have the latest version"
+cs = "Máš nejnovější verzi"
+[settings.general.updates.failed]
+en = "The check failed"
+cs = "Kontrola se nepovedla"
+[settings.general.updates.unsupported]
+en = "This build can't update itself"
+cs = "Tahle verze se neumí sama aktualizovat"
 [settings.general.privacy]
 en = "Privacy"
 cs = "Soukromí"

@@ -296,7 +296,7 @@ impl BackendState {
     async fn start(self, recv: BackendReceiver, watcher_rx: Receiver<notify_debouncer_full::DebounceEventResult>) {
         log::info!("Starting backend");
 
-        tokio::task::spawn(crate::update::check_for_updates(self.http_client_provider.redirecting(), self.send.clone()));
+        tokio::task::spawn(crate::update::check_on_startup(self.http_client_provider.redirecting(), self.send.clone()));
 
         // Pre-fetch version manifest
         self.meta.preload(MinecraftVersionManifestMetadataItem);
@@ -1667,7 +1667,7 @@ impl BackendState {
         drop(watch_guard);
     }
 
-    pub async fn get_login_info(&self, modal_action: &ModalAction, instance_account: Option<Uuid>) -> Option<MinecraftLoginInfo> {
+    pub async fn get_login_info(&self, modal_action: &ModalAction, instance_account: Option<Uuid>) -> Result<MinecraftLoginInfo, &'static str> {
         let selected_account_with_name = {
             let mut account_info = self.account_info.write();
             let account_info = account_info.get();
@@ -1675,13 +1675,16 @@ impl BackendState {
             if let Some(uuid) = instance_account.or(account_info.selected_account) {
                 if let Some(account) = account_info.accounts.get(&uuid) {
                     if account.offline {
-                        return Some(MinecraftLoginInfo {
+                        if !account_info.owns_minecraft() {
+                            return Err("Offline accounts need a Microsoft account that owns Minecraft. Add one in Accounts first");
+                        }
+                        return Ok(MinecraftLoginInfo {
                             uuid,
                             username: account.username.clone(),
                             access_token: None
                         })
                     }
-                    Some((uuid, account.username.clone()))
+                    Some((uuid, account.username.clone(), account.is_verified()))
                 } else {
                     None
                 }
@@ -1692,19 +1695,20 @@ impl BackendState {
 
         let selected_account = selected_account_with_name.as_ref().map(|v| v.0);
         let Some((profile, access_token)) = self.login_flow(modal_action, selected_account).await else {
-            if let Some((uuid, username)) = selected_account_with_name {
+            // Playing without a connection is fine, but only once the account has proven it owns the game
+            if let Some((uuid, username, true)) = selected_account_with_name {
                 self.send.send_error("Unable to log into Minecraft account, using offline mode...");
-                return Some(MinecraftLoginInfo {
+                return Ok(MinecraftLoginInfo {
                     uuid,
                     username,
                     access_token: None,
                 });
             }
 
-            return None;
+            return Err("Unable to log in to Minecraft account");
         };
 
-        Some(MinecraftLoginInfo {
+        Ok(MinecraftLoginInfo {
             uuid: profile.id,
             username: profile.name.clone(),
             access_token: Some(access_token),
@@ -1932,6 +1936,7 @@ fn is_long_running(message: &MessageToBackend) -> bool {
             | MessageToBackend::CopyPlayerSkin { .. }
             | MessageToBackend::AddToSkinLibrary { .. }
             | MessageToBackend::ImportFromOtherLauncher { .. }
+            | MessageToBackend::CheckForUpdates { .. }
             | MessageToBackend::InstallUpdate { .. }
     )
 }

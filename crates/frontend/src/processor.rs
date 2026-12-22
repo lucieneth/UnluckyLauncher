@@ -1,10 +1,10 @@
-use std::sync::{Arc, atomic::AtomicBool};
+use std::{rc::Rc, sync::{Arc, atomic::AtomicBool}};
 
 use bridge::{instance::InstanceStatus, message::{BridgeNotificationType, MessageToFrontend}, quit::QuitCoordinator};
 use gpui::{AnyWindowHandle, App, SharedString, Window};
-use gpui_component::{notification::NotificationType, Root, WindowExt};
+use gpui_component::{notification::NotificationType, WindowExt};
 
-use crate::{entity::{DataEntities, account::AccountEntries, instance::{ContentStates, InstanceEntries}, metadata::FrontendMetadata}, interface_config::InterfaceConfig, root::LauncherRoot};
+use crate::{entity::{DataEntities, account::AccountEntries, instance::{ContentStates, InstanceEntries}, metadata::FrontendMetadata}, interface_config::InterfaceConfig, notifications::{NotificationAction, NotificationCenter, UPDATE_NOTIFICATION}};
 
 pub struct Processor {
     data: DataEntities,
@@ -53,8 +53,9 @@ impl Processor {
             MessageToFrontend::AccountsUpdated {
                 accounts,
                 selected_account,
+                owns_minecraft,
             } => {
-                AccountEntries::set(&self.data.accounts, accounts, selected_account, cx);
+                AccountEntries::set(&self.data.accounts, accounts, selected_account, owns_minecraft, cx);
             },
             MessageToFrontend::InstanceAdded {
                 id,
@@ -191,21 +192,40 @@ impl Processor {
                 self.data.set_skin_library(skin_library, cx);
             },
             MessageToFrontend::UpdateAvailable { .. } => {
-                self.with_main_window(message, cx, |_, message, window, cx| {
-                    let MessageToFrontend::UpdateAvailable { update } = message else {
+                self.with_main_window(message, cx, |processor, message, window, cx| {
+                    let MessageToFrontend::UpdateAvailable { update, open_prompt } = message else {
                         unreachable!();
                     };
 
-                    if let Some(root) = window.root::<Root>().flatten() {
-                        if let Ok(launcher_root) = root.read(cx).view().clone().downcast::<LauncherRoot>() {
-                            launcher_root.update(cx, |launcher_root, cx| {
-                                launcher_root.ui.update(cx, |ui, cx| {
-                                    ui.update = Some(update);
-                                    cx.notify();
-                                });
-                            });
-                        }
+                    let message: SharedString = format!("{}: {}", t::system::update::available(), update.new_version).into();
+                    let handle = processor.data.backend_handle.clone();
+                    let action = NotificationAction {
+                        key: UPDATE_NOTIFICATION,
+                        label: t::common::update().into(),
+                        run: Rc::new({
+                            let update = update.clone();
+                            let handle = handle.clone();
+                            move |window, cx| {
+                                crate::modals::update_prompt::open_update_prompt(update.clone(), handle.clone(), window, cx);
+                            }
+                        }),
+                    };
+
+                    if open_prompt {
+                        // The prompt already shows it, only keep it behind the bell for later
+                        NotificationCenter::record_action(NotificationType::Info, message, action, cx);
+                        window.activate_window();
+                        crate::modals::update_prompt::open_update_prompt(update, handle, window, cx);
+                    } else {
+                        crate::notifications::notify_action(window, NotificationType::Info, message, action, cx);
                     }
+                });
+            },
+            MessageToFrontend::UpdateInstalled => {
+                crate::UPDATE_INSTALLED.store(true, std::sync::atomic::Ordering::SeqCst);
+                self.with_main_window(message, cx, |_, _, window, cx| {
+                    NotificationCenter::remove_key(UPDATE_NOTIFICATION, cx);
+                    crate::notifications::notify(window, NotificationType::Success, t::system::update::installed(), cx);
                 });
             },
             MessageToFrontend::ManualCurseforgeDownloadsRequired { request: _ } => {

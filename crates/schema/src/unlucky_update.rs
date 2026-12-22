@@ -27,6 +27,18 @@ pub struct UpdatePrompt {
     pub exe: UpdateManifestExe,
 }
 
+/// What came out of asking for the newest version.
+#[derive(Debug, Clone)]
+pub enum UpdateCheckResult {
+    Available(UpdatePrompt),
+    UpToDate,
+    /// This build has no version or public key, so it can't update itself.
+    Unsupported,
+    /// Nothing has been published for this platform.
+    NotPublished,
+    Failed(Arc<str>),
+}
+
 #[derive(Deserialize, Debug, Clone)]
 pub struct UpdateManifest {
     pub version: Arc<str>,

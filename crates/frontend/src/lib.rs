@@ -90,6 +90,9 @@ pub struct FrontendDirectories {
 
 impl gpui::Global for FrontendDirectories {}
 
+/// Set once an update is downloaded, it is applied when the launcher quits
+pub(crate) static UPDATE_INSTALLED: AtomicBool = AtomicBool::new(false);
+
 pub fn start(
     launcher_dir: Arc<Path>,
     panic_message: Arc<RwLock<Option<String>>>,
@@ -138,7 +141,8 @@ pub fn start(
                 let windows = cx.windows();
 
                 let config = InterfaceConfig::get(cx);
-                if config.quit_on_main_closed {
+                // An open settings window would otherwise keep the old version running
+                if config.quit_on_main_closed || UPDATE_INSTALLED.load(std::sync::atomic::Ordering::SeqCst) {
                     for window in &windows {
                         let is_main = window.read(cx, |window: Entity<Root>, cx| {
                             window.read(cx).view().clone().downcast::<LauncherRoot>().is_ok()
@@ -155,7 +159,8 @@ pub fn start(
                     }
                 }
 
-                quit_coordinator.set_can_quit(windows.is_empty());
+                // Read again, the windows closed above are gone now and don't call this handler themselves
+                quit_coordinator.set_can_quit(cx.windows().is_empty());
             }
         }).detach();
 

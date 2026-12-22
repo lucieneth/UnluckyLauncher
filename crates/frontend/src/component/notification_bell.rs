@@ -3,7 +3,7 @@
 use std::time::Instant;
 
 use gpui::{prelude::*, *};
-use gpui_component::{ActiveTheme, IconName, h_flex, notification::NotificationType, v_flex};
+use gpui_component::{ActiveTheme, IconName, Sizable, button::{Button, ButtonVariants}, h_flex, notification::NotificationType, v_flex};
 
 use crate::{
     component::motion,
@@ -121,7 +121,7 @@ impl RenderOnce for NotificationBell {
                     .snap_to_window_with_margin(px(8.))
                     .offset(point(px(0.), px(8.)))
                     .child(
-                        render_panel(window, cx)
+                        render_panel(&state, cx)
                             .occlude()
                             .on_mouse_down_out(close)
                             .opacity(progress)
@@ -136,7 +136,7 @@ impl RenderOnce for NotificationBell {
     }
 }
 
-fn render_panel(_window: &mut Window, cx: &mut App) -> Stateful<Div> {
+fn render_panel(state: &Entity<BellState>, cx: &mut App) -> Stateful<Div> {
     let theme = cx.theme();
     let entries: Vec<_> = NotificationCenter::entries(cx).cloned().collect();
 
@@ -228,7 +228,21 @@ fn render_panel(_window: &mut Window, cx: &mut App) -> Stateful<Div> {
                                     .text_xs()
                                     .text_color(theme.muted_foreground)
                                     .child(ago(entry.at)),
-                            ),
+                            )
+                            .children(entry.action.map(|action| {
+                                let state = state.clone();
+                                h_flex().pt_1p5().child(
+                                    Button::new(("notification-action", id as usize))
+                                        .label(action.label)
+                                        .primary()
+                                        .small()
+                                        .on_click(move |_, window, cx| {
+                                            let reduced = cx.reduce_motion();
+                                            state.update(cx, |state, _| state.set_open(false, reduced));
+                                            (action.run)(window, cx);
+                                        }),
+                                )
+                            })),
                     )
                     .child(
                         div()

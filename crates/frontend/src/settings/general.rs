@@ -1,7 +1,9 @@
 use std::rc::Rc;
 
-use gpui::*;
-use gpui_component::select::{Select, SelectEvent};
+use bridge::message::MessageToBackend;
+use gpui::{prelude::*, *};
+use gpui_component::{ActiveTheme, button::Button, select::{Select, SelectEvent}, v_flex};
+use schema::unlucky_update::UpdateCheckResult;
 
 use crate::{component::named_dropdown::{DropdownName, NamedDropdown, NamedDropdownItem, SearchableNamedDropdown}, interface_config::{InterfaceConfig, LiveGameOutputDisplay}, settings::{SettingGroup, SettingItem, SettingItemWidget, SettingPage}};
 
@@ -41,6 +43,18 @@ pub(super) fn create_page(window: &mut Window, cx: &mut App) -> SettingPage {
                 searched_items: None
             },
             SettingGroup {
+                title: Some(t::settings::general::updates),
+                items: vec![
+                    SettingItem {
+                        title: t::settings::general::updates::check,
+                        description: t::settings::general::updates::check_desc,
+                        widget: create_update_check(cx),
+                        ..Default::default()
+                    },
+                ].into(),
+                searched_items: None
+            },
+            SettingGroup {
                 title: Some(t::settings::general::privacy),
                 items: vec![
                     SettingItem {
@@ -68,6 +82,57 @@ pub(super) fn create_page(window: &mut Window, cx: &mut App) -> SettingPage {
         ].into(),
         searched_groups: None
     }
+}
+
+enum UpdateCheckState {
+    Idle,
+    Checking,
+    Finished(UpdateCheckResult),
+}
+
+fn create_update_check(cx: &mut App) -> SettingItemWidget {
+    let state = cx.new(|_| UpdateCheckState::Idle);
+
+    SettingItemWidget::Any(Rc::new(move |_, cx| {
+        let (checking, message) = match state.read(cx) {
+            UpdateCheckState::Idle => (false, None),
+            UpdateCheckState::Checking => (true, None),
+            UpdateCheckState::Finished(result) => (false, Some(match result {
+                UpdateCheckResult::Available(update) => t::settings::general::updates::available(&update.new_version).into(),
+                UpdateCheckResult::UpToDate => SharedString::from(t::settings::general::updates::up_to_date()),
+                UpdateCheckResult::Unsupported => t::settings::general::updates::unsupported().into(),
+                UpdateCheckResult::NotPublished | UpdateCheckResult::Failed(_) => t::settings::general::updates::failed().into(),
+            })),
+        };
+
+        let state = state.clone();
+        // Status goes under the button, so that the button stays put
+        v_flex()
+            .items_end()
+            .gap_1()
+            .child(Button::new("check-for-updates")
+                .label(t::settings::general::updates::check_button())
+                .loading(checking)
+                .on_click(cx.listener(move |root, _, _, cx| {
+                    let (send, recv) = tokio::sync::oneshot::channel();
+                    root.backend_handle.send(MessageToBackend::CheckForUpdates { channel: send });
+                    state.update(cx, |state, _| *state = UpdateCheckState::Checking);
+                    cx.notify();
+
+                    let state = state.clone();
+                    cx.spawn(async move |root, cx| {
+                        let result = recv.await.unwrap_or_else(|_| UpdateCheckResult::Failed("Backend closed".into()));
+                        _ = root.update(cx, |_, cx| {
+                            state.update(cx, |state, _| *state = UpdateCheckState::Finished(result));
+                            cx.notify();
+                        });
+                    }).detach();
+                })))
+            .when_some(message, |this, message| {
+                this.child(div().text_sm().text_color(cx.theme().muted_foreground).child(message))
+            })
+            .into_any_element()
+    }))
 }
 
 fn create_language_dropdown(window: &mut Window, cx: &mut App) -> SettingItemWidget {

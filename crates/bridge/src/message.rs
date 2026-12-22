@@ -6,7 +6,7 @@ use schema::{
     backend_config::{BackendConfig, ProxyConfig}, instance::{
         InstanceConfiguration, InstanceJvmBinaryConfiguration, InstanceJvmFlagsConfiguration,
         InstanceLinuxWrapperConfiguration, InstanceMemoryConfiguration, InstanceSystemLibrariesConfiguration, InstanceWrapperCommandConfiguration, UpdateChannel,
-    }, loader::Loader, minecraft_profile::{MinecraftProfileCape, SkinVariant}, unlucky_update::UpdatePrompt, quickplay::QuickplayPreset, unique_bytes::UniqueBytes
+    }, loader::Loader, minecraft_profile::{MinecraftProfileCape, SkinVariant}, unlucky_update::{UpdateCheckResult, UpdatePrompt}, quickplay::QuickplayPreset, unique_bytes::UniqueBytes
 };
 use ustr::Ustr;
 use uuid::Uuid;
@@ -290,6 +290,9 @@ pub enum MessageToBackend {
         id: InstanceID,
         path: PathBuf
     },
+    CheckForUpdates {
+        channel: tokio::sync::oneshot::Sender<UpdateCheckResult>,
+    },
     InstallUpdate {
         update: UpdatePrompt,
         modal_action: ModalAction,
@@ -397,6 +400,7 @@ pub enum MessageToFrontend {
     AccountsUpdated {
         accounts: Arc<[Account]>,
         selected_account: Option<Uuid>,
+        owns_minecraft: bool,
     },
     Refresh,
     Quit,
@@ -414,7 +418,11 @@ pub enum MessageToFrontend {
     },
     UpdateAvailable {
         update: UpdatePrompt,
+        /// The user asked for the check, so show the update right away
+        open_prompt: bool,
     },
+    /// The new version is downloaded, it replaces this one once the launcher quits
+    UpdateInstalled,
     OpenOrFocusMainWindow,
     ManualCurseforgeDownloadsRequired {
         request: ManualCurseforgeDownloadRequest,

@@ -15,6 +15,20 @@ codegen-units = 1
 # Enable for more accurate flamegraphs
 # debug = true
 
+# As fast as a release, for this PC only (scripts/build_windows.sh local).
+[profile.local]
+inherits = "release"
+debug = false
+strip = true
+
+# These two refuse the borrowed development keys in release builds. A local build
+# is a development build, so it may use them. Never give one to anybody else.
+[profile.local.package.auth]
+debug-assertions = true
+
+[profile.local.package.schema]
+debug-assertions = true
+
 [profile.dev.package."*"]
 opt-level = 3
 

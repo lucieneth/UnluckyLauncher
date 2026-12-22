@@ -3,7 +3,7 @@
 //! gpui-component toasts cannot be read back once built, so every toast goes through
 //! [`notify`], which records it here before showing it.
 
-use std::{collections::VecDeque, time::SystemTime};
+use std::{collections::VecDeque, rc::Rc, time::SystemTime};
 
 use gpui::*;
 use gpui_component::{
@@ -13,12 +13,23 @@ use gpui_component::{
 
 const MAX_ENTRIES: usize = 50;
 
+pub const UPDATE_NOTIFICATION: &str = "launcher-update";
+
+/// A button on a notification. A newer notification with the same key replaces the old one.
+#[derive(Clone)]
+pub struct NotificationAction {
+    pub key: &'static str,
+    pub label: SharedString,
+    pub run: Rc<dyn Fn(&mut Window, &mut App)>,
+}
+
 #[derive(Clone)]
 pub struct NotificationEntry {
     pub id: u64,
     pub kind: NotificationType,
     pub message: SharedString,
     pub at: SystemTime,
+    pub action: Option<NotificationAction>,
 }
 
 #[derive(Default)]
@@ -55,11 +66,27 @@ impl NotificationCenter {
         cx.default_global::<Self>().entries.retain(|entry| entry.id != id);
     }
 
+    pub fn remove_key(key: &str, cx: &mut App) {
+        let center = cx.default_global::<Self>();
+        center.entries.retain(|entry| entry.action.as_ref().is_none_or(|action| action.key != key));
+        center.unread = center.unread.min(center.entries.len());
+        cx.refresh_windows();
+    }
+
     pub fn record(kind: NotificationType, message: impl Into<SharedString>, cx: &mut App) {
+        Self::push(kind, message.into(), None, cx);
+    }
+
+    pub fn record_action(kind: NotificationType, message: impl Into<SharedString>, action: NotificationAction, cx: &mut App) {
+        Self::remove_key(action.key, cx);
+        Self::push(kind, message.into(), Some(action), cx);
+    }
+
+    fn push(kind: NotificationType, message: SharedString, action: Option<NotificationAction>, cx: &mut App) {
         let center = cx.default_global::<Self>();
         center.next_id += 1;
         let id = center.next_id;
-        center.entries.push_front(NotificationEntry { id, kind, message: message.into(), at: SystemTime::now() });
+        center.entries.push_front(NotificationEntry { id, kind, message, at: SystemTime::now(), action });
         center.entries.truncate(MAX_ENTRIES);
         center.unread = (center.unread + 1).min(MAX_ENTRIES);
         cx.refresh_windows();
@@ -73,6 +100,20 @@ pub fn notify(window: &mut Window, kind: NotificationType, message: impl Into<Sh
     let notification: Notification = (kind, message).into();
     let notification = notification.autohide(!matches!(kind, NotificationType::Error));
     window.push_notification(notification, cx);
+}
+
+/// Like [`notify`], with a button in the notification center. Clicking the toast runs it too.
+pub fn notify_action(
+    window: &mut Window,
+    kind: NotificationType,
+    message: impl Into<SharedString>,
+    action: NotificationAction,
+    cx: &mut App,
+) {
+    let message = message.into();
+    NotificationCenter::record_action(kind, message.clone(), action.clone(), cx);
+    let notification: Notification = (kind, message).into();
+    window.push_notification(notification.on_click(move |_, window, cx| (action.run)(window, cx)), cx);
 }
 
 pub fn ago(at: SystemTime) -> SharedString {

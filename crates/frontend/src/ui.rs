@@ -7,7 +7,6 @@ use gpui_component::{
     ActiveTheme as _, Selectable, Sizable, button::Button, InteractiveElementExt, h_flex, scroll::ScrollableElement, tooltip::Tooltip, v_flex
 };
 use rustc_hash::FxHashMap;
-use schema::unlucky_update::UpdatePrompt;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -19,7 +18,6 @@ use crate::{
 pub struct LauncherUI {
     data: DataEntities,
     page: LauncherPage,
-    pub update: Option<UpdatePrompt>,
     /// When the sidebar started to open or close, and how wide it was.
     sidebar_transition: Option<(std::time::Instant, f32)>,
     avatar: Entity<SidebarAvatar>,
@@ -175,7 +173,6 @@ impl LauncherPage {
             sidebar_collapsed: InterfaceConfig::get(cx).sidebar_collapsed(),
             page_path,
             controls,
-            update: ui.update.clone(),
             data: ui.data.clone(),
             borderless: has_backdrop,
         };
@@ -294,7 +291,6 @@ impl LauncherUI {
         Self {
             data: data.clone(),
             page,
-            update: None,
             sidebar_transition: None,
             avatar,
             page_history_backwards: VecDeque::with_capacity(32),

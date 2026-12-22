@@ -9,6 +9,8 @@ pub struct AccountEntries {
     pub accounts: Arc<[Account]>,
     pub selected_account_uuid: Option<Uuid>,
     pub selected_account: Option<Account>,
+    /// Whether a Microsoft account has proven it owns Minecraft, which offline accounts need.
+    pub owns_minecraft: bool,
 }
 
 impl AccountEntries {
@@ -16,6 +18,7 @@ impl AccountEntries {
         entity: &Entity<Self>,
         accounts: Arc<[Account]>,
         selected_account: Option<Uuid>,
+        owns_minecraft: bool,
         cx: &mut App,
     ) {
         entity.update(cx, |entries, cx| {
@@ -23,6 +26,7 @@ impl AccountEntries {
                 selected_account.and_then(|uuid| accounts.iter().find(|acc| acc.uuid == uuid).cloned());
             entries.accounts = accounts;
             entries.selected_account_uuid = selected_account;
+            entries.owns_minecraft = owns_minecraft;
             cx.notify();
         });
     }

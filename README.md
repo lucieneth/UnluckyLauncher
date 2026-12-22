@@ -33,7 +33,7 @@ It is a fork of [Pandora Launcher](https://github.com/Moulberry/PandoraLauncher)
 > This is an early preview.
 > - Windows may show a SmartScreen warning, because the installer isn't code-signed yet.
 > - The Microsoft sign-in page says "PandoraLauncher", because we temporarily use Pandora's app ID until ours is approved.
-> - The preview doesn't update itself. Install the next version over it, and your instances and accounts stay.
+> - From preview 2 on, the launcher checks for new versions at startup and in Settings. If you have preview 1, install the new version over it once. Your instances and accounts stay.
 
 ## Screenshots
 
