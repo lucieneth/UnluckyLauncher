@@ -35,6 +35,7 @@ jobs:
           ref: ${{ inputs.draft && format('refs/tags/{0}', inputs.version) || github.ref }}
 
       - uses: dtolnay/rust-toolchain@stable
+        id: rust
         with:
           targets: x86_64-pc-windows-msvc
 
@@ -59,13 +60,12 @@ jobs:
           echo "packager=$(sed -n 's/^packager_version=//p' scripts/build_windows.sh)" >> "$GITHUB_OUTPUT"
 
       # Only previews: v* releases use another cargo profile
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache/restore@v4
+        id: libraries
         if: startsWith(env.VERSION, 'preview-')
         with:
-          shared-key: preview-${{ steps.prepare.outputs.vendor }}
-          cache-workspace-crates: true
-          cache-bin: false
-          save-if: false
+          path: target
+          key: target-preview-${{ steps.rust.outputs.cachekey }}-${{ steps.prepare.outputs.vendor }}-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}
 
       - uses: actions/cache/restore@v4
         with:

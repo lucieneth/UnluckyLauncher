@@ -24,6 +24,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
+        id: rust
 
       - name: Prepare for the cache
         id: prepare
@@ -34,11 +35,17 @@ jobs:
           find vendor -type f -exec touch -d 2020-01-01 {} +
           echo "vendor=$(git rev-parse --short=16 HEAD:vendor)" >> "$GITHUB_OUTPUT"
 
-      - uses: Swatinem/rust-cache@v2
+      # Not rust-cache: it skips everything inside the repository, so also vendor/
+      - uses: actions/cache/restore@v4
+        id: libraries
         with:
-          key: ${{ steps.prepare.outputs.vendor }}
-          # vendor/ is inside the workspace, so without this nothing is cached
-          cache-workspace-crates: true
-          save-if: ${{ github.ref == 'refs/heads/unlucky' }}
+          path: target
+          key: target-check-${{ steps.rust.outputs.cachekey }}-${{ steps.prepare.outputs.vendor }}-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}
 
       - run: cargo check --workspace --all-targets --frozen
+
+      - uses: actions/cache/save@v4
+        if: github.ref == 'refs/heads/unlucky' && steps.libraries.outputs.cache-hit != 'true'
+        with:
+          path: target
+          key: target-check-${{ steps.rust.outputs.cachekey }}-${{ steps.prepare.outputs.vendor }}-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}
