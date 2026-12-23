@@ -33,3 +33,27 @@ pub struct ModrinthIndexJson {
     #[serde(default, deserialize_with = "crate::try_deserialize", skip_serializing)]
     pub author: Option<Person>,
 }
+
+pub const UNLUCKY_PACK_FILE_NAME: &str = "unlucky.pack.json";
+pub const UNLUCKY_PACK_FORMAT_VERSION: u32 = 1;
+
+/// An extra file in packs shared by this launcher. The Modrinth format can't refer to CurseForge,
+/// and other launchers ignore files they don't know.
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct UnluckyPackJson {
+    pub format_version: u32,
+    #[serde(default)]
+    pub curseforge: Vec<UnluckyPackCurseforgeFile>,
+    /// Names of files that aren't published anywhere and weren't included
+    #[serde(default)]
+    pub missing: Vec<Arc<str>>,
+}
+
+#[derive(Deserialize, Serialize, Debug, Clone)]
+pub struct UnluckyPackCurseforgeFile {
+    pub path: Arc<str>,
+    pub project_id: u32,
+    pub file_id: u32,
+    pub sha1: Arc<str>,
+    pub size: u64,
+}

@@ -37,7 +37,7 @@ pub struct InstanceConfiguration {
     pub show_shader_tab: bool,
     #[serde(default, deserialize_with = "crate::try_deserialize")]
     pub sandbox: bool, // Default sandbox to false when loading old configuration json
-    /// Lists the instance on the modpacks page. Set by modpack imports, and by hand in the instance settings.
+    /// Lists the instance on the modpacks page and gives it its own mod settings. Set by modpack imports, and by hand in the instance settings.
     #[serde(default, deserialize_with = "crate::try_deserialize")]
     pub is_modpack: bool,
     #[serde(default, skip_serializing_if = "crate::skip_if_none", deserialize_with = "crate::try_deserialize")]
@@ -68,7 +68,17 @@ impl InstanceConfiguration {
     }
 }
 
+/// Whether a sync target holds the settings of mods, which are different in every modpack
+pub fn is_mod_config(target: &str) -> bool {
+    matches!(target.split('/').next(), Some("config" | "defaultconfigs"))
+}
+
 impl InstanceConfiguration {
+    /// Whether the instance shares the given file or folder with the others when it is synced
+    pub fn syncs(&self, target: &str) -> bool {
+        !self.disable_file_syncing && !(self.is_modpack && is_mod_config(target))
+    }
+
     pub fn determine_fabric_loader_version(&self, manifest: &FabricLoaderManifest) -> Option<Ustr> {
         if let Some(preferred_version) = self.preferred_loader_version {
             return Some(preferred_version);

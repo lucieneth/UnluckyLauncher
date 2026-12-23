@@ -117,6 +117,8 @@ pub struct CurseforgeFingerprintFile {
     pub mod_id: u32,
     pub file_fingerprint: u32,
     pub file_name: Arc<str>,
+    #[serde(default)]
+    pub hashes: Vec<CurseforgeFileHash>,
     pub download_url: Option<Arc<str>>,
 }
 

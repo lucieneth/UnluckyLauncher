@@ -9,7 +9,7 @@ use parking_lot::{RwLock, RwLockReadGuard};
 use rayon::iter::{IntoParallelRefIterator, ParallelExtend, ParallelIterator};
 use rc_zip_sync::EntryHandle;
 use rustc_hash::{FxHashMap, FxHashSet};
-use schema::{content::ContentSource, curseforge::{CachedCurseforgeFileInfo, CurseforgeFile, CurseforgeModpackManifestJson}, fabric_mod::{FabricModJson, Icon, Person}, forge_mod::{JarJarMetadata, McModInfo, ModsToml}, loader::Loader, modrinth::{ModrinthFile, ModrinthSideRequirement}, mrpack::ModrinthIndexJson, resourcepack::PackMcmeta, unique_bytes::UniqueBytes};
+use schema::{content::ContentSource, curseforge::{CachedCurseforgeFileInfo, CurseforgeFile, CurseforgeModpackManifestJson}, fabric_mod::{FabricModJson, Icon, Person}, forge_mod::{JarJarMetadata, McModInfo, ModsToml}, loader::Loader, modrinth::{ModrinthFile, ModrinthSideRequirement}, mrpack::{ModrinthIndexJson, UNLUCKY_PACK_FILE_NAME, UnluckyPackCurseforgeFile, UnluckyPackJson}, resourcepack::PackMcmeta, unique_bytes::UniqueBytes};
 use serde::{Deserialize, Serialize};
 use serde_with::{serde_as, DeserializeAs};
 use sha1::{Digest, Sha1};
@@ -658,21 +658,7 @@ impl ModMetadataManager {
                 false
             };
 
-            let summary = if let Some(cached) = self.by_hash.read().get(&file_hash).cloned() {
-                Some(cached)
-            } else {
-                let content_path = crate::fs::create_content_library_path(&self.content_library_dir, file_hash, path.extension());
-
-                if let Ok(mut file) = std::fs::File::open(&content_path) {
-                    let filesize = file.metadata().ok().as_ref().map(std::fs::Metadata::len);
-                    let summary = self.load_mod_summary(file_hash, filesize, &mut file, content_path.extension(), false);
-                    self.put(file_hash, summary.clone());
-                    Some(summary)
-                } else {
-                    self.parents_by_missing_child.write().entry(file_hash).or_default().insert(hash);
-                    None
-                }
-            };
+            let summary = self.load_child_content_summary(hash, file_hash, path.extension());
 
             Some(ModpackFile {
                 source: ModpackFileSource::DownloadUrl {
@@ -688,6 +674,16 @@ impl ModMetadataManager {
         });
 
         modpack_files.par_extend(summaries);
+
+        // The Modrinth format can't refer to CurseForge, so packs shared by this launcher list those files separately
+        if let Some(entry) = archive.by_name(UNLUCKY_PACK_FILE_NAME) {
+            match entry.bytes().map_err(|e| e.to_string()).and_then(|bytes| {
+                serde_json::from_slice::<UnluckyPackJson>(&bytes).map_err(|e| e.to_string())
+            }) {
+                Ok(pack) => modpack_files.extend(pack.curseforge.iter().filter_map(|file| self.load_shared_curseforge_file(hash, file))),
+                Err(err) => log::error!("Error reading {UNLUCKY_PACK_FILE_NAME}: {err}"),
+            }
+        }
 
         let mut png_icon = None;
         if let Some(icon) = archive.by_name("icon.png") {
@@ -716,6 +712,51 @@ impl ModMetadataManager {
                 dependencies: modrinth_index_json.dependencies,
             }
         }))
+    }
+
+    fn load_shared_curseforge_file(self: &Arc<Self>, pack_hash: [u8; 20], file: &UnluckyPackCurseforgeFile) -> Option<ModpackFile> {
+        let Some(mut path) = SafePath::new(&file.path) else {
+            log::warn!("Skipping file because of invalid path: {}", file.path);
+            return None;
+        };
+        let mut file_hash = [0u8; 20];
+        if hex::decode_to_slice(&*file.sha1, &mut file_hash).is_err() {
+            log::warn!("Skipping file {} because of invalid sha1 hash: {}", file.path, file.sha1);
+            return None;
+        }
+
+        let stripped = path.with_stripped_extension("disabled");
+        let default_disabled = stripped.is_some();
+        if let Some(stripped) = stripped {
+            path = stripped;
+        }
+
+        Some(ModpackFile {
+            source: ModpackFileSource::DownloadCurseforge { file_id: file.file_id },
+            summary: self.load_child_content_summary(pack_hash, file_hash, path.extension()),
+            path: ModpackFilePath::Path(path),
+            hash: file_hash,
+            default_disabled,
+            disabled_third_party_downloads: false,
+        })
+    }
+
+    /// The summary of a file in a modpack, if the file was already downloaded
+    fn load_child_content_summary(self: &Arc<Self>, pack_hash: [u8; 20], file_hash: [u8; 20], extension: Option<&str>) -> Option<Arc<ContentSummary>> {
+        if let Some(cached) = self.by_hash.read().get(&file_hash).cloned() {
+            return Some(cached);
+        }
+
+        let content_path = crate::fs::create_content_library_path(&self.content_library_dir, file_hash, extension);
+        let Ok(mut file) = std::fs::File::open(&content_path) else {
+            self.parents_by_missing_child.write().entry(file_hash).or_default().insert(pack_hash);
+            return None;
+        };
+
+        let filesize = file.metadata().ok().as_ref().map(std::fs::Metadata::len);
+        let summary = self.load_mod_summary(file_hash, filesize, &mut file, content_path.extension(), false);
+        self.put(file_hash, summary.clone());
+        Some(summary)
     }
 
     fn load_child_content_summary_from_bytes(self: &Arc<Self>, bytes: &[u8], extension: Option<&OsStr>) -> ([u8; 20], Arc<ContentSummary>) {

@@ -4,6 +4,7 @@ pub struct ResponsiveGrid {
     interactivity: Interactivity,
     min_element_size: Size<AvailableSpace>,
     children: Vec<AnyElement>,
+    fill_columns: bool,
 }
 
 impl ResponsiveGrid {
@@ -12,7 +13,15 @@ impl ResponsiveGrid {
             interactivity: Interactivity::default(),
             min_element_size,
             children: Vec::new(),
+            fill_columns: false,
         }
+    }
+
+    /// Keep the column width of a full row even when there are fewer children than columns,
+    /// so grids stacked under each other line up.
+    pub fn fill_columns(mut self) -> Self {
+        self.fill_columns = true;
+        self
     }
 }
 
@@ -92,6 +101,7 @@ impl Element for ResponsiveGrid {
                 let gap_width = style.gap.width.to_pixels(font_size, rem_size);
                 let gap_height = style.gap.height.to_pixels(font_size, rem_size);
                 let children_count = self.children.len();
+                let fill_columns = self.fill_columns;
 
                 window.request_measured_layout(
                     style,
@@ -108,7 +118,7 @@ impl Element for ResponsiveGrid {
                             let min_element_width_plus_padding = min_element_width.to_f64() + gap_width.to_f64();
                             let horizontal_count = (bounds_width_plus_padding / min_element_width_plus_padding).floor().max(1.0) as usize;
 
-                            let (element_width, horizontal_count) = if horizontal_count >= children_count {
+                            let (element_width, horizontal_count) = if !fill_columns && horizontal_count >= children_count {
                                 (min_element_width, children_count)
                             } else {
                                 let padding_width = gap_width * (horizontal_count - 1);
@@ -163,7 +173,7 @@ impl Element for ResponsiveGrid {
                 let min_element_width_plus_padding = element_size.width.to_f64() + gap_width.to_f64();
                 let horizontal_count = (bounds_width_plus_padding / min_element_width_plus_padding).floor().max(1.0) as usize;
 
-                let (width, horizontal_count) = if horizontal_count >= children_count {
+                let (width, horizontal_count) = if !self.fill_columns && horizontal_count >= children_count {
                     (element_size.width, children_count)
                 } else {
                     let padding_width = gap_width * (horizontal_count - 1);

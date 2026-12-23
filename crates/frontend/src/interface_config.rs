@@ -7,7 +7,7 @@ use rustc_hash::FxHashSet;
 use schema::quickplay::QuickplayPreset;
 use serde::{Deserialize, Serialize};
 
-use crate::{component::named_dropdown::DropdownName, pages::instance::instance_page::InstanceSubpageType, ui::PageType};
+use crate::{component::named_dropdown::DropdownName, pages::{instance::instance_page::InstanceSubpageType, store_page::StoreKind}, ui::PageType};
 
 struct InterfaceConfigHolder {
     config: InterfaceConfig,
@@ -59,6 +59,11 @@ pub struct InterfaceConfig {
     pub show_quickplay_page: bool,
     #[serde(default)]
     pub store_source_curseforge: bool,
+    /// The tabs to open again on the Gameplay and Visuals pages
+    #[serde(default, skip_serializing_if = "schema::skip_if_none", deserialize_with = "schema::try_deserialize")]
+    pub store_gameplay_tab: Option<StoreKind>,
+    #[serde(default, skip_serializing_if = "schema::skip_if_none", deserialize_with = "schema::try_deserialize")]
+    pub store_visuals_tab: Option<StoreKind>,
 
     // Instance management
     #[serde(default, deserialize_with = "schema::try_deserialize")]
@@ -320,6 +325,8 @@ impl Default for InterfaceConfig {
             show_sidebar_icons: true,
             show_quickplay_page: true,
             store_source_curseforge: false,
+            store_gameplay_tab: None,
+            store_visuals_tab: None,
             quick_delete_mods: Default::default(),
             quick_delete_instance: Default::default(),
             preferred_add_content_source: Default::default(),

@@ -17,7 +17,7 @@ use indexmap::IndexSet;
 use parking_lot::{Mutex, RwLock};
 use reqwest::{StatusCode, redirect::Policy};
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
-use schema::{auxiliary::AuxiliaryContentMeta, backend_config::{BackendConfig, ProxyConfig, SyncTargets}, content::{ContentInstallReason, ContentSource}, curseforge::{CachedCurseforgeFileInfo, CurseforgeGetFilesRequest}, instance::InstanceConfiguration, loader::Loader, minecraft_profile::MinecraftProfileResponse};
+use schema::{auxiliary::AuxiliaryContentMeta, backend_config::{BackendConfig, ProxyConfig}, content::{ContentInstallReason, ContentSource}, curseforge::{CachedCurseforgeFileInfo, CurseforgeGetFilesRequest}, instance::{is_mod_config, InstanceConfiguration}, loader::Loader, minecraft_profile::MinecraftProfileResponse};
 use strum::IntoEnumIterator;
 use tokio::sync::{OnceCell, Semaphore, mpsc::Receiver};
 use ustr::Ustr;
@@ -816,24 +816,24 @@ impl BackendState {
     }
 
     pub async fn prelaunch(self: &Arc<Self>, id: InstanceID, modal_action: &ModalAction) {
-        self.apply_syncing_to_instance(id);
+        self.back_up_and_sync_instance(id).await;
         self.prelaunch_setup_mods(id, modal_action).await
     }
 
-    pub fn apply_syncing_to_instance(&self, id: InstanceID) {
+    /// Use [`Self::back_up_and_sync_instance`] instead, which makes a backup first
+    pub fn apply_syncing_to_instance(&self, id: InstanceID, copy_files: bool) -> Vec<String> {
         let mut instances = self.instance_state.write();
 
-        let (disable, path) = if let Some(instance) = instances.instances.get_mut(id) {
-            (instance.configuration.get().disable_file_syncing, instance.dot_minecraft_path.clone())
+        let (configuration, path) = if let Some(instance) = instances.instances.get_mut(id) {
+            (instance.configuration.get().clone(), instance.dot_minecraft_path.clone())
         } else {
-            return;
+            return Vec::new();
         };
 
-        if disable {
-            crate::syncing::apply_to_instance(&SyncTargets::default(), &self.directories, path, &mut instances);
-        } else {
-            crate::syncing::apply_to_instance(&self.config.lock().get().sync_targets, &self.directories, path, &mut instances);
-        }
+        let mut sync_targets = self.config.lock().get().sync_targets.clone();
+        sync_targets.files.retain(|target| configuration.syncs(target));
+        sync_targets.folders.retain(|target| configuration.syncs(target));
+        crate::syncing::apply_to_instance(&sync_targets, &self.directories, path, copy_files, &mut instances)
     }
 
     pub fn restore_mods_folder_if_stopped(&self, instance: &mut Instance) {
@@ -940,6 +940,13 @@ impl BackendState {
             }
         }
 
+        let has_modpack_configs = mods.iter().filter(|content| content.enabled)
+            .filter_map(|content| content.content_summary.extra.modpack_files())
+            .any(|files| files.iter().any(|file| is_mod_config(file.path.as_str())));
+        if has_modpack_configs {
+            self.stop_sharing_mod_configs(id).await;
+        }
+
         let mod_copies = self.apply_modpack_and_collect_mods(loader, minecraft_version, &mods, &directories, modal_action).await;
 
         // Not spawn_blocking: if the launch is cancelled, the mods folder must not be restored while it's still being filled
@@ -1037,6 +1044,21 @@ impl BackendState {
         }
 
         log::info!("Prepared the mods folder in {:?}", start.elapsed());
+    }
+
+    /// The settings from a modpack file would otherwise end up in the folder that all instances share
+    async fn stop_sharing_mod_configs(self: &Arc<Self>, id: InstanceID) {
+        {
+            let targets = self.config.lock().get().sync_targets.clone();
+            let mut state = self.instance_state.write();
+            let Some(instance) = state.instances.get_mut(id) else { return };
+            let configuration = instance.configuration.get();
+            if !targets.folders.iter().any(|target| is_mod_config(target) && configuration.syncs(target)) {
+                return;
+            }
+            instance.configuration.modify(|configuration| configuration.is_modpack = true);
+        }
+        self.back_up_and_sync_instance(id).await;
     }
 
     /// Show one notification for all failed files, details belong in the log
@@ -1948,5 +1970,14 @@ fn is_long_running(message: &MessageToBackend) -> bool {
             | MessageToBackend::ImportFromOtherLauncher { .. }
             | MessageToBackend::CheckForUpdates { .. }
             | MessageToBackend::InstallUpdate { .. }
+            | MessageToBackend::SetInstanceDisableFileSyncing { .. }
+            | MessageToBackend::SetInstanceIsModpack { .. }
+            | MessageToBackend::SetSyncing { .. }
+            | MessageToBackend::GetSyncBackups { .. }
+            | MessageToBackend::CreateSyncBackup { .. }
+            | MessageToBackend::RestoreSyncBackup { .. }
+            | MessageToBackend::DeleteSyncBackup { .. }
+            | MessageToBackend::ScanSync { .. }
+            | MessageToBackend::RepairSync { .. }
     )
 }

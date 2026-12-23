@@ -4496,356 +4496,6 @@ sv = "Synkar"
 ru = "Синхронизация"
 fr = "Synchronisation"
 it = "Sincronizzazione"
-[instance.sync.description]
-en = "These options allow for syncing various files/folders across instances"
-cs = "Tyto možnosti synchronizují různé soubory a složky mezi instancemi"
-tr = "Bu seçenekler çeşitli dosya ve klasörlerin profiller arasında eşitlenmesini sağlar"
-pl = "Te opcje pozwalają na synchronizację różnych plików i folderów pomiędzy instancjami"
-de = "Diese Optionen ermöglichen die Synchronisierung verschiedener Dateien/Verzeichnisse über verschiedene Instanzen hinweg"
-hu = "Ezek az opciók megengedik a különböző fájlok/mappák szinkronizálását a példányok között"
-sv = "Dessa alternativ möjliggör synkronisering av olika filer/mappar mellan instanser"
-ru = "Эти параметры позволяют синхронизировать различные файлы и папки между экземплярами"
-fr = "Ces options permettent de synchroniser divers fichiers et dossiers entre différentes instances"
-it = "Queste opzioni consentono di sincronizzare vari file e cartelle tra le istanze"
-[instance.sync.open_folder]
-en = "Open synced folders directory"
-cs = "Otevřít složku synchronizovaných dat"
-tr = "Eşitlenen klasörler dizinini aç"
-pl = "Otwórz katalog zsynchronizowanych folderów"
-de = "Öffne synchronisierte Verzeichnisse"
-hu = "Szinkronizált mappák megnyitása"
-sv = "Öppna katalogen för synkroniserade mappar"
-ru = "Открыть папку синхронизации"
-fr = "Ouvrir le répertoire des dossiers synchronisés"
-it = "Apri la directory delle cartelle sincronizzate"
-[instance.sync.already_exists]
-en = "${num: usize} instance(s) already contain a '${name: &str}' folder. Please safely backup and remove the folders to enable syncing"
-cs = "${num: usize} instancí už obsahuje složku '${name: &str}'. Pro zapnutí synchronizace ji bezpečně zálohuj a odstraň"
-tr = "${num: usize} profil zaten '${name: &str}' klasörünü içeriyor. Eşitlemeyi etkinleştirmek için klasörleri güvenle yedekleyip kaldırın"
-pl = "Folder '${name: &str}' istnieje już w następującej liczbie instancji: ${num: usize}. Wykonaj kopię zapasową i usuń te foldery, aby włączyć synchronizację"
-de = "${num: usize} Instanzen enthalten ein „${name: &str}“ Verzeichnis. Bitte erstelle eine Sicherheitskopie und lösche das Verzeichnis, um zu synchronisieren"
-hu = "${num: usize} példány már tartalmazza a(z) '${name: &str}' mappát. Kérlek csinálj biztonsági mentést a mappákról, majd töröld őket, hogy bekapcsolhasd a szinkronizálást"
-sv = "${num: usize} instans(er) innehåller redan en '${name: &str}' mapp. Säkerhetskopiera och ta bort mapparna på ett säkert sätt för att aktivera synkronisering"
-ru = "Уже есть экземпляры (${num: usize}) с папкой \"${name: &str}\". Пожалуйста, сделайте резервную копию и удалите папки, чтобы включить синхронизацию"
-fr = "${num: usize} instance(s) contiennent déjà un dossier '${name: &str}'. Sauvegardez ces dossiers puis supprimez-les afin d'activer la synchronisation."
-it = "${num: usize} istanza(e) contengono già una cartella '${name: &str}'. Esegui il backup e rimuovi le cartelle per abilitare la sincronizzazione"
-[instance.sync.folders_count]
-en = "(${count: usize}/${total: usize} folders synced)"
-cs = "(synchronizováno ${count: usize}/${total: usize} složek)"
-tr = "(${count: usize}/${total: usize} klasör eşitlendi)"
-pl = "(zsynchronizowano folderów: ${count: usize}/${total: usize})"
-de = "(${count: usize}/${total: usize} Verzeichnis synchronisiert)"
-hu = "(${count: usize}/${total: usize} mappa szinkronizálva)"
-sv = "(${count: usize}/${total: usize} foldrar synkade)"
-ru = "(${count: usize}/${total: usize} папок синхронизировано)"
-fr = "(${count: usize}/${total: usize} dossiers synchronisés)"
-it = "(${count: usize}/${total: usize} cartelle sincronizzate)"
-[instance.sync.unable_count]
-en = "${count: usize}/${total: usize} instances are unable to be synced!"
-cs = "${count: usize}/${total: usize} instancí nelze synchronizovat!"
-tr = "${count: usize}/${total: usize} profil eşitlenemiyor!"
-pl = "Nie można zsynchronizować następującej liczby instancji: ${count: usize}/${total: usize}!"
-de = "${count: usize}/${total: usize} Instanzen konnten nicht synchronisiert werden!"
-hu = "${count: usize}/${total: usize} példány nem szinkronizálható!"
-sv = "${count: usize}/${total: usize} instanser kan ej synkas!"
-ru = "${count: usize}/${total: usize} экземпляров не могут быть синхронизированы!"
-fr = "${count: usize}/${total: usize} instances ne peuvent pas être synchronisées !"
-it = "${count: usize}/${total: usize} istanze non possono essere sincronizzate!"
-[instance.sync.unable_instances_tooltip]
-en = "Unable to sync for these instances:"
-cs = "Tyto instance nelze synchronizovat:"
-tr = "Şu profiller eşitlenemiyor:"
-pl = "Nie można zsynchronizować dla tych instancji:"
-de = "Kann für diese Instanzen nicht synchronisiert werden:"
-hu = "Ezeknél a példányoknál nem szinkronizálható:"
-ru = "Синхронизация недоступна для этих экземпляров:"
-fr = "Impossible de synchroniser les instances suivantes :"
-it = "Impossibile sincronizzare queste istanze:"
-[instance.sync.files]
-en = "Files"
-cs = "Soubory"
-tr = "Dosyalar"
-pl = "Pliki"
-de = "Dateien"
-hu = "Fájlok"
-sv = "Filer"
-ru = "Файлы"
-fr = "Fichiers"
-it = "File"
-[instance.sync.folders]
-en = "Folders"
-cs = "Složky"
-tr = "Klasörler"
-pl = "Foldery"
-de = "Verzeichnisse"
-hu = "Mappák"
-sv = "Foldrar"
-ru = "Папки"
-fr = "Dossiers"
-it = "Cartelle"
-[instance.sync.mods]
-en = "Mods"
-cs = "Mody"
-tr = "Modlar"
-pl = "Mody"
-de = "Mods"
-hu = "Modok"
-sv = "Mods"
-ru = "Моды"
-fr = "Mods"
-it = "Mods"
-[instance.sync.custom]
-en = "Custom"
-cs = "Vlastní"
-tr = "Özel"
-pl = "Własne"
-de = "Benutzerdefiniert"
-hu = "Egyedi"
-sv = "Användardefinierat"
-ru = "Другое"
-fr = "Personnalisé"
-it = "Personalizzato"
-[instance.sync.sync_name_file]
-en = "Sync ${name: &str} file"
-cs = "Synchronizovat soubor ${name: &str}"
-tr = "${name: &str} dosyasını eşitle"
-pl = "Synchronizuj plik ${name: &str}"
-de = "Synchronisiere ${name: &str}"
-hu = "${name: &str} fájl szinkronizálása"
-sv = "Synka ${name: &str} filen"
-ru = "Синхронизировать файл ${name: &str}"
-fr = "Synchroniser le fichier ${name: &str}"
-it = "Sincronizza il file ${name: &str}"
-[instance.sync.sync_name_folder]
-en = "Sync ${name: &str} folder"
-cs = "Synchronizovat složku ${name: &str}"
-tr = "${name: &str} klasörünü eşitle"
-pl = "Synchronizuj folder ${name: &str}"
-de = "Synchronisiere ${name: &str}"
-hu = "${name: &str} mappa szinkronizálása"
-sv = "Synka ${name: &str} foldern"
-ru = "Синхронизировать папку ${name: &str}"
-fr = "Synchroniser le dossier ${name: &str}"
-it = "Sincronizza la cartella ${name: &str}"
-[instance.sync.sync_file]
-en = "Sync file"
-cs = "Synchronizovat soubor"
-tr = "Dosyayı eşitle"
-pl = "Synchronizuj plik"
-de = "Synchronisiere Datei"
-hu = "Fájl szinkronizálása"
-sv = "Synka fil"
-ru = "Синхронизировать файл"
-fr = "Synchroniser le fichier"
-it = "Sincronizza il file"
-[instance.sync.sync_folder]
-en = "Sync folder"
-cs = "Synchronizovat složku"
-tr = "Klasörü eşitle"
-pl = "Synchronizuj folder"
-de = "Synchronisiere Verzeichnis"
-hu = "Mappa szinkronizálása"
-sv = "Synka folder"
-ru = "Синхронизировать папку"
-fr = "Synchroniser le dossier"
-it = "Sincronizza la cartella"
-[instance.sync.disable_syncing]
-en = "Disable Instance File Syncing"
-cs = "Vypnout synchronizaci souborů instance"
-tr = "Profil Dosyası Eşitlemesini Devre Dışı Bırak"
-pl = "Wyłącz synchronizację plików instancji"
-de = "Deaktiviere Instanzdatensynchronisierung"
-hu = "Példány fájlok szinkronizálásának kikapcsolása"
-sv = "Stäng av instans fil synkning"
-ru = "Не синхронизировать этот экземпляр"
-fr = "Désactiver la synchronisation des fichiers d'instance"
-it = "Disabilita la sincronizzazione dei file dell'istanza"
-[instance.sync.targets.options]
-en = "Sync options.txt"
-cs = "Synchronizovat options.txt"
-tr = "options.txt dosyasını eşitle"
-pl = "Synchronizuj options.txt"
-de = "Synchronisiere options.txt"
-hu = "options.txt szinkronizálása"
-sv = "Synka options.txt"
-ru = "Синхронизировать настройки Minecraft (options.txt)"
-fr = "Synchroniser le fichier options.txt"
-it = "Sincronizza il file options.txt"
-[instance.sync.targets.servers]
-en = "Sync servers.dat"
-cs = "Synchronizovat servers.dat"
-tr = "servers.dat dosyasını eşitle"
-pl = "Synchronizuj servers.dat"
-de = "Synchronisiere servers.dat"
-hu = "servers.dat szinkronizálása"
-sv = "Synka servers.dat"
-ru = "Синхронизировать список серверов (servers.dat)"
-fr = "Synchroniser le fichier servers.dat"
-it = "Sincronizza il file servers.dat"
-[instance.sync.targets.commands]
-en = "Sync command_history.txt"
-cs = "Synchronizovat command_history.txt"
-tr = "command_history.txt dosyasını eşitle"
-pl = "Synchronizuj command_history.txt"
-de = "Synchronisiere command_history.txt"
-hu = "command_history.txt szinkronizálása"
-sv = "Synka command_history.txt"
-ru = "Синхронизировать журнал команд (command_history.txt)"
-fr = "Synchroniser le fichier command_history.txt"
-it = "Sincronizza il file command_history.txt"
-[instance.sync.targets.hotbars]
-en = "Sync hotbar.nbt"
-cs = "Synchronizovat hotbar.nbt"
-tr = "hotbar.nbt dosyasını eşitle"
-pl = "Synchronizuj hotbar.nbt"
-de = "Synchronisiere hotbar.nbt"
-hu = "hotbar.nbt szinkronizálása"
-sv = "Synka hotbar.nbt"
-ru = "Синхронизировать сохранённые инструменты (hotbar.nbt)"
-fr = "Synchroniser le fichier hotbar.nbt"
-it = "Sincronizza il file hotbar.nbt"
-[instance.sync.targets.saves]
-en = "Sync worlds folder (saves)"
-cs = "Synchronizovat složku světů (saves)"
-tr = "Dünyalar klasörünü eşitle (kayıtlar)"
-pl = "Synchronizuj folder z światami (saves)"
-de = "Synchronisiere Weltenverzeichnis (saves)"
-hu = "Világok mappájának szinkronizálása (saves)"
-sv = "Synka värld-folder (saves)"
-ru = "Синхронизировать миры (saves)"
-fr = "Synchroniser le dossier des mondes"
-it = "Sincronizza la cartella dei mondi (saves)"
-[instance.sync.targets.config]
-en = "Sync config folder"
-cs = "Synchronizovat složku config"
-tr = "config klasörünü eşitle"
-pl = "Synchronizuj folder konfiguracja (config)"
-de = "Synchronisiere Konfigurationsdateiverzeichnis (config)"
-hu = "Konfigurációs mappa szinkronizálása (config)"
-sv = "Synka konfig folder (config)"
-ru = "Синхронизировать конфиги (config)"
-fr = "Synchroniser le dossier de configuration"
-it = "Sincronizza la cartella di configurazione (config)"
-[instance.sync.targets.screenshots]
-en = "Sync screenshots folder"
-cs = "Synchronizovat složku screenshotů"
-tr = "Ekran görüntüleri klasörünü eşitle"
-pl = "Synchronizuj folder zrzuty ekranu (screenshots)"
-de = "Synchronisiere Bildschirmaufnahmen (screenshots)"
-hu = "Képernyőképek mappájának szinkronizálása (screenshots)"
-sv = "Synka skärmsklipps folder (screenshots)"
-ru = "Синхронизировать скриншоты (screenshots)"
-fr = "Synchroniser le dossier des captures d'écran"
-it = "Sincronizza la cartella delle catture schermo (screenshots)"
-[instance.sync.targets.resourcepacks]
-en = "Sync resourcepacks folder"
-cs = "Synchronizovat složku resourcepacks"
-tr = "resourcepacks klasörünü eşitle"
-pl = "Synchronizuj folder resourcepacks"
-de = "Synchronisiere Ressourcenpakete (resourcepacks)"
-hu = "Forráscsomagok mappájának szinkronizálása (resourcepacks)"
-sv = "Synka resurspakets folder (resourcepacks)"
-ru = "Синхронизировать ресурспаки (resourcepacks)"
-fr = "Synchroniser le dossier des packs de ressources"
-it = "Sincronizza la cartella dei pacchetti di risorse (resourcepacks)"
-[instance.sync.targets.downloads]
-en = "Sync server resourcepacks folder (downloads)"
-cs = "Synchronizovat serverové resource packy (downloads)"
-tr = "Sunucu kaynak paketleri klasörünü eşitle (indirilenler)"
-de = "Synchronisiere Server-Ressourcenpakete (downloads)"
-hu = "Szerverforráscsomagok mappájának szinkronizálása (downloads)"
-sv = "Synka serverresurspakets mappan (downloads)"
-ru = "Синхронизировать ресурспаки сервера (downloads)"
-it = "Sincronizza la cartella dei pacchetti di risorse del server (downloads)"
-[instance.sync.targets.shaderpacks]
-en = "Sync shaderpacks folder"
-cs = "Synchronizovat složku shaderpacks"
-tr = "shaderpacks klasörünü eşitle"
-pl = "Synchronizuj folder shaderpacks"
-de = "Synchronisiere Shaderpakete (shaderpacks)"
-hu = "Shadercsomagok mappájának szinkronizálása (shaderpacks)"
-sv = "Synka shaderpakets folder (shaderpacks)"
-ru = "Синхронизировать шейдеры (shaderpacks)"
-fr = "Synchroniser le dossier shaderpacks"
-it = "Sincronizza la cartella degli shader (shaderpacks)"
-[instance.sync.targets.flashback]
-en = "Sync Flashback (flashback) folder"
-cs = "Synchronizovat složku Flashback (flashback)"
-tr = "Flashback (flashback) klasörünü eşitle"
-pl = "Synchronizuj folder Flashback (flashback)"
-de = "Synchronisiere Flashback (flashback) Verzeichnis"
-hu = "Flashback (flashback) mappájának szinkronizálása"
-sv = "Synka Flashback (flashback) folder"
-ru = "Синхронизировать папку Flashback (flashback)"
-fr = "Synchroniser le dossier Flashback (flashback)"
-it = "Sincronizza la cartella Flashback (flashback)"
-[instance.sync.targets.dh]
-en = "Sync Distant Horizons (Distant_Horizons_server_data) folder"
-cs = "Synchronizovat složku Distant Horizons (Distant_Horizons_server_data)"
-tr = "Distant Horizons (Distant_Horizons_server_data) klasörünü eşitle"
-pl = "Synchronizuj folder Distant Horizons (Distant_Horizons_server_data)"
-de = "Synchronisiere Distant Horizons (Distant_Horizons_server_data) Verzeichnis"
-hu = "Distant Horizons (Distant_Horizons_server_data) mappájának szinkronizálása"
-sv = "Synka Distant Horizons (Distant_Horizons_server_data) folder"
-ru = "Синхронизировать папку Distant Horizons (Distant_Horizons_server_data)"
-fr = "Synchroniser le dossier Distant Horizons (Distant_Horizons_server_data)"
-it = "Sincronizza la cartella Distant Horizons (Distant_Horizons_server_data)"
-[instance.sync.targets.voxy]
-en = "Sync Voxy (.voxy) folder"
-cs = "Synchronizovat složku Voxy (.voxy)"
-tr = "Voxy (.voxy) klasörünü eşitle"
-pl = "Synchronizuj folder Voxy (.voxy)"
-de = "Synchronisiere Voxy (.voxy) Verzeichnis"
-hu = "Voxy (.voxy) mappájának szinkronizálása"
-sv = "Synka Voxy (.voxy) folder"
-ru = "Синхронизировать папку Voxy (.voxy)"
-fr = "Synchroniser le dossier Voxy (.voxy)"
-it = "Sincronizza la cartella Voxy (.voxy)"
-[instance.sync.targets.xaero]
-en = "Sync Xaero's Minimap (xaero) folder"
-cs = "Synchronizovat složku Xaero's Minimap (xaero)"
-tr = "Xaero's Minimap (xaero) klasörünü eşitle"
-pl = "Synchronizuj folder Xaero's Minimap (xaero)"
-de = "Synchronisiere Xaero's Minimap (xaero) Verzeichnis"
-hu = "Xaero's Minimap (xaero) mappájának szinkronizálása"
-sv = "Synka Xaero's Minimap (xaero) folder"
-ru = "Синхронизировать папку Xaero's Minimap (xaero)"
-fr = "Synchroniser le dossier Xaero's Minimap (xaero)"
-it = "Sincronizza la cartella Xaero's Minimap (xaero)"
-[instance.sync.targets.journeymap]
-en = "Sync Journeymap (journeymap) folder"
-cs = "Synchronizovat složku Journeymap (journeymap)"
-tr = "Journeymap (journeymap) klasörünü eşitle"
-pl = "Synchronizuj folder Journeymap (journeymap)"
-de = "Synchronisiere Journeymap (journeymap) Verzeichnis"
-hu = "Journeymap (journeymap) mappájának szinkronizálása"
-sv = "Synka Journeymap (journeymap) folder"
-ru = "Синхронизировать папку Journeymap (journeymap)"
-fr = "Synchroniser le dossier Journeymap (journeymap)"
-it = "Sincronizza la cartella Journeymap (journeymap)"
-[instance.sync.targets.bobby]
-en = "Sync Bobby (.bobby) folder"
-cs = "Synchronizovat složku Bobby (.bobby)"
-tr = "Bobby (.bobby) klasörünü eşitle"
-pl = "Synchronizuj folder Bobby (.bobby)"
-de = "Synchronisiere Bobby (.bobby) Verzeichnis"
-hu = "Bobby (.bobby) mappájának szinkronizálása"
-sv = "Synka Bobby (.bobby) folder"
-ru = "Синхронизировать папку Bobby (.bobby)"
-fr = "Synchroniser le dossier Bobby (.bobby)"
-it = "Sincronizza la cartella Bobby (.bobby)"
-[instance.sync.targets.litematic]
-en = "Sync Litematic (schematic) folder"
-cs = "Synchronizovat složku Litematic (schematic)"
-tr = "Litematic (schematic) klasörünü eşitle"
-pl = "Synchronizuj folder Litematic (schematic)"
-de = "Synchronisiere Litematic (schematic) Verzeichnis"
-hu = "Litematic (schematic) mappájának szinkronizálása"
-sv = "Synka Litematic (schematic) folder"
-ru = "Синхронизировать папку Litematic (schematic)"
-fr = "Synchroniser le dossier Litematic (schémas)"
-it = "Sincronizza la cartella Litematic (schematic)"
-
 [settings.title]
 en = "Settings"
 cs = "Nastavení"
@@ -5675,10 +5325,6 @@ cs = "Otevři Modrinth pack nebo vyber launcher níže a najdeme nainstalované 
 en = "Launchers"
 cs = "Launchery"
 
-[instance.sync.heading]
-en = "Shared files"
-cs = "Sdílené soubory"
-
 [import.label]
 en = "Import"
 tr = "İçe Aktar"
@@ -5941,9 +5587,25 @@ cs = "WIP"
 en = "Wardrobe"
 cs = "Šatník"
 
-[sidebar.discover]
-en = "Discover"
-cs = "Objevovat"
+[sidebar.manage]
+en = "Manage"
+cs = "Správa"
+
+[sidebar.servers]
+en = "Servers"
+cs = "Servery"
+
+[sidebar.content]
+en = "Content"
+cs = "Obsah"
+
+[sidebar.gameplay]
+en = "Gameplay"
+cs = "Hratelnost"
+
+[sidebar.visuals]
+en = "Visuals"
+cs = "Vzhled"
 
 [instance.last_played]
 en = "Last played"
@@ -6342,8 +6004,8 @@ en = "Modpack"
 cs = "Modpack"
 
 [instance.settings_page.modpack_desc]
-en = "Show this instance on the Modded page"
-cs = "Ukazovat tuto instanci na stránce Modded"
+en = "Show this instance on the Modded page and give it its own mod settings, which aren't synced"
+cs = "Ukazovat tuto instanci na stránce Modded a dát jí vlastní nastavení módů, které se nesynchronizuje"
 
 [instance.settings_page.sync]
 en = "Sync files"
@@ -6775,3 +6437,627 @@ cs = "Žádná tvoje instance nemá verzi Minecraftu, kterou tenhle datapack pod
 [datapack.no_instances]
 en = "A datapack goes into a world of an existing instance. Create an instance first."
 cs = "Datapack se vkládá do světa v existující instanci. Nejdřív si nějakou vytvoř."
+
+[syncing.title]
+en = "Syncing"
+cs = "Synchronizace"
+
+[syncing.description]
+en = "Share settings, worlds and packs between your instances. The launcher backs up your settings before every launch, so you can always go back."
+cs = "Sdílej nastavení, světy a packy mezi instancemi. Před každým spuštěním hry launcher nastavení zálohuje, takže se můžeš vždycky vrátit."
+
+[syncing.open_folder]
+en = "Open shared folder"
+cs = "Otevřít sdílenou složku"
+
+[syncing.shared_files]
+en = "Shared files"
+cs = "Sdílené soubory"
+
+[syncing.date_format]
+en = "%b %-d, %Y %H:%M"
+cs = "%-d. %-m. %Y %H:%M"
+
+[syncing.tab.shared]
+en = "What is shared"
+cs = "Co se sdílí"
+
+[syncing.tab.backups]
+en = "Backups"
+cs = "Zálohy"
+
+[syncing.section.settings]
+en = "Settings"
+cs = "Nastavení"
+
+[syncing.section.content]
+en = "Worlds and packs"
+cs = "Světy a packy"
+
+[syncing.section.mods]
+en = "Mod data"
+cs = "Data modů"
+
+[syncing.section.custom]
+en = "Your own"
+cs = "Vlastní"
+
+[syncing.status.synced]
+en = "Shared by ${count: usize} of ${total: usize} instances"
+cs = "Sdílí ${count: usize} z ${total: usize} instancí"
+
+[syncing.status.partly]
+en = "Shared by only ${count: usize} of ${total: usize} instances"
+cs = "Sdílí jen ${count: usize} z ${total: usize} instancí"
+
+[syncing.status.at_launch]
+en = "Shared when the game launches"
+cs = "Sdílí se při spuštění hry"
+
+[syncing.status.off]
+en = "Not shared"
+cs = "Nesdílí se"
+
+[syncing.status.own_folder]
+en = "Can't be turned on, instances with their own folder: ${count: usize}"
+cs = "Nejde zapnout, instance s vlastní složkou: ${count: usize}"
+
+[syncing.status.own_folder_tooltip]
+en = "These instances already have their own folder. Back it up and move it away first:"
+cs = "Tyhle instance už mají vlastní složku. Nejdřív ji zálohuj a přesuň jinam:"
+
+[syncing.custom.description]
+en = "Share any other file or folder. Enter its path inside the .minecraft folder."
+cs = "Sdílej jakýkoli další soubor nebo složku. Zadej cestu uvnitř složky .minecraft."
+
+[syncing.custom.placeholder]
+en = "For example config/sodium-options.json"
+cs = "Třeba config/sodium-options.json"
+
+[syncing.custom.file]
+en = "Share file"
+cs = "Sdílet soubor"
+
+[syncing.custom.folder]
+en = "Share folder"
+cs = "Sdílet složku"
+
+[syncing.custom.invalid]
+en = "This path can't be used. Enter a path inside the .minecraft folder."
+cs = "Tuhle cestu nejde použít. Zadej cestu uvnitř složky .minecraft."
+
+[syncing.health.checking]
+en = "Checking…"
+cs = "Kontroluji…"
+
+[syncing.health.failed]
+en = "The check failed"
+cs = "Kontrola se nepovedla"
+
+[syncing.health.good]
+en = "Everything is in order"
+cs = "Všechno je v pořádku"
+
+[syncing.health.problems]
+en = "Problems found: ${count: usize}"
+cs = "Nalezené problémy: ${count: usize}"
+
+[syncing.health.last_backup]
+en = "Last backup: ${ago: &str}"
+cs = "Poslední záloha: ${ago: &str}"
+
+[syncing.health.no_backup]
+en = "No backup yet. The first one is made when you launch the game."
+cs = "Zatím žádná záloha. První vznikne při spuštění hry."
+
+[syncing.health.check]
+en = "Check"
+cs = "Zkontrolovat"
+
+[syncing.repair.all]
+en = "Repair"
+cs = "Opravit"
+
+[syncing.repair.one]
+en = "Repair"
+cs = "Opravit"
+
+[syncing.repair.done]
+en = "Problems repaired: ${count: usize}"
+cs = "Opravené problémy: ${count: usize}"
+
+[syncing.repair.partly]
+en = "Repaired: ${repaired: usize}, failed: ${failed: usize}. Details are in the launcher log."
+cs = "Opraveno: ${repaired: usize}, nepovedlo se: ${failed: usize}. Podrobnosti jsou v logu launcheru."
+
+[syncing.repair.kept]
+en = "The instance's own files are kept in ${folder: &str}"
+cs = "Vlastní soubory instance zůstaly v ${folder: &str}"
+
+[syncing.issue.lost]
+en = "The shared folder ${target: &str} is missing or empty"
+cs = "Sdílená složka ${target: &str} chybí nebo je prázdná"
+
+[syncing.issue.lost_fix]
+en = "There is no backup of it. A new empty folder is created so that the game works."
+cs = "Žádná její záloha není. Vytvoří se nová prázdná, aby hra fungovala."
+
+[syncing.issue.from_backup]
+en = "It is restored from the backup from ${date: &str}."
+cs = "Obnoví se ze zálohy z ${date: &str}."
+
+[syncing.issue.from_instance]
+en = "It is replaced with the file from ${name: &str}."
+cs = "Nahradí se souborem z instance ${name: &str}."
+
+[syncing.issue.set_aside]
+en = "There is no good copy. It is renamed to ${target: &str}.damaged and the game creates a new one."
+cs = "Žádná dobrá kopie není. Přejmenuje se na ${target: &str}.damaged a hra si vytvoří nový."
+
+[syncing.issue.damaged]
+en = "${place: &str}: the file ${target: &str} is damaged"
+cs = "${place: &str}: soubor ${target: &str} je poškozený"
+
+[syncing.issue.link]
+en = "${place: &str}: the link ${target: &str} leads nowhere"
+cs = "${place: &str}: odkaz ${target: &str} nikam nevede"
+
+[syncing.issue.link_fix]
+en = "The link is removed, or created again if the folder is shared."
+cs = "Odkaz se odstraní, nebo vytvoří znovu, pokud se složka sdílí."
+
+[syncing.issue.own]
+en = "${place: &str} has its own folder ${target: &str}, so it isn't shared"
+cs = "${place: &str} má vlastní složku ${target: &str}, takže se nesdílí"
+
+[syncing.issue.own_fix]
+en = "Files that the shared folder doesn't have are moved to it. The rest stays in the instance as ${target: &str} (own)."
+cs = "Soubory, které ve sdílené složce chybí, se do ní přesunou. Zbytek zůstane v instanci jako ${target: &str} (own)."
+
+[syncing.backup.create]
+en = "Back up now"
+cs = "Zálohovat teď"
+
+[syncing.backup.creating]
+en = "Backing up…"
+cs = "Zálohuji…"
+
+[syncing.backup.created]
+en = "Backup created"
+cs = "Záloha je hotová"
+
+[syncing.backup.about]
+en = "Backups contain the settings of the game and mods, the server list and saved hotbars of all instances. They are made before every launch and before every change here, if something is different."
+cs = "Zálohy obsahují nastavení hry a modů, seznam serverů a uložené hotbary ze všech instancí. Vznikají před každým spuštěním hry a před každou změnou tady, pokud se něco liší."
+
+[syncing.backup.not_included]
+en = "Worlds, screenshots and packs are not included. Old automatic backups are deleted over time, the ones you make yourself never are."
+cs = "Světy, screenshoty ani packy v nich nejsou. Staré automatické zálohy se časem mažou, ty tvoje ruční nikdy."
+
+[syncing.backup.open_folder]
+en = "Open backups folder"
+cs = "Otevřít složku záloh"
+
+[syncing.backup.unreadable]
+en = "Backups that can't be read: ${count: usize}"
+cs = "Zálohy, které nejde přečíst: ${count: usize}"
+
+[syncing.backup.none]
+en = "No backups yet"
+cs = "Zatím žádné zálohy"
+
+[syncing.backup.none_hint]
+en = "Make one with the button above, or just launch the game."
+cs = "Vytvoř ji tlačítkem nahoře, nebo prostě spusť hru."
+
+[syncing.backup.show_all]
+en = "Show older (${count: usize})"
+cs = "Zobrazit starší (${count: usize})"
+
+[syncing.backup.files]
+en = "Files: ${count: usize}"
+cs = "Souborů: ${count: usize}"
+
+[syncing.backup.skipped]
+en = "Left out: ${count: usize}"
+cs = "Vynecháno: ${count: usize}"
+
+[syncing.reason.manual]
+en = "Manual backup"
+cs = "Ruční záloha"
+
+[syncing.reason.launch]
+en = "Before launching ${name: &str}"
+cs = "Před spuštěním ${name: &str}"
+
+[syncing.reason.any_launch]
+en = "Before launching the game"
+cs = "Před spuštěním hry"
+
+[syncing.reason.change]
+en = "Before a syncing change"
+cs = "Před změnou synchronizace"
+
+[syncing.reason.restore]
+en = "Before restoring a backup"
+cs = "Před obnovením zálohy"
+
+[syncing.reason.repair]
+en = "Before a repair"
+cs = "Před opravou"
+
+[syncing.restore.label]
+en = "Restore"
+cs = "Obnovit"
+
+[syncing.restore.title]
+en = "Restore backup"
+cs = "Obnovit zálohu"
+
+[syncing.restore.description]
+en = "Choose what to return to the state from ${date: &str}."
+cs = "Vyber, co se má vrátit do stavu z ${date: &str}."
+
+[syncing.restore.safety]
+en = "The current state is backed up first. Files that aren't in the backup stay as they are."
+cs = "Současný stav se nejdřív zálohuje. Soubory, které v záloze nejsou, zůstanou, jak jsou."
+
+[syncing.restore.gone]
+en = "No longer exists"
+cs = "Už neexistuje"
+
+[syncing.restore.done]
+en = "Files restored: ${count: usize}"
+cs = "Obnovené soubory: ${count: usize}"
+
+[syncing.restore.partly]
+en = "Files restored: ${restored: usize}, skipped: ${skipped: usize}"
+cs = "Obnovené soubory: ${restored: usize}, přeskočené: ${skipped: usize}"
+
+[syncing.delete.label]
+en = "Delete"
+cs = "Smazat"
+
+[syncing.delete.title]
+en = "Delete backup"
+cs = "Smazat zálohu"
+
+[syncing.delete.description]
+en = "The backup from ${date: &str} is moved to the recycle bin."
+cs = "Záloha z ${date: &str} se přesune do koše."
+
+[syncing.delete.done]
+en = "Backup moved to the recycle bin"
+cs = "Záloha je v koši"
+
+[syncing.stop.title]
+en = "Stop sharing ${name: &str}?"
+cs = "Přestat sdílet ${name: &str}?"
+
+[syncing.stop.description]
+en = "Nothing is deleted. The files stay in the shared folder ${target: &str}, but the instances won't see them until you turn sharing on again or copy them over."
+cs = "Nic se nesmaže. Soubory zůstanou ve sdílené složce ${target: &str}, ale instance je neuvidí, dokud sdílení znovu nezapneš nebo je nepřekopíruješ."
+
+[syncing.stop.accept]
+en = "Stop sharing"
+cs = "Přestat sdílet"
+
+[syncing.failure.running]
+en = "${name: &str} is running. Close the game first."
+cs = "${name: &str} právě běží. Nejdřív hru zavři."
+
+[syncing.failure.other]
+en = "It didn't work: ${error: &str}"
+cs = "Nepovedlo se to: ${error: &str}"
+
+[syncing.failure.unknown]
+en = "It didn't work. Details are in the launcher log."
+cs = "Nepovedlo se to. Podrobnosti jsou v logu launcheru."
+
+[syncing.target.options.title]
+en = "Game options"
+cs = "Nastavení hry"
+
+[syncing.target.options.hint]
+en = "Controls, graphics, sound and language"
+cs = "Ovládání, grafika, zvuk a jazyk"
+
+[syncing.target.config.title]
+en = "Mod settings"
+cs = "Nastavení modů"
+
+[syncing.target.config.hint]
+en = "Everything that mods keep in config"
+cs = "Všechno, co si mody ukládají do configu"
+
+[syncing.target.servers.title]
+en = "Server list"
+cs = "Seznam serverů"
+
+[syncing.target.servers.hint]
+en = "Servers from the multiplayer menu"
+cs = "Servery z nabídky hry pro více hráčů"
+
+[syncing.target.hotbars.title]
+en = "Saved hotbars"
+cs = "Uložené hotbary"
+
+[syncing.target.hotbars.hint]
+en = "Hotbars saved in creative mode"
+cs = "Hotbary uložené v kreativním režimu"
+
+[syncing.target.commands.title]
+en = "Command history"
+cs = "Historie příkazů"
+
+[syncing.target.commands.hint]
+en = "Commands you used in the chat"
+cs = "Příkazy, které jsi psal do chatu"
+
+[syncing.target.saves.title]
+en = "Worlds"
+cs = "Světy"
+
+[syncing.target.saves.hint]
+en = "Singleplayer worlds in every instance"
+cs = "Světy ze hry pro jednoho hráče"
+
+[syncing.target.screenshots.title]
+en = "Screenshots"
+cs = "Screenshoty"
+
+[syncing.target.screenshots.hint]
+en = "All pictures in one place"
+cs = "Všechny obrázky na jednom místě"
+
+[syncing.target.resourcepacks.title]
+en = "Resource packs"
+cs = "Resource packy"
+
+[syncing.target.resourcepacks.hint]
+en = "Download once, use everywhere"
+cs = "Stáhneš jednou, použiješ všude"
+
+[syncing.target.shaderpacks.title]
+en = "Shaders"
+cs = "Shadery"
+
+[syncing.target.shaderpacks.hint]
+en = "Shader packs and their options"
+cs = "Shadery i s jejich nastavením"
+
+[syncing.target.downloads.title]
+en = "Server packs"
+cs = "Packy ze serverů"
+
+[syncing.target.downloads.hint]
+en = "Resource packs downloaded by servers"
+cs = "Resource packy stažené ze serverů"
+
+[syncing.target.xaero.title]
+en = "Xaero's maps"
+cs = "Xaero mapy"
+
+[syncing.target.xaero.hint]
+en = "Explored map and waypoints"
+cs = "Prozkoumaná mapa a body na ní"
+
+[syncing.target.journeymap.title]
+en = "JourneyMap"
+cs = "JourneyMap"
+
+[syncing.target.journeymap.hint]
+en = "Explored map and waypoints"
+cs = "Prozkoumaná mapa a body na ní"
+
+[syncing.target.dh.title]
+en = "Distant Horizons"
+cs = "Distant Horizons"
+
+[syncing.target.dh.hint]
+en = "Distant terrain from servers"
+cs = "Vzdálený terén ze serverů"
+
+[syncing.target.voxy.title]
+en = "Voxy"
+cs = "Voxy"
+
+[syncing.target.voxy.hint]
+en = "Distant terrain"
+cs = "Vzdálený terén"
+
+[syncing.target.bobby.title]
+en = "Bobby"
+cs = "Bobby"
+
+[syncing.target.bobby.hint]
+en = "Saved chunks from servers"
+cs = "Uložené chunky ze serverů"
+
+[syncing.target.flashback.title]
+en = "Flashback"
+cs = "Flashback"
+
+[syncing.target.flashback.hint]
+en = "Recorded replays"
+cs = "Nahrané záznamy ze hry"
+
+[syncing.target.schematics.title]
+en = "Schematics"
+cs = "Schémata"
+
+[syncing.target.schematics.hint]
+en = "Buildings for Litematica"
+cs = "Stavby pro Litematicu"
+
+[share.action]
+en = "Share"
+cs = "Sdílet"
+
+[share.title]
+en = "Share with friends"
+cs = "Sdílet s přáteli"
+
+[share.description]
+en = "Save a small file with the mod list and settings that others can open in Unlucky Launcher"
+cs = "Ulož malý soubor se seznamem modů a nastavením, který ostatní otevřou v Unlucky Launcheru"
+
+[share.save]
+en = "Save pack file"
+cs = "Uložit soubor packu"
+
+[share.loading]
+en = "Looking for the mods online"
+cs = "Hledám mody online"
+
+[share.error_loading]
+en = "Unable to look through the instance"
+cs = "Instanci se nepodařilo projít"
+
+[share.no_answer]
+en = "The launcher stopped working on this. Try it again"
+cs = "Launcher práci přerušil. Zkus to znovu"
+
+[share.progress]
+en = "Saving the pack"
+cs = "Ukládám pack"
+
+[share.error]
+en = "Unable to save the pack"
+cs = "Pack se nepodařilo uložit"
+
+[share.show]
+en = "Show"
+cs = "Zobrazit"
+
+[share.hide]
+en = "Hide"
+cs = "Skrýt"
+
+[share.disabled]
+en = "Disabled"
+cs = "Vypnuto"
+
+[share.synced]
+en = "Synced"
+cs = "Synchronizováno"
+
+[share.size]
+en = "Mod copies and settings take up to ${size: &str}. Everything else is downloaded."
+cs = "Kopie modů a nastavení zaberou až ${size: &str}. Vše ostatní se stáhne."
+
+[share.content]
+en = "Mods and packs"
+cs = "Mody a balíčky"
+
+[share.content.hint]
+en = "Only the links are in the file. Everyone downloads these themselves."
+cs = "V souboru jsou jen odkazy. Každý si je stáhne sám."
+
+[share.copies]
+en = "Not found online"
+cs = "Nenalezeno online"
+
+[share.copies.hint]
+en = "These can only be shared as a copy inside the file. Select only what you are allowed to share."
+cs = "Tyto lze sdílet jen jako kopii uvnitř souboru. Vyber jen to, co sdílet smíš."
+
+[share.settings]
+en = "Settings"
+cs = "Nastavení"
+
+[share.settings.hint]
+en = "Your game options and server list are only shared if you select them."
+cs = "Tvoje nastavení hry a seznam serverů se sdílí, jen když je vybereš."
+
+[share.settings.options]
+en = "Game options and key binds (options.txt)"
+cs = "Nastavení hry a ovládání (options.txt)"
+
+[share.settings.servers]
+en = "Server list (servers.dat)"
+cs = "Seznam serverů (servers.dat)"
+
+[share.source.bundled]
+en = "Copy in the file"
+cs = "Kopie v souboru"
+
+[share.source.unknown]
+en = "Unknown"
+cs = "Neznámý"
+
+[share.left_out.title]
+en = "Left out"
+cs = "Vynecháno"
+
+[share.left_out.secret]
+en = "May contain accounts or passwords"
+cs = "Může obsahovat účty nebo hesla"
+
+[share.left_out.personal]
+en = "Personal data"
+cs = "Osobní údaje"
+
+[share.left_out.generated]
+en = "Created again by the mod"
+cs = "Mod si vytvoří znovu"
+
+[share.left_out.too_large]
+en = "Too large"
+cs = "Příliš velké"
+
+[share.left_out.unsupported]
+en = "Can't be shared"
+cs = "Nelze sdílet"
+
+[share.left_out.unreadable]
+en = "Can't be read"
+cs = "Nelze přečíst"
+
+[share.install.title]
+en = "Install this pack?"
+cs = "Nainstalovat tento pack?"
+
+[share.install.action]
+en = "Install"
+cs = "Nainstalovat"
+
+[share.install.loading]
+en = "Reading the pack"
+cs = "Čtu pack"
+
+[share.install.error]
+en = "Unable to read the pack"
+cs = "Pack se nepodařilo přečíst"
+
+[share.install.unnamed]
+en = "Unnamed pack"
+cs = "Pack bez názvu"
+
+[share.install.unnamed_content]
+en = "${count: usize} more files without a known name"
+cs = "Další soubory bez známého názvu: ${count: usize}"
+
+[share.install.unchecked]
+en = "Not from Modrinth or CurseForge"
+cs = "Mimo Modrinth a CurseForge"
+
+[share.install.unchecked.hint]
+en = "These files can run code on your computer. Only install them if you trust the sender."
+cs = "Tyto soubory mohou na tvém počítači spouštět kód. Instaluj je, jen pokud odesílateli věříš."
+
+[share.install.missing]
+en = "Missing from the pack"
+cs = "V packu chybí"
+
+[share.install.missing.hint]
+en = "The sender uses these too, but they aren't in the file."
+cs = "Odesílatel je také používá, ale v souboru nejsou."
+
+[share.install.kept]
+en = "Your own files stay"
+cs = "Tvoje soubory zůstanou"
+
+[share.install.kept.hint]
+en = "You sync these between instances, so the pack doesn't replace them."
+cs = "Synchronizuješ je mezi instancemi, takže je pack nepřepíše."

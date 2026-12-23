@@ -4,6 +4,7 @@ pub struct LauncherDirectories {
     pub instances_dir: Arc<Path>,
 
     pub synced_dir: Arc<Path>,
+    pub sync_backups_dir: Arc<Path>,
     pub skin_library_dir: Arc<Path>,
 
     pub metadata_dir: Arc<Path>,
@@ -35,6 +36,7 @@ impl LauncherDirectories {
         let instances_dir = launcher_dir.join("instances");
 
         let synced_dir = launcher_dir.join("synced");
+        let sync_backups_dir = launcher_dir.join("sync_backups");
         let skin_library_dir = launcher_dir.join("skins");
 
         let metadata_dir = launcher_dir.join("metadata");
@@ -65,6 +67,7 @@ impl LauncherDirectories {
             instances_dir: instances_dir.into(),
 
             synced_dir: synced_dir.into(),
+            sync_backups_dir: sync_backups_dir.into(),
             skin_library_dir: skin_library_dir.into(),
 
             metadata_dir: metadata_dir.into(),

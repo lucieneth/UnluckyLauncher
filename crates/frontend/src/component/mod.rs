@@ -19,6 +19,7 @@ pub(crate) mod motion;
 pub mod named_dropdown;
 pub(crate) mod empty_state;
 pub(crate) mod notification_bell;
+pub mod pack_contents;
 pub mod page_path;
 pub(crate) mod sidebar_avatar;
 pub(crate) mod skin_sprite;

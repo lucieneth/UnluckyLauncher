@@ -1226,6 +1226,15 @@ impl InstanceSettingsSubpage {
             }
         });
 
+        let share = Button::new("share").label(t::share::action()).icon(UnluckyIcon::Link).on_click({
+            let instance = self.instance.clone();
+            let backend_handle = self.backend_handle.clone();
+            move |_: &ClickEvent, window, cx| {
+                let instance = instance.read(cx);
+                crate::modals::share_instance::open_share_instance(instance.id, instance.name.clone(), backend_handle.clone(), window, cx);
+            }
+        });
+
         let export = Button::new("export").label(t::instance::export::action()).icon(UnluckyIcon::Archive).on_click({
             let instance = self.instance.clone();
             let backend_handle = self.backend_handle.clone();
@@ -1244,6 +1253,7 @@ impl InstanceSettingsSubpage {
                 .child(div().w_full().text_sm().text_color(theme.muted_foreground).child(self.instance_root_label.clone())))
             .child(setting_row(t::instance::settings_page::shortcut(), Some(t::instance::settings_page::shortcut_desc()), shortcut, theme))
             .child(setting_row(t::instance::settings_page::duplicate(), Some(t::instance::settings_page::duplicate_desc()), duplicate, theme))
+            .child(setting_row(t::share::title(), Some(t::share::description()), share, theme))
             .child(setting_row(t::instance::settings_page::export(), Some(t::instance::settings_page::export_desc()), export, theme))
     }
 

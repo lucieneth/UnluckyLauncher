@@ -10,7 +10,7 @@ use schema::{curseforge::{CurseforgeClassId, CurseforgeModLoaderType, Curseforge
 use ustr::Ustr;
 
 use crate::{
-    component::{depth::{CardHover, lift, top_highlight}, fluid_menu::{Align, FluidMenu, Placement}, motion::SlidingHighlight}, entity::DataEntities, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{curseforge_page::CurseforgeSearchPage, modrinth_page::ModrinthSearchPage, page::Page},
+    component::{depth::{CardHover, lift, top_highlight}, fluid_menu::{Align, FluidMenu, Placement}, motion::SlidingHighlight, section::{CONTROL_HEIGHT, switch_bar, switch_tab}}, entity::DataEntities, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{curseforge_page::CurseforgeSearchPage, modrinth_page::ModrinthSearchPage, page::Page}, root, ui::PageType,
 };
 
 /// The orders that both providers can sort by
@@ -21,7 +21,6 @@ const SORT_OPTIONS: [(ModrinthSearchIndex, CurseforgeSortField); 3] = [
 ];
 
 /// As tall as the large search field between them
-const CONTROL_HEIGHT: f32 = 44.;
 
 const LOADERS: [Loader; 3] = [Loader::Fabric, Loader::Forge, Loader::NeoForge];
 
@@ -35,7 +34,7 @@ enum CategoryFilter<T> {
 
 use CategoryFilter::{Id, Keyword};
 
-/// What a store sells. Every kind has its own page, they all look and work the same.
+/// What a store sells. The kinds of a [`StoreGroup`] are tabs of one page, they all look and work the same.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StoreKind {
@@ -46,9 +45,62 @@ pub enum StoreKind {
     Shader,
 }
 
+/// The kinds that share one page in the sidebar, each as a tab of it. Modpacks are added from the Modded page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StoreGroup {
+    Gameplay,
+    Visuals,
+}
+
+impl StoreGroup {
+    pub const ALL: [StoreGroup; 2] = [StoreGroup::Gameplay, StoreGroup::Visuals];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            StoreGroup::Gameplay => t::sidebar::gameplay(),
+            StoreGroup::Visuals => t::sidebar::visuals(),
+        }
+    }
+
+    pub fn icon(self) -> UnluckyIcon {
+        match self {
+            StoreGroup::Gameplay => UnluckyIcon::Puzzle,
+            StoreGroup::Visuals => UnluckyIcon::Palette,
+        }
+    }
+
+    pub fn kinds(self) -> [StoreKind; 2] {
+        match self {
+            StoreGroup::Gameplay => [StoreKind::Mod, StoreKind::Datapack],
+            StoreGroup::Visuals => [StoreKind::Resourcepack, StoreKind::Shader],
+        }
+    }
+
+    /// The tab that was open the last time
+    pub fn last_kind(self, cx: &App) -> StoreKind {
+        let config = InterfaceConfig::get(cx);
+        let last = match self {
+            StoreGroup::Gameplay => config.store_gameplay_tab,
+            StoreGroup::Visuals => config.store_visuals_tab,
+        };
+        last.filter(|kind| kind.group() == Some(self)).unwrap_or(self.kinds()[0])
+    }
+}
+
 impl StoreKind {
-    /// The kinds under Discover in the sidebar. Modpacks are added from the Modded page.
-    pub const DISCOVER: [StoreKind; 4] = [StoreKind::Mod, StoreKind::Resourcepack, StoreKind::Datapack, StoreKind::Shader];
+    pub fn group(self) -> Option<StoreGroup> {
+        StoreGroup::ALL.into_iter().find(|group| group.kinds().contains(&self))
+    }
+
+    /// Opens this tab the next time that its group is chosen in the sidebar
+    pub fn remember(self, cx: &mut App) {
+        let Some(group) = self.group() else { return };
+        let config = InterfaceConfig::get_mut(cx);
+        match group {
+            StoreGroup::Gameplay => config.store_gameplay_tab = Some(self),
+            StoreGroup::Visuals => config.store_visuals_tab = Some(self),
+        }
+    }
 
     pub fn title(self) -> &'static str {
         match self {
@@ -403,6 +455,9 @@ fn push_word(search: &mut String, word: &str) {
 /// Projects of one kind to add from Modrinth or CurseForge, with one search field and one set of filters for both
 pub struct StorePage {
     kind: StoreKind,
+    install_for: Option<InstanceID>,
+    data: DataEntities,
+    kind_highlight: SlidingHighlight,
     modrinth: Entity<ModrinthSearchPage>,
     curseforge: Entity<CurseforgeSearchPage>,
     search_state: Entity<InputState>,
@@ -434,6 +489,9 @@ impl StorePage {
 
         Self {
             kind,
+            install_for,
+            data: data.clone(),
+            kind_highlight: SlidingHighlight::default(),
             modrinth: cx.new(|cx| ModrinthSearchPage::new(kind, install_for, data, cx)),
             curseforge: cx.new(|cx| CurseforgeSearchPage::new(kind, install_for, data, cx)),
             search_state,
@@ -447,6 +505,25 @@ impl StorePage {
                 && configuration.is_some_and(|configuration| configuration.loader != Loader::Vanilla),
             _search_input_subscription,
         }
+    }
+
+    /// Goes to another tab of the group. The search and the order stay, the other filters belong to one kind.
+    pub fn set_kind(&mut self, kind: StoreKind, window: &mut Window, cx: &mut Context<Self>) {
+        if self.kind == kind {
+            return;
+        }
+        self.kind = kind;
+        self.modrinth = cx.new(|cx| ModrinthSearchPage::new(kind, self.install_for, &self.data, cx));
+        self.curseforge = cx.new(|cx| CurseforgeSearchPage::new(kind, self.install_for, &self.data, cx));
+        self.search_state.update(cx, |search, cx| search.set_placeholder(kind.search_placeholder(), window, cx));
+        self.filter_menu.close(window, cx);
+        self.loaders = EnumSet::empty();
+        self.selected.clear();
+        self.can_install_latest = kind.can_install_latest()
+            && self.install_for
+                .and_then(|id| self.data.instances.read(cx).entries.get(&id))
+                .is_some_and(|entry| entry.read(cx).configuration.loader != Loader::Vanilla);
+        self.apply_filters(cx);
     }
 
     /// The choices in use. What only Modrinth knows about is left out for CurseForge.
@@ -585,6 +662,22 @@ impl StorePage {
             .into_any_element()
     }
 
+    /// The kinds that share this page. The launcher does the switching, so that it also works with back and forward.
+    fn render_kind_switch(&self, cx: &App) -> Option<Div> {
+        let group = self.kind.group()?;
+        let tabs = group.kinds().into_iter().enumerate().map(|(index, kind)| {
+            switch_tab(&self.kind_highlight, index, self.kind == kind, kind.icon(), kind.title(), cx.theme())
+                .on_click(move |_, window, cx| {
+                    let config = InterfaceConfig::get(cx);
+                    let PageType::Store { installing_for, .. } = &config.main_page else { return };
+                    let page = PageType::Store { kind, installing_for: installing_for.clone() };
+                    let path = config.page_path.clone();
+                    root::switch_page(page, &path, window, cx);
+                })
+        }).collect::<Vec<_>>();
+        Some(switch_bar(&self.kind_highlight, cx.theme()).children(tabs))
+    }
+
     /// Switches between the two stores. The search and the filters stay as they are.
     fn render_source_switch(&self, cx: &mut Context<Self>) -> Div {
         let curseforge = InterfaceConfig::get(cx).store_source_curseforge;
@@ -592,39 +685,13 @@ impl StorePage {
             (false, UnluckyIcon::Compass, t::modrinth::name()),
             (true, UnluckyIcon::Anvil, t::curseforge::name()),
         ].map(|(is_curseforge, icon, label)| {
-            let selected = curseforge == is_curseforge;
-            let theme = cx.theme();
-            let (foreground, muted) = (theme.foreground, theme.muted_foreground);
-            h_flex()
-                .id(label)
-                .relative()
-                .h_full()
-                .px_4()
-                .gap_2()
-                .text_sm()
-                .cursor_pointer()
-                .text_color(if selected { foreground } else { muted })
-                .hover(move |this| this.text_color(foreground))
-                .when(selected, |this| this.child(self.source_highlight.marker(usize::from(is_curseforge))))
-                .child(Icon::new(icon).small())
-                .child(label)
+            switch_tab(&self.source_highlight, usize::from(is_curseforge), curseforge == is_curseforge, icon, label, cx.theme())
                 .on_click(cx.listener(move |_, _, _, cx| {
                     InterfaceConfig::get_mut(cx).store_source_curseforge = is_curseforge;
                     cx.notify();
                 }))
         });
-        let theme = cx.theme();
-        h_flex()
-            .relative()
-            .flex_none()
-            .h(px(CONTROL_HEIGHT))
-            .p_1()
-            .rounded(theme.radius)
-            .border_1()
-            .border_color(theme.border)
-            .bg(theme.popover)
-            .child(self.source_highlight.layer(theme.radius))
-            .children(tabs)
+        switch_bar(&self.source_highlight, cx.theme()).children(tabs)
     }
 
     /// The button that the filter panel flows out of
@@ -751,6 +818,7 @@ impl Page for StorePage {
 impl Render for StorePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let curseforge = InterfaceConfig::get(cx).store_source_curseforge;
+        let kind_switch = self.render_kind_switch(cx);
         let source_switch = self.render_source_switch(cx);
         let page = cx.entity();
         let layer = {
@@ -780,6 +848,7 @@ impl Render for StorePage {
             .gap_3()
             .pt_3()
             .pl_3()
+            .children(kind_switch.map(|switch| h_flex().pr_3().child(switch)))
             .child(h_flex().pr_3().gap_2().child(source_switch).child(div().flex_1().min_w_0().child(search)).child(filters))
             .children((active_filters.is_some() || install_options.is_some()).then(|| h_flex()
                 .pr_3()
@@ -967,7 +1036,7 @@ pub(crate) fn newest_release<'a>(versions: impl IntoIterator<Item = &'a str>) ->
 mod tests {
     use core::prelude::v1::test;
 
-    use super::{Axis, StoreKind, curseforge_query, modrinth_query, newest_release};
+    use super::{Axis, StoreGroup, StoreKind, curseforge_query, modrinth_query, newest_release};
 
     #[test]
     fn curseforge_categories_are_named_like_the_filters() {
@@ -1007,7 +1076,7 @@ mod tests {
 
     #[test]
     fn every_modrinth_category_has_a_name() {
-        for kind in StoreKind::DISCOVER.into_iter().chain([StoreKind::Modpack]) {
+        for kind in StoreGroup::ALL.into_iter().flat_map(StoreGroup::kinds).chain([StoreKind::Modpack]) {
             for section in kind.sections() {
                 assert!(!section.modrinth_only || section.axis != Axis::Category);
                 for choice in section.choices {

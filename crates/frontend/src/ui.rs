@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     component::{generic_title_bar::TitleBarState, main_title_bar::MainTitleBar, menu::{MenuGroup, MenuGroupItem}, page_path::PagePath, side_panel::side_panel, shrinking_text::ShrinkingText}, entity::{
         DataEntities, account::AccountExt, instance::{InstanceEntries, InstanceModifiedEvent, InstanceRemovedEvent}
-    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{bedrock_page::BedrockPage, import::ImportPage, instance::instance_page::InstancePage, instances_page::InstancesPage, modpacks_page::ModpacksPage, modrinth_project_page::ModrinthProjectPage, page::Page, quickplay::QuickplayPage, skins_page::SkinsPage, store_page::{StoreKind, StorePage}, syncing_page::SyncingPage}, png_render_cache,
+    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{bedrock_page::BedrockPage, import::ImportPage, instance::instance_page::InstancePage, instances_page::InstancesPage, modpacks_page::ModpacksPage, modrinth_project_page::ModrinthProjectPage, page::Page, quickplay::QuickplayPage, skins_page::SkinsPage, store_page::{StoreGroup, StoreKind, StorePage}, syncing_page::SyncingPage}, png_render_cache,
 };
 
 pub struct LauncherUI {
@@ -76,7 +76,7 @@ impl PageType {
             PageType::Instances => t::java::title().into(),
             PageType::Bedrock => t::bedrock::title().into(),
             PageType::Skins => t::sidebar::wardrobe().into(),
-            PageType::Store { kind, .. } => kind.title().into(),
+            PageType::Store { kind, .. } => kind.group().map_or(kind.title(), StoreGroup::title).into(),
             PageType::Modpacks => t::sidebar::modded().into(),
             PageType::Import => t::import::label().into(),
             PageType::Syncing => t::instance::sync::label().into(),
@@ -346,6 +346,12 @@ impl LauncherUI {
 
     fn switch_page_without_history(&mut self, page: PageType, page_path: Arc<[PageType]>, window: &mut Window, cx: &mut Context<Self>) {
         self.pending_page = None;
+        if let PageType::Store { kind, .. } = &page {
+            kind.remember(cx);
+        }
+        if self.switch_store_tab(&page, &page_path, window, cx) {
+            return;
+        }
         self.navigation_id = self.navigation_id.wrapping_add(1);
         self.account_menu.close(window, cx);
 
@@ -381,6 +387,26 @@ impl LauncherUI {
         }
 
         cx.notify();
+    }
+
+    /// Another tab of the open store page keeps the page, with its search and the picture behind it.
+    fn switch_store_tab(&mut self, page: &PageType, page_path: &Arc<[PageType]>, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let PageType::Store { kind, installing_for } = page else { return false };
+        let LauncherPage::Store(store) = &self.page else { return false };
+        let same_page = matches!(&InterfaceConfig::get(cx).main_page, PageType::Store { kind: open, installing_for: open_for }
+            if kind.group().is_some() && open.group() == kind.group() && open_for == installing_for);
+        if !same_page {
+            return false;
+        }
+
+        store.update(cx, |store, cx| store.set_kind(*kind, window, cx));
+        self.account_menu.close(window, cx);
+        self.previous_pages.retain(|k, _| page_path.contains(k));
+        let config = InterfaceConfig::get_mut(cx);
+        config.main_page = page.clone();
+        config.page_path = page_path.clone();
+        cx.notify();
+        true
     }
 
     pub fn nav_backwards(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -453,8 +479,8 @@ impl Render for LauncherUI {
 
         // Some pages belong to the list that they were opened from
         let opened_from = |page: PageType| InterfaceConfig::get(cx).page_path.contains(&page);
-        let is_instance_tool = matches!(page_type, PageType::Import | PageType::Syncing);
-        let instances_active = page_type == PageType::Instances || is_instance_tool && opened_from(PageType::Instances);
+        let is_import = page_type == PageType::Import;
+        let instances_active = page_type == PageType::Instances || is_import && opened_from(PageType::Instances);
         // A project is part of the store that it was opened from
         let store = |page: &PageType| match page {
             PageType::Store { kind, .. } => Some(*kind),
@@ -465,40 +491,48 @@ impl Render for LauncherUI {
             _ => None,
         });
         let modpacks_active = page_type == PageType::Modpacks
-            || is_instance_tool && opened_from(PageType::Modpacks)
+            || is_import && opened_from(PageType::Modpacks)
             || open_store == Some(StoreKind::Modpack);
-        // (show, title, icon, target page, active, work in progress)
-        let page_groups: [(&'static str, Vec<(bool, &'static str, UnluckyIcon, PageType, bool, bool)>); 2] = [
+        // (show, title, icon, target page, active), a page that is still in the works has no target
+        let page_groups: [(&'static str, Vec<(bool, &'static str, UnluckyIcon, Option<PageType>, bool)>); 3] = [
             (t::sidebar::game(), vec![
-                (show_quickplay_page, t::quickplay::title(), UnluckyIcon::Rocket, PageType::Quickplay, page_type == PageType::Quickplay, false),
-                (true, t::java::title(), UnluckyIcon::Box, PageType::Instances, instances_active, false),
-                (true, t::sidebar::modded(), UnluckyIcon::Archive, PageType::Modpacks, modpacks_active, false),
-                (cfg!(windows), t::bedrock::title(), UnluckyIcon::Mountain, PageType::Bedrock, page_type == PageType::Bedrock, false),
+                (show_quickplay_page, t::quickplay::title(), UnluckyIcon::Rocket, Some(PageType::Quickplay), page_type == PageType::Quickplay),
+                (true, t::java::title(), UnluckyIcon::Box, Some(PageType::Instances), instances_active),
+                (true, t::sidebar::modded(), UnluckyIcon::Archive, Some(PageType::Modpacks), modpacks_active),
+                (cfg!(windows), t::bedrock::title(), UnluckyIcon::Mountain, Some(PageType::Bedrock), page_type == PageType::Bedrock),
             ]),
-            (t::sidebar::discover(), StoreKind::DISCOVER.into_iter().map(|kind| {
-                (true, kind.title(), kind.icon(), PageType::Store { kind, installing_for: None }, open_store == Some(kind), false)
+            (t::sidebar::content(), StoreGroup::ALL.into_iter().map(|group| {
+                let page = PageType::Store { kind: group.last_kind(cx), installing_for: None };
+                (true, group.title(), group.icon(), Some(page), open_store.and_then(StoreKind::group) == Some(group))
             }).collect()),
+            (t::sidebar::manage(), vec![
+                (true, t::sidebar::servers(), UnluckyIcon::Server, None, false),
+                (true, t::instance::sync::label(), UnluckyIcon::RefreshCcw, Some(PageType::Syncing), page_type == PageType::Syncing),
+            ]),
         ];
+        // The names of the tabs, for the pages that have them
+        let tab_names = |page: &PageType| store(page).and_then(StoreKind::group).map(|group| group.kinds().map(StoreKind::title).join(", "));
 
         let sidebar_pages = if !iconized_sidebar {
             let mut groups: heapless::Vec<MenuGroup, 4> = heapless::Vec::new();
 
             for (group_name, group_entries) in &page_groups {
                 let mut group = MenuGroup::new(*group_name);
-                for (show, title, icon, page, active, wip) in group_entries {
+                for (show, title, icon, page, active) in group_entries {
                     if !*show {
                         continue;
                     }
-                    let page = page.clone();
+                    let tab_names = page.as_ref().and_then(tab_names);
                     let mut item = MenuGroupItem::new(*title)
                         .when(show_sidebar_icons, |this| this.icon(icon.clone()))
+                        .when_some(tab_names, |this, names| this.tooltip(names))
                         .active(*active);
-                    if *wip {
-                        item = item.badge(t::sidebar::wip());
-                    } else {
+                    if let Some(page) = page.clone() {
                         item = item.on_click(cx.listener(move |launcher, _, window, cx| {
                             launcher.switch_page(page.clone(), &[], window, cx);
                         }));
+                    } else {
+                        item = item.badge(t::sidebar::wip());
                     }
                     group = group.child(item);
                 }
@@ -512,8 +546,10 @@ impl Render for LauncherUI {
                 .gap_y_3()
                 .children(groups)
                 .when(show_skins, |view| view.child(
-                    v_flex().flex_1().min_h(px(100.)).items_center().justify_center()
-                        .child(self.avatar.clone())
+                    // Out of the layout, so that the character shrinks instead of making the menu scroll
+                    div().relative().flex_1().min_h(px(100.)).child(
+                        v_flex().absolute().inset_0().items_center().justify_center()
+                            .child(self.avatar.clone()))
                 ))
                 .overflow_y_scrollbar()
                 .into_any_element()
@@ -525,12 +561,14 @@ impl Render for LauncherUI {
                     .items_center().min_w_full().max_w_full().w_full()
                     .min_h_0()
                     .gap_y_0p5();
-                for (show, title, icon, page, active, wip) in group_entries {
-                    if !*show || *wip {
-                        continue;
-                    }
+                for (show, title, icon, page, active) in group_entries {
+                    let Some(page) = page.as_ref().filter(|_| *show) else { continue };
                     let active = *active;
                     let title = *title;
+                    let tooltip = SharedString::from(match tab_names(page) {
+                        Some(names) => format!("{title}: {names}"),
+                        None => title.to_owned(),
+                    });
                     let page = page.clone();
                     group = group.child(div()
                         .id(title)
@@ -547,7 +585,7 @@ impl Render for LauncherUI {
                         })
                         .child(icon.clone())
                         .tooltip(move |window, cx| {
-                            Tooltip::new(title).build(window, cx)
+                            Tooltip::new(tooltip.clone()).build(window, cx)
                         })
                         .on_click(cx.listener(move |launcher, _, window, cx| {
                             launcher.switch_page(page.clone(), &[], window, cx);

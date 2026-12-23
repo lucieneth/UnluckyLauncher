@@ -102,7 +102,8 @@ It is a fork of [Pandora Launcher](https://github.com/Moulberry/PandoraLauncher)
 | Modrinth and CurseForge | Browse mods, modpacks, resource packs and shaders |
 | Updates | Check installed content, with release, beta or alpha channels |
 | Toggles | Turn a mod off without deleting it |
-| Modpacks | Install packs, including `.mrpack` files |
+| Modpacks | Install packs, including `.mrpack` files, each with its own mod settings |
+| Share with friends | Save an instance as a small file with its mod list and configs. Mods from Modrinth and CurseForge are downloaded again, not copied |
 
 </details>
 
@@ -124,6 +125,7 @@ It is a fork of [Pandora Launcher](https://github.com/Moulberry/PandoraLauncher)
 | --- | --- |
 | Import | Prism, MultiMC, CurseForge, Modrinth and ATLauncher |
 | Sync | Share options, servers, worlds, configs, screenshots and mod data between instances |
+| Backups | Game and mod settings are backed up before every launch and can be restored |
 | Notifications | A history of what the launcher told you |
 | Languages | English, Czech, Polish, German, Hungarian, Swedish, Russian, French, Italian and Turkish |
 

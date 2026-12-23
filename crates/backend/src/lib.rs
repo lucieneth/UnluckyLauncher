@@ -27,12 +27,15 @@ mod metadata;
 mod mod_metadata;
 mod modpack_import;
 mod mods_session;
+mod pack_filter;
 mod id_slab;
 mod persistent;
 mod quickplay_presets;
 mod server_list_pinger;
+mod share;
 mod shortcut;
 mod skin_manager;
+mod sync_backup;
 mod syncing;
 mod update;
 

@@ -13,7 +13,7 @@ use ustr::Ustr;
 use uuid::Uuid;
 
 use crate::{
-    BackendState, CachedMinecraftProfile, LoginError, account::BackendAccount, arcfactory::ArcStrFactory, fs::FolderChanges, instance::Instance, launch::{ArgumentExpansionKey, LaunchError}, log_reader, metadata::{items::{AssetsIndexMetadataItem, CurseforgeChangelogMetadataItem, CurseforgeGetModFilesMetadataItem, CurseforgeSearchMetadataItem, FabricLoaderManifestMetadataItem, ForgeInstallerMavenMetadataItem, MinecraftVersionManifestMetadataItem, MinecraftVersionMetadataItem, ModrinthChangelogMetadataItem, ModrinthProjectMetadataItem, ModrinthProjectVersionsMetadataItem, ModrinthSearchMetadataItem, ModrinthV3VersionUpdateMetadataItem, ModrinthVersionUpdateMetadataItem, MojangJavaRuntimeComponentMetadataItem, MojangJavaRuntimesMetadataItem, NeoforgeInstallerMavenMetadataItem, UnluckyClientReleasesMetadataItem, VersionUpdateParameters, VersionV3LoaderFields, VersionV3UpdateParameters}, manager::MetaLoadError}, mod_metadata::{ContentUpdateAction, ContentUpdateKey}, skin_manager::SkinManager
+    BackendState, CachedMinecraftProfile, LoginError, account::BackendAccount, arcfactory::ArcStrFactory, export::ExportError, fs::FolderChanges, instance::Instance, launch::{ArgumentExpansionKey, LaunchError}, log_reader, metadata::{items::{AssetsIndexMetadataItem, CurseforgeChangelogMetadataItem, CurseforgeGetModFilesMetadataItem, CurseforgeSearchMetadataItem, FabricLoaderManifestMetadataItem, ForgeInstallerMavenMetadataItem, MinecraftVersionManifestMetadataItem, MinecraftVersionMetadataItem, ModrinthChangelogMetadataItem, ModrinthProjectMetadataItem, ModrinthProjectVersionsMetadataItem, ModrinthSearchMetadataItem, ModrinthV3VersionUpdateMetadataItem, ModrinthVersionUpdateMetadataItem, MojangJavaRuntimeComponentMetadataItem, MojangJavaRuntimesMetadataItem, NeoforgeInstallerMavenMetadataItem, UnluckyClientReleasesMetadataItem, VersionUpdateParameters, VersionV3LoaderFields, VersionV3UpdateParameters}, manager::MetaLoadError}, mod_metadata::{ContentUpdateAction, ContentUpdateKey}, skin_manager::SkinManager
 };
 
 impl BackendState {
@@ -154,7 +154,7 @@ impl BackendState {
                         configuration.disable_file_syncing = disable_file_syncing;
                     });
                 }
-                self.apply_syncing_to_instance(id);
+                self.back_up_and_sync_instance(id).await;
             },
             MessageToBackend::SetInstanceSandboxing { id, sandbox } => {
                 if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
@@ -169,6 +169,8 @@ impl BackendState {
                         configuration.is_modpack = is_modpack;
                     });
                 }
+                // Modpacks have their own mod settings
+                self.back_up_and_sync_instance(id).await;
             },
             MessageToBackend::SetInstanceMemory { id, memory } => {
                 if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
@@ -502,6 +504,34 @@ impl BackendState {
                     this.install_content(content, modal_action.clone()).await;
                     modal_action.set_finished();
                     this.send.send(MessageToFrontend::Refresh);
+                });
+            },
+            MessageToBackend::PreviewShare { id, channel, modal_action } => {
+                let backend = self.clone();
+                tokio::spawn(async move {
+                    let result = crate::share::preview(&backend, id, &modal_action).await;
+                    modal_action.set_finished();
+                    _ = channel.send(result.map_err(|error| error.to_string().into()));
+                });
+            },
+            MessageToBackend::ShareInstance { id, request, output, modal_action } => {
+                let backend = self.clone();
+                tokio::spawn(async move {
+                    match crate::share::write_pack(&backend, id, &request, &output, &modal_action).await {
+                        Ok(()) => {
+                            modal_action.set_finished();
+                            backend.send.send_success(format!("Saved {}", output.file_name().unwrap_or_default().to_string_lossy()));
+                        },
+                        Err(ExportError::Cancelled) => modal_action.set_finished(),
+                        Err(error) => modal_action.set_finished_with_error(error.to_string().into()),
+                    }
+                });
+            },
+            MessageToBackend::PreviewPack { file, channel } => {
+                let backend = self.clone();
+                tokio::task::spawn_blocking(move || {
+                    let result = crate::share::read_pack(&backend.mod_metadata_manager, &file, |path| crate::share::keeps_own_file(&backend, path));
+                    _ = channel.send(result.map_err(Into::into));
                 });
             },
             MessageToBackend::CreateInstanceFromFile { file, modal_action } => {
@@ -1225,42 +1255,29 @@ impl BackendState {
                     },
                 }
             },
-            MessageToBackend::SetSyncing { target, is_file, value } => {
-                let mut write = self.config.lock();
-
-                let result = if value {
-                    crate::syncing::enable_all(&target, is_file, &mut *self.instance_state.write(), &self.directories)
-                } else {
-                    crate::syncing::disable_all(&target, is_file, &self.directories).map(|_| true)
-                };
-
-                match result {
-                    Ok(success) => {
-                        if !success {
-                            self.send.send_error("Unable to enable syncing");
-                            return;
-                        }
-                    },
-                    Err(error) => {
-                        self.send.send_error(format!("Error while enabling syncing: {error}"));
-                        return;
-                    },
+            MessageToBackend::SetSyncing { target, is_file, value, done } => {
+                self.set_syncing(target, is_file, value).await;
+                _ = done.send(());
+            },
+            MessageToBackend::GetSyncBackups { channel } => {
+                if let Some(backups) = self.sync_backups().await {
+                    _ = channel.send(backups);
                 }
-
-                write.modify(|config| {
-                    let (set, other_set) = if is_file {
-                        (&mut config.sync_targets.files, &mut config.sync_targets.folders)
-                    } else {
-                        (&mut config.sync_targets.folders, &mut config.sync_targets.files)
-                    };
-
-                    other_set.remove(&target);
-                    if value {
-                        _ = set.insert(target);
-                    } else {
-                        set.remove(&target);
-                    }
-                });
+            },
+            MessageToBackend::CreateSyncBackup { channel } => {
+                _ = channel.send(self.create_sync_backup().await);
+            },
+            MessageToBackend::RestoreSyncBackup { id, scopes, channel } => {
+                _ = channel.send(self.restore_sync_backup(id, scopes).await);
+            },
+            MessageToBackend::DeleteSyncBackup { id, channel } => {
+                _ = channel.send(self.delete_sync_backup(id).await);
+            },
+            MessageToBackend::ScanSync { channel } => {
+                _ = channel.send(self.scan_sync().await);
+            },
+            MessageToBackend::RepairSync { issues, channel } => {
+                _ = channel.send(self.repair_sync(issues).await);
             },
             MessageToBackend::GetBackendConfiguration { channel } => {
                 _ = channel.send(self.config.lock().get().clone());

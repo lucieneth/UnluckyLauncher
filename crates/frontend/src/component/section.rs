@@ -1,7 +1,10 @@
 use gpui::{prelude::*, *};
-use gpui_component::{Icon, Theme, h_flex, v_flex};
+use gpui_component::{Icon, Sizable, Theme, h_flex, v_flex};
 
-use crate::icon::UnluckyIcon;
+use crate::{component::motion::SlidingHighlight, icon::UnluckyIcon};
+
+/// The height of a [`switch_bar`] and of the controls next to it
+pub(crate) const CONTROL_HEIGHT: f32 = 44.;
 
 pub(crate) fn panel(theme: &Theme) -> Div {
     v_flex()
@@ -83,4 +86,38 @@ pub(crate) fn hero_action(
         .font_weight(FontWeight::BOLD)
         .child(icon)
         .child(label.into()))
+}
+
+/// The frame around a few options of which one is chosen
+pub(crate) fn switch_bar(highlight: &SlidingHighlight, theme: &Theme) -> Div {
+    h_flex()
+        .relative()
+        .flex_none()
+        .h(px(CONTROL_HEIGHT))
+        .p_1()
+        .rounded(theme.radius)
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.popover)
+        .child(highlight.layer(theme.radius))
+}
+
+/// One option of a [`switch_bar`]
+pub(crate) fn switch_tab(
+    highlight: &SlidingHighlight, index: usize, selected: bool, icon: UnluckyIcon, label: &'static str, theme: &Theme,
+) -> Stateful<Div> {
+    let (foreground, muted) = (theme.foreground, theme.muted_foreground);
+    h_flex()
+        .id(label)
+        .relative()
+        .h_full()
+        .px_4()
+        .gap_2()
+        .text_sm()
+        .cursor_pointer()
+        .text_color(if selected { foreground } else { muted })
+        .hover(move |this| this.text_color(foreground))
+        .when(selected, |this| this.child(highlight.marker(index)))
+        .child(Icon::new(icon).small())
+        .child(label)
 }

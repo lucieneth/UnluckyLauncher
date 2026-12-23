@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use gpui::{AnyElement, App, ClickEvent, InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, rems};
-use gpui_component::{ActiveTheme, StyledExt, h_flex, v_flex};
+use gpui_component::{ActiveTheme, StyledExt, h_flex, tooltip::Tooltip, v_flex};
 
 #[derive(IntoElement)]
 pub struct MenuGroup {
@@ -43,6 +43,7 @@ pub struct MenuGroupItem {
     icon: Option<AnyElement>,
     active: bool,
     badge: Option<SharedString>,
+    tooltip: Option<SharedString>,
     on_click: Option<Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>>,
 }
 
@@ -53,6 +54,7 @@ impl MenuGroupItem {
             icon: None,
             active: false,
             badge: None,
+            tooltip: None,
             on_click: None,
         }
     }
@@ -64,6 +66,11 @@ impl MenuGroupItem {
 
     pub fn badge(mut self, text: impl Into<SharedString>) -> Self {
         self.badge = Some(text.into());
+        self
+    }
+
+    pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(text.into());
         self
     }
 
@@ -101,6 +108,9 @@ impl RenderOnce for MenuGroupItem {
                 div().text_xs().rounded_sm().px_1().bg(cx.theme().sidebar_accent).child(badge)
             ))
             .rounded(cx.theme().radius)
+            .when_some(self.tooltip, |this, tooltip| {
+                this.tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+            })
             .when_some(self.on_click, |this, on_click| {
                 this.on_click(move |event, window, cx| {
                     (on_click)(event, window, cx);

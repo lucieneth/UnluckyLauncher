@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap, ffi::OsString, path::{Path, PathBuf}, sync::{Arc, atomic::AtomicU8}
+    collections::BTreeMap, ffi::OsString, path::{Path, PathBuf}, sync::{Arc, atomic::AtomicU8}, time::SystemTime
 };
 
 use schema::{
@@ -14,7 +14,7 @@ use uuid::Uuid;
 use crate::{
     account::Account, game_output::GameOutputLogLevel, import::{ImportFromOtherLauncherJob, OtherLauncher}, install::ContentInstall, instance::{
         ContentFolder, InstanceContentID, InstanceContentSummary, InstanceID, InstancePlaytime, InstanceServerSummary, InstanceStatus, InstanceWorldSummary
-    }, manual_download::{ManualCurseforgeDownloadRequest}, meta::{MetadataRequest, MetadataResult}, modal_action::ModalAction, notify_signal::KeepAliveNotifySignalHandle,
+    }, manual_download::{ManualCurseforgeDownloadRequest}, meta::{MetadataRequest, MetadataResult}, modal_action::ModalAction, notify_signal::KeepAliveNotifySignalHandle, share::{PackPreview, SharePreview, ShareRequest},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -212,6 +212,24 @@ pub enum MessageToBackend {
         file: PathBuf,
         modal_action: ModalAction,
     },
+    /// Find out what of an instance can be shared
+    PreviewShare {
+        id: InstanceID,
+        channel: tokio::sync::oneshot::Sender<Result<SharePreview, Arc<str>>>,
+        modal_action: ModalAction,
+    },
+    /// Write a pack file with the selected parts of an instance
+    ShareInstance {
+        id: InstanceID,
+        request: ShareRequest,
+        output: PathBuf,
+        modal_action: ModalAction,
+    },
+    /// Find out what a modpack file contains without installing it
+    PreviewPack {
+        file: PathBuf,
+        channel: tokio::sync::oneshot::Sender<Result<PackPreview, Arc<str>>>,
+    },
     DownloadAllMetadata,
     UpdateCheck {
         instance: InstanceID,
@@ -256,6 +274,31 @@ pub enum MessageToBackend {
         target: Arc<str>,
         is_file: bool,
         value: bool,
+        /// Dropped once the change was made or has failed
+        done: tokio::sync::oneshot::Sender<()>,
+    },
+    GetSyncBackups {
+        channel: tokio::sync::oneshot::Sender<SyncBackups>,
+    },
+    CreateSyncBackup {
+        channel: tokio::sync::oneshot::Sender<Result<(), SyncFailure>>,
+    },
+    RestoreSyncBackup {
+        id: Arc<str>,
+        scopes: Vec<SyncBackupScope>,
+        channel: tokio::sync::oneshot::Sender<Result<SyncRestoreResult, SyncFailure>>,
+    },
+    DeleteSyncBackup {
+        id: Arc<str>,
+        channel: tokio::sync::oneshot::Sender<Result<(), SyncFailure>>,
+    },
+    /// Look for problems in the synced files, without changing anything
+    ScanSync {
+        channel: tokio::sync::oneshot::Sender<Vec<SyncIssue>>,
+    },
+    RepairSync {
+        issues: Vec<SyncIssue>,
+        channel: tokio::sync::oneshot::Sender<Result<SyncRepairResult, SyncFailure>>,
     },
     CleanupOldLogFiles {
         instance: InstanceID,
@@ -453,13 +496,113 @@ pub struct SyncTargetState {
     pub sync_count: usize,
     pub cannot_sync_count: usize,
     pub cannot_sync_instances: Vec<Arc<str>>,
+    /// How many instances could sync it. Modpacks keep their own mod settings and aren't counted for those
+    pub total_count: usize,
 }
 
 #[derive(Debug)]
 pub struct SyncState {
     pub sync_folder: Arc<Path>,
     pub targets: BTreeMap<Arc<str>, SyncTargetState>,
-    pub total_count: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SyncBackupReason {
+    Manual,
+    BeforeLaunch,
+    BeforeChange,
+    BeforeRestore,
+    BeforeRepair,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum SyncBackupScope {
+    /// The files that all instances share
+    Shared,
+    /// The own files of an instance, by the name of its folder
+    Instance(Arc<str>),
+}
+
+#[derive(Clone, Debug)]
+pub struct SyncBackupGroup {
+    pub scope: SyncBackupScope,
+    /// The name of the instance, empty for the shared files
+    pub name: Arc<str>,
+    pub file_count: usize,
+    /// Whether there is still a place to restore this to
+    pub exists: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct SyncBackup {
+    pub id: Arc<str>,
+    pub created: SystemTime,
+    pub reason: SyncBackupReason,
+    /// The instance that was launched, if that was the reason
+    pub instance: Option<Arc<str>>,
+    pub size: u64,
+    pub groups: Vec<SyncBackupGroup>,
+    /// Files that were too large or couldn't be read
+    pub skipped: usize,
+}
+
+#[derive(Clone, Debug)]
+pub struct SyncBackups {
+    pub folder: Arc<Path>,
+    /// Newest first
+    pub backups: Vec<SyncBackup>,
+    /// Backups that are there, but are damaged
+    pub unreadable: usize,
+}
+
+#[derive(Clone, Debug)]
+pub enum SyncFailure {
+    /// This instance is running, so its files can't be replaced
+    Running(Arc<str>),
+    Other(Arc<str>),
+}
+
+#[derive(Clone, Debug)]
+pub struct SyncRestoreResult {
+    pub restored: usize,
+    /// Files that couldn't be restored, or have no place to go anymore
+    pub skipped: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SyncIssueKind {
+    /// The shared folder is missing or empty, though it used to have something in it
+    SharedFolderLost { backup: Option<SystemTime> },
+    /// The folder of an instance is a link to a place that doesn't exist
+    BrokenLink,
+    /// The instance has its own folder, so it isn't synced
+    OwnFolder,
+    DamagedFile { fix: SyncFileFix },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SyncFileFix {
+    Backup(SystemTime),
+    OtherInstance(Arc<str>),
+    /// There is no good copy, so it is renamed and the game creates a new one
+    SetAside,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SyncIssue {
+    pub kind: SyncIssueKind,
+    /// What is affected, relative to the .minecraft folder
+    pub target: Arc<str>,
+    /// The folder and the name of the instance, none for the shared files
+    pub instance: Option<(Arc<str>, Arc<str>)>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SyncRepairResult {
+    pub repaired: usize,
+    pub failed: usize,
+    /// Folders with the files that an instance had in addition to the shared ones
+    pub kept: Vec<Arc<Path>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

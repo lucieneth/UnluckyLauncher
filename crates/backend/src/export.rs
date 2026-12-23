@@ -8,7 +8,7 @@ use std::{
 
 use bridge::{
     instance::InstanceID,
-    message::{ExportFormat, ExportOptions},
+    message::{ExportFormat, ExportModrinthOptions, ExportOptions},
     modal_action::{ModalAction, ProgressTracker, ProgressTrackerFinishType}, safe_path::SafePath,
 };
 use once_cell::sync::Lazy;
@@ -37,9 +37,11 @@ use crate::{
     },
 };
 
-#[derive(Debug)]
-enum ExportError {
+#[derive(thiserror::Error, Debug)]
+pub(crate) enum ExportError {
+    #[error("Cancelled")]
     Cancelled,
+    #[error("{0}")]
     Other(String),
 }
 
@@ -55,7 +57,7 @@ impl From<&str> for ExportError {
     }
 }
 
-fn check_cancel(modal_action: &ModalAction) -> Result<(), ExportError> {
+pub(crate) fn check_cancel(modal_action: &ModalAction) -> Result<(), ExportError> {
     if modal_action.has_requested_cancel() {
         Err(ExportError::Cancelled)
     } else {
@@ -64,48 +66,85 @@ fn check_cancel(modal_action: &ModalAction) -> Result<(), ExportError> {
 }
 
 #[derive(Clone)]
-struct ExportFile {
-    abs: PathBuf,
-    rel: SafePath,
-    enabled: bool,
+pub(crate) struct ExportFile {
+    pub abs: PathBuf,
+    pub rel: SafePath,
+    pub enabled: bool,
 }
 
-struct ExportInstanceData {
-    root_path: Arc<Path>,
+struct CollectedFiles {
+    files: Vec<ExportFile>,
+    /// Files with accounts or tokens, which never leave this computer
+    secret: Vec<SafePath>,
+}
+
+pub(crate) struct ExportInstanceData {
+    pub root_path: Arc<Path>,
     dot_minecraft_path: Arc<Path>,
-    configuration: InstanceConfiguration,
+    pub configuration: InstanceConfiguration,
     sync_targets: SyncTargets,
 }
 
 impl ExportInstanceData {
-    async fn determine_loader_version(&self, backend: &BackendState) -> Option<Ustr> {
-        match self.configuration.loader {
+    pub fn load(backend: &BackendState, id: InstanceID) -> Option<Self> {
+        let sync_targets = backend.config.lock().get().sync_targets.clone();
+        let mut instance_state = backend.instance_state.write();
+        let instance = instance_state.instances.get_mut(id)?;
+        Some(Self {
+            root_path: Arc::clone(&instance.root_path),
+            dot_minecraft_path: Arc::clone(&instance.dot_minecraft_path),
+            configuration: instance.configuration.get().clone(),
+            sync_targets,
+        })
+    }
+
+    /// The version without the Minecraft version, the way modpacks refer to it
+    pub async fn determine_loader_version(&self, backend: &BackendState) -> Result<Option<Ustr>, String> {
+        let loader = self.configuration.loader;
+        let version = match loader {
             Loader::Fabric => backend.meta.fetch(FabricLoaderManifestMetadataItem).await.ok()
                 .and_then(|manifest| self.configuration.determine_fabric_loader_version(&manifest)),
             Loader::Forge => backend.meta.fetch(ForgeInstallerMavenMetadataItem).await.ok()
                 .and_then(|manifest| self.configuration.determine_forge_loader_version(&manifest)),
             Loader::NeoForge => backend.meta.fetch(NeoforgeInstallerMavenMetadataItem).await.ok()
                 .and_then(|manifest| self.configuration.determine_neoforge_loader_version(&manifest)),
-            Loader::Vanilla => None,
-        }
+            Loader::Vanilla => return Ok(None),
+        };
+        // Without it, the pack would be installed as an unmodded instance
+        let version = version.ok_or_else(|| format!("Unable to find out which version of {} the instance uses", loader.pretty_name()))?;
+        Ok(Some(if loader == Loader::Forge {
+            strip_minecraft_version(&version, &self.configuration.minecraft_version).into()
+        } else {
+            version
+        }))
     }
 }
 
-struct ModrinthResolvedFile {
-    source: SafePath,
-    sha1: String,
-    sha512: String,
-    url: String,
-    size: u64,
-    env: Option<ModrinthEnv>,
+/// Turns 1.20.1-47.2.0 and 1.7.10-10.13.4.1614-1.7.10 into 47.2.0 and 10.13.4.1614
+fn strip_minecraft_version<'a>(forge_version: &'a str, minecraft_version: &str) -> &'a str {
+    let Some(version) = forge_version.strip_prefix(minecraft_version).and_then(|rest| rest.strip_prefix('-')) else {
+        return forge_version;
+    };
+    version.split_once('-').map_or(version, |(version, _)| version)
 }
 
-struct CurseforgeResolvedFile {
-    rel_path: SafePath,
-    project_id: u32,
-    file_id: u32,
-    enabled: bool,
-    is_mod: bool,
+pub(crate) struct ModrinthResolvedFile {
+    pub source: SafePath,
+    pub sha1: String,
+    pub sha512: String,
+    pub url: String,
+    pub size: u64,
+    pub env: Option<ModrinthEnv>,
+}
+
+pub(crate) struct CurseforgeResolvedFile {
+    pub rel_path: SafePath,
+    pub project_id: u32,
+    pub file_id: u32,
+    pub sha1: String,
+    pub size: u64,
+    pub enabled: bool,
+    pub is_mod: bool,
 }
 
 pub async fn export_instance(
@@ -116,21 +155,7 @@ pub async fn export_instance(
     output: PathBuf,
     modal_action: ModalAction,
 ) {
-    let instance_data = {
-        let mut instance_state = backend.instance_state.write();
-        if let Some(instance) = instance_state.instances.get_mut(id) {
-            Some(ExportInstanceData {
-                root_path: Arc::clone(&instance.root_path),
-                dot_minecraft_path: Arc::clone(&instance.dot_minecraft_path),
-                configuration: instance.configuration.get().clone(),
-                sync_targets: backend.config.lock().get().sync_targets.clone(),
-            })
-        } else {
-            None
-        }
-    };
-
-    let Some(instance) = instance_data else {
+    let Some(instance) = ExportInstanceData::load(&backend, id) else {
         modal_action.set_finished_with_error("Unable to export instance, unknown id".into());
         return;
     };
@@ -160,7 +185,7 @@ async fn export_instance_zip(
     check_cancel(modal_action)?;
     let collect_tracker = modal_action.push_tracker("Collecting files...".into());
 
-    let files = collect_files(
+    let CollectedFiles { files, secret } = collect_files(
         &instance.root_path,
         &instance.dot_minecraft_path,
         options,
@@ -175,6 +200,7 @@ async fn export_instance_zip(
 
     write_zip(output, &files, &[], &HashSet::new(), None, modal_action, &write_tracker)?;
     write_tracker.set_finished(ProgressTrackerFinishType::Normal);
+    report_left_out(backend, &secret);
     Ok(())
 }
 
@@ -188,7 +214,7 @@ async fn export_modrinth_pack(
     check_cancel(modal_action)?;
     let collect_tracker = modal_action.push_tracker("Collecting files...".into());
 
-    let files = collect_files(
+    let CollectedFiles { files, secret } = collect_files(
         &instance.dot_minecraft_path,
         &instance.dot_minecraft_path,
         options,
@@ -199,8 +225,10 @@ async fn export_modrinth_pack(
     collect_tracker.set_finished(ProgressTrackerFinishType::Normal);
 
     let hash_tracker = modal_action.push_tracker("Hashing mods".into());
+    // Folders that shouldn't be included aren't collected in the first place
+    let content = files.iter().filter(|file| is_content_file(&file.rel)).cloned().collect::<Vec<_>>();
 
-    let resolved = resolve_modrinth_files(backend, instance, options, &files, modal_action, &hash_tracker).await?;
+    let resolved = resolve_modrinth_files(backend, &content, modal_action, &hash_tracker).await?;
     hash_tracker.set_finished(ProgressTrackerFinishType::Normal);
 
     let mut exclude = HashSet::new();
@@ -208,8 +236,8 @@ async fn export_modrinth_pack(
         exclude.insert(resolved_file.source.clone());
     }
 
-    let loader_version = instance.determine_loader_version(backend).await;
-    let index_json = build_modrinth_index(instance, loader_version, options, &resolved)?;
+    let loader_version = instance.determine_loader_version(backend).await?;
+    let index_json = build_modrinth_index(&instance.configuration, loader_version, &options.modrinth, &resolved)?;
     let extra_files = vec![("modrinth.index.json".to_string(), index_json)];
 
     let write_tracker = modal_action.push_tracker("Writing zip".into());
@@ -217,6 +245,8 @@ async fn export_modrinth_pack(
 
     write_zip(output, &files, &extra_files, &exclude, Some(SafePath::new("overrides").unwrap()), modal_action, &write_tracker)?;
     write_tracker.set_finished(ProgressTrackerFinishType::Normal);
+    report_left_out(backend, &secret);
+    report_bundled(backend, &files, &exclude, "Modrinth");
     Ok(())
 }
 
@@ -230,7 +260,7 @@ async fn export_curseforge_pack(
     check_cancel(modal_action)?;
     let collect_tracker = modal_action.push_tracker("Collecting files...".into());
 
-    let files = collect_files(
+    let CollectedFiles { files, secret } = collect_files(
         &instance.dot_minecraft_path,
         &instance.dot_minecraft_path,
         options,
@@ -241,8 +271,10 @@ async fn export_curseforge_pack(
     collect_tracker.set_finished(ProgressTrackerFinishType::Normal);
 
     let hash_tracker = modal_action.push_tracker("Hashing mods".into());
+    // Folders that shouldn't be included aren't collected in the first place
+    let content = files.iter().filter(|file| is_content_file(&file.rel)).cloned().collect::<Vec<_>>();
 
-    let resolved = resolve_curseforge_files(backend, instance, options, &files, modal_action, &hash_tracker).await?;
+    let resolved = resolve_curseforge_files(backend, &content, modal_action, &hash_tracker).await?;
     hash_tracker.set_finished(ProgressTrackerFinishType::Normal);
 
     let mut exclude = HashSet::new();
@@ -250,7 +282,7 @@ async fn export_curseforge_pack(
         exclude.insert(resolved_file.rel_path.clone());
     }
 
-    let loader_version = instance.determine_loader_version(backend).await;
+    let loader_version = instance.determine_loader_version(backend).await?;
     let manifest_json = build_curseforge_manifest(instance, loader_version, options, &resolved)?;
     let modlist_html = build_curseforge_modlist(&resolved);
     let extra_files = vec![
@@ -264,7 +296,39 @@ async fn export_curseforge_pack(
 
     write_zip(output, &files, &extra_files, &exclude, Some(SafePath::new("overrides").unwrap()), modal_action, &write_tracker)?;
     write_tracker.set_finished(ProgressTrackerFinishType::Normal);
+    report_left_out(backend, &secret);
+    report_bundled(backend, &files, &exclude, "CurseForge");
     Ok(())
+}
+
+fn list_files<'a>(files: impl ExactSizeIterator<Item = &'a SafePath>) -> String {
+    const SHOWN: usize = 5;
+    let more = files.len().saturating_sub(SHOWN);
+    let mut list = files.take(SHOWN).map(SafePath::as_str).collect::<Vec<_>>().join(", ");
+    if more > 0 {
+        list.push_str(&format!(" and {more} more"));
+    }
+    list
+}
+
+fn report_left_out(backend: &BackendState, secret: &[SafePath]) {
+    if !secret.is_empty() {
+        backend.send.send_warning(format!("Left out of the export, because they may contain accounts or passwords: {}", list_files(secret.iter())));
+    }
+}
+
+/// Copies of mods may only be passed on if their authors allow it
+fn report_bundled(backend: &BackendState, files: &[ExportFile], linked: &HashSet<SafePath>, platform: &str) {
+    let bundled = files.iter()
+        .filter(|file| is_content_file(&file.rel) && !linked.contains(&file.rel))
+        .map(|file| &file.rel)
+        .collect::<Vec<_>>();
+    if !bundled.is_empty() {
+        backend.send.send_warning(format!(
+            "Not found on {platform}, so the pack contains copies of them. Check that you may share them: {}",
+            list_files(bundled.into_iter()),
+        ));
+    }
 }
 
 fn collect_files(
@@ -274,8 +338,9 @@ fn collect_files(
     sync_targets: &SyncTargets,
     synced_dir: &Path,
     modal_action: &ModalAction,
-) -> Result<Vec<ExportFile>, ExportError> {
+) -> Result<CollectedFiles, ExportError> {
     let mut files = Vec::new();
+    let mut secret = Vec::new();
     let sync_target_paths = SyncTargetPaths::new(sync_targets);
     let walker = WalkDir::new(root).follow_links(true);
 
@@ -302,7 +367,10 @@ fn collect_files(
             .ok()
             .and_then(SafePath::from_std_path);
 
-        if !options.include_synced {
+        // The settings of the mods are part of the instance, no matter where they are stored
+        let is_mod_config = rel_to_dot_minecraft.as_ref().is_some_and(|rel| schema::instance::is_mod_config(rel.as_str()));
+
+        if !options.include_synced && !is_mod_config {
             if let Ok(real_path) = entry.path().canonicalize() {
                 if real_path.starts_with(synced_dir) {
                     continue;
@@ -323,6 +391,11 @@ fn collect_files(
             continue;
         }
 
+        if rel_to_dot_minecraft.as_ref().is_some_and(crate::pack_filter::is_secret_file) {
+            secret.push(rel);
+            continue;
+        }
+
         let enabled = if let Some(filename) = rel.file_name() {
             !filename.ends_with(".disabled")
         } else {
@@ -335,7 +408,7 @@ fn collect_files(
         });
     }
 
-    Ok(files)
+    Ok(CollectedFiles { files, secret })
 }
 
 struct SyncTargetPaths {
@@ -434,14 +507,14 @@ fn should_skip(rel: &SafePath, rel_to_dot_minecraft: Option<&SafePath>, options:
         "mods" => !options.include_mods,
         "resourcepacks" => !options.include_resourcepacks,
         "shaderpacks" => !options.include_shaders,
-        "config" => !options.include_configs,
+        "config" | "defaultconfigs" => !options.include_configs,
         "screenshots" => !options.include_screenshots,
         "backups" => !options.include_backups,
         _ => false,
     }
 }
 
-fn is_export_junk(rel: &SafePath) -> bool {
+pub(crate) fn is_export_junk(rel: &SafePath) -> bool {
     let Some(file_name) = rel.file_name() else {
         return false;
     };
@@ -470,34 +543,22 @@ fn ends_with_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
     haystack.as_bytes()[start..].eq_ignore_ascii_case(needle.as_bytes())
 }
 
-async fn resolve_modrinth_files(
+pub(crate) fn is_content_file(path: &SafePath) -> bool {
+    is_mod_file(path) || is_resourcepack_file(path) || is_shaderpack_file(path)
+}
+
+/// Find the files that can be downloaded from Modrinth
+pub(crate) async fn resolve_modrinth_files(
     backend: &BackendState,
-    _instance: &ExportInstanceData,
-    options: &ExportOptions,
     files: &[ExportFile],
     modal_action: &ModalAction,
     tracker: &ProgressTracker,
 ) -> Result<Vec<ModrinthResolvedFile>, ExportError> {
-    let mut candidates = Vec::new();
-    for file in files {
-        if is_mod_file(&file.rel) && options.include_mods {
-            candidates.push(file);
-            continue;
-        }
-        if is_resourcepack_file(&file.rel) && options.include_resourcepacks {
-            candidates.push(file);
-            continue;
-        }
-        if is_shaderpack_file(&file.rel) && options.include_shaders {
-            candidates.push(file);
-        }
-    }
-
-    if candidates.is_empty() {
+    if files.is_empty() {
         return Ok(Vec::new());
     }
 
-    tracker.set_total(candidates.len());
+    tracker.set_total(files.len());
 
     let mut buf = vec![0_u8; 128 * 1024];
 
@@ -506,9 +567,9 @@ async fn resolve_modrinth_files(
         sha512: Arc<str>,
     }
 
-    let mut candidate_infos: Vec<CandidateInfo> = Vec::with_capacity(candidates.len());
-    let mut hashes: Vec<Arc<str>> = Vec::with_capacity(candidates.len());
-    for file in candidates {
+    let mut candidate_infos: Vec<CandidateInfo> = Vec::with_capacity(files.len());
+    let mut hashes: Vec<Arc<str>> = Vec::with_capacity(files.len());
+    for file in files {
         check_cancel(modal_action)?;
         tracker.add_count(1);
 
@@ -606,44 +667,25 @@ async fn resolve_modrinth_files(
     Ok(resolved)
 }
 
-async fn resolve_curseforge_files(
+const CURSEFORGE_SHA1: u32 = 1;
+
+/// Find the files that can be downloaded from CurseForge
+pub(crate) async fn resolve_curseforge_files(
     backend: &BackendState,
-    _instance: &ExportInstanceData,
-    options: &ExportOptions,
     files: &[ExportFile],
     modal_action: &ModalAction,
     tracker: &ProgressTracker,
 ) -> Result<Vec<CurseforgeResolvedFile>, ExportError> {
-    let mut candidates = Vec::new();
+    tracker.set_total(files.len());
 
+    let mut files_by_fingerprint: HashMap<u32, Vec<&ExportFile>> = HashMap::new();
     for file in files {
         check_cancel(modal_action)?;
-        if is_mod_file(&file.rel) && options.include_mods {
-            candidates.push((file.rel.clone(), file.abs.clone(), file.enabled, true));
-            continue;
-        }
-        if is_resourcepack_file(&file.rel) && options.include_resourcepacks {
-            candidates.push((file.rel.clone(), file.abs.clone(), file.enabled, false));
-            continue;
-        }
-        if is_shaderpack_file(&file.rel) && options.include_shaders {
-            candidates.push((file.rel.clone(), file.abs.clone(), file.enabled, false));
-        }
-    }
-
-    tracker.set_total(candidates.len());
-
-    let mut fingerprint_to_candidate: HashMap<u32, (SafePath, bool, bool)> = HashMap::new();
-    let mut fingerprints = Vec::new();
-
-    for (rel, abs, enabled, is_mod) in candidates {
-        check_cancel(modal_action)?;
         tracker.add_count(1);
-        let fingerprint = compute_murmur2(&abs)?;
-        fingerprint_to_candidate.insert(fingerprint, (rel, enabled, is_mod));
-        fingerprints.push(fingerprint);
+        files_by_fingerprint.entry(compute_fingerprint(&file.abs)?).or_default().push(file);
     }
 
+    let fingerprints = files_by_fingerprint.keys().copied().collect::<Vec<_>>();
     if fingerprints.is_empty() {
         return Ok(Vec::new());
     }
@@ -659,32 +701,41 @@ async fn resolve_curseforge_files(
         })?;
 
     let mut resolved = Vec::new();
+    let mut buffer = vec![0_u8; 128 * 1024];
     for match_item in response.data.exact_matches.iter() {
         check_cancel(modal_action)?;
-        let fingerprint = match_item.file.file_fingerprint;
-        let Some((rel, enabled, is_mod)) = fingerprint_to_candidate.get(&fingerprint) else {
+        // The same file can match more than once
+        let Some(files) = files_by_fingerprint.remove(&match_item.file.file_fingerprint) else {
             continue;
         };
-        resolved.push(CurseforgeResolvedFile {
-            rel_path: rel.clone(),
-            project_id: match_item.file.mod_id,
-            file_id: match_item.file.id,
-            enabled: *enabled,
-            is_mod: *is_mod,
-        });
+        for file in files {
+            // Among millions of files, some have the same fingerprint by accident
+            let (sha1, _, size) = compute_hashes(&file.abs, modal_action, &mut buffer)?;
+            let expected = match_item.file.hashes.iter().find(|hash| hash.algo == CURSEFORGE_SHA1);
+            if expected.is_some_and(|expected| !expected.value.eq_ignore_ascii_case(&sha1)) {
+                continue;
+            }
+            resolved.push(CurseforgeResolvedFile {
+                rel_path: file.rel.clone(),
+                project_id: match_item.file.mod_id,
+                file_id: match_item.file.id,
+                sha1,
+                size,
+                enabled: file.enabled,
+                is_mod: is_mod_file(&file.rel),
+            });
+        }
     }
 
     Ok(resolved)
 }
 
-fn build_modrinth_index(
-    instance: &ExportInstanceData,
+pub(crate) fn build_modrinth_index(
+    config: &InstanceConfiguration,
     loader_version: Option<Ustr>,
-    options: &ExportOptions,
+    options: &ExportModrinthOptions,
     resolved: &[ModrinthResolvedFile],
 ) -> Result<Vec<u8>, String> {
-    let config = &instance.configuration;
-
     let mut dependencies = indexmap::IndexMap::new();
     dependencies.insert("minecraft".into(), config.minecraft_version.as_str().into());
     if let Some(loader_version) = loader_version {
@@ -696,7 +747,7 @@ fn build_modrinth_index(
         }
     }
 
-    let summary = options.modrinth.summary.as_ref().and_then(|s| {
+    let summary = options.summary.as_ref().and_then(|s| {
         if s.is_empty() { None } else { Some(Arc::<str>::clone(s)) }
     });
 
@@ -717,8 +768,8 @@ fn build_modrinth_index(
     let index = ModrinthIndexJson {
         format_version: 1,
         game: "minecraft".into(),
-        version_id: Arc::<str>::clone(&options.modrinth.version),
-        name: Arc::<str>::clone(&options.modrinth.name),
+        version_id: Arc::<str>::clone(&options.version),
+        name: Arc::<str>::clone(&options.name),
         summary,
         files: files_out.into(),
         dependencies,
@@ -802,7 +853,7 @@ fn build_curseforge_modlist(resolved: &[CurseforgeResolvedFile]) -> Vec<u8> {
     html.into_bytes()
 }
 
-fn write_zip(
+pub(crate) fn write_zip(
     output: &Path,
     files: &[ExportFile],
     extra_files: &[(String, Vec<u8>)],
@@ -871,7 +922,7 @@ fn temp_output_path(output: &Path) -> PathBuf {
     temp
 }
 
-fn compute_hashes(path: &Path, modal_action: &ModalAction, buffer: &mut [u8]) -> Result<(String, String, u64), ExportError> {
+pub(crate) fn compute_hashes(path: &Path, modal_action: &ModalAction, buffer: &mut [u8]) -> Result<(String, String, u64), ExportError> {
     let mut file = File::open(path).map_err(|e| e.to_string())?;
     let mut sha1 = Sha1::new();
     let mut sha512 = Sha512::new();
@@ -891,19 +942,19 @@ fn compute_hashes(path: &Path, modal_action: &ModalAction, buffer: &mut [u8]) ->
     Ok((sha1_hex, sha512_hex, size))
 }
 
-fn compute_murmur2(path: &Path) -> Result<u32, String> {
-    let mut file = File::open(path).map_err(|e| e.to_string())?;
-    let mut data = Vec::new();
-    file.read_to_end(&mut data).map_err(|e| e.to_string())?;
-    Ok(murmur2_32(&data))
+/// CurseForge identifies files by the MurmurHash2 of everything that isn't whitespace
+fn compute_fingerprint(path: &Path) -> Result<u32, String> {
+    let mut data = fs::read(path).map_err(|e| e.to_string())?;
+    data.retain(|byte| !matches!(byte, b'\t' | b'\n' | b'\r' | b' '));
+    Ok(murmur2_32(&data, 1))
 }
 
-fn murmur2_32(data: &[u8]) -> u32 {
+fn murmur2_32(data: &[u8], seed: u32) -> u32 {
     const M: u32 = 0x5bd1_e995;
     const R: u32 = 24;
 
     let len = data.len() as u32;
-    let mut h = len;
+    let mut h = seed ^ len;
 
     let mut i = 0;
     while i + 4 <= data.len() {
@@ -944,7 +995,7 @@ fn murmur2_32(data: &[u8]) -> u32 {
     h
 }
 
-fn is_mod_file(path: &SafePath) -> bool {
+pub(crate) fn is_mod_file(path: &SafePath) -> bool {
     if !path.starts_with("mods") {
         return false;
     }
@@ -961,7 +1012,7 @@ fn is_mod_file(path: &SafePath) -> bool {
         || filename.ends_with(".litemod.disabled")
 }
 
-fn is_resourcepack_file(path: &SafePath) -> bool {
+pub(crate) fn is_resourcepack_file(path: &SafePath) -> bool {
     if !path.starts_with("resourcepacks") {
         return false;
     }
@@ -973,7 +1024,7 @@ fn is_resourcepack_file(path: &SafePath) -> bool {
     filename.ends_with(".zip") || filename.ends_with(".zip.disabled")
 }
 
-fn is_shaderpack_file(path: &SafePath) -> bool {
+pub(crate) fn is_shaderpack_file(path: &SafePath) -> bool {
     if !path.starts_with("shaderpacks") {
         return false;
     }
@@ -983,4 +1034,55 @@ fn is_shaderpack_file(path: &SafePath) -> bool {
     };
 
     filename.ends_with(".zip") || filename.ends_with(".zip.disabled")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fingerprints_like_curseforge() {
+        // Values of the reference implementation of MurmurHash2 with seed 1
+        assert_eq!(murmur2_32(b"", 1), 1540447798);
+        assert_eq!(murmur2_32(b"abcdefg", 1), 184182053);
+
+        let dir = crate::fs::test_dir();
+        let path = dir.join("a.jar");
+        fs::write(&path, b"a b\tc\r\nd e f g").unwrap();
+        assert_eq!(compute_fingerprint(&path).unwrap(), 184182053);
+    }
+
+    #[test]
+    fn strips_minecraft_from_forge_versions() {
+        assert_eq!(strip_minecraft_version("1.20.1-47.2.0", "1.20.1"), "47.2.0");
+        assert_eq!(strip_minecraft_version("1.7.10-10.13.4.1614-1.7.10", "1.7.10"), "10.13.4.1614");
+        assert_eq!(strip_minecraft_version("47.2.0", "1.20.1"), "47.2.0");
+    }
+
+    #[test]
+    fn collects_synced_settings_but_no_accounts() {
+        let dir = crate::fs::test_dir();
+        for file in ["config/sodium.json", "config/unlucky/alts.json", "options.txt", "xaero/map.txt", "mods/a.jar"] {
+            let path = dir.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "x").unwrap();
+        }
+        let sync_targets = SyncTargets {
+            files: ["options.txt".into()].into(),
+            folders: ["config".into(), "xaero".into()].into(),
+        };
+        let modrinth = ExportModrinthOptions { name: "".into(), version: "".into(), summary: None };
+        let curseforge = bridge::message::ExportCurseforgeOptions { name: "".into(), version: "".into(), author: None, recommended_ram: None };
+        let options = ExportOptions {
+            include_saves: true, include_mods: true, include_resourcepacks: true, include_shaders: true, include_configs: true,
+            include_screenshots: true, include_backups: true, include_logs: false, include_cache: false, include_synced: false,
+            modrinth, curseforge,
+        };
+
+        let collected = collect_files(&dir, &dir, &options, &sync_targets, &dir.join("synced"), &ModalAction::default()).unwrap();
+        let mut files = collected.files.iter().map(|file| file.rel.as_str()).collect::<Vec<_>>();
+        files.sort();
+        assert_eq!(files, ["config/sodium.json", "mods/a.jar"]);
+        assert_eq!(collected.secret, [SafePath::new("config/unlucky/alts.json").unwrap()]);
+    }
 }

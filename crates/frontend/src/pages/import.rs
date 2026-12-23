@@ -113,15 +113,7 @@ impl Render for ImportPage {
                         return;
                     };
                     _ = page_entity.update_in(cx, |page, window, cx| {
-
-                        let modal_action = ModalAction::default();
-
-                        page.backend_handle.send(MessageToBackend::CreateInstanceFromFile {
-                            file: path.clone(),
-                            modal_action: modal_action.clone(),
-                        });
-
-                        crate::modals::generic::show_notification(window, cx, t::instance::content::install::error().into(), modal_action);
+                        crate::modals::install_pack::open_install_pack(path.clone(), page.backend_handle.clone(), window, cx);
                     });
                 })
             }));

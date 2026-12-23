@@ -8,7 +8,7 @@ use gpui_component::{
     v_flex,
 };
 
-use crate::{Confirm, entity::DataEntities, icon::UnluckyIcon, pages::store_page::StoreKind, root, ui::PageType};
+use crate::{Confirm, entity::DataEntities, icon::UnluckyIcon, pages::store_page::StoreGroup, root, ui::PageType};
 
 /// How many rows the palette shows before it scrolls.
 const VISIBLE_ROWS: usize = 8;
@@ -101,7 +101,8 @@ impl Palette {
             (UnluckyIcon::Download, t::import::label(), PageType::Import),
             (UnluckyIcon::RefreshCcw, t::instance::sync::label(), PageType::Syncing),
         ];
-        let stores = StoreKind::DISCOVER.map(|kind| (kind.icon(), kind.title(), PageType::Store { kind, installing_for: None }));
+        let stores = StoreGroup::ALL.into_iter().flat_map(StoreGroup::kinds)
+            .map(|kind| (kind.icon(), kind.title(), PageType::Store { kind, installing_for: None }));
         for (icon, label, page) in pages.into_iter().chain(stores) {
             if page == PageType::Bedrock && !cfg!(windows) {
                 continue;
@@ -163,8 +164,8 @@ impl Palette {
         window.close_dialog(cx);
         let data = self.data.clone();
         match item.command {
-            // These two are reached from the list of instances, so that is where they lead back to
-            Command::Page(page @ (PageType::Import | PageType::Syncing)) => root::switch_page(page, &[PageType::Instances], window, cx),
+            // Importing is reached from the list of instances, so that is where it leads back to
+            Command::Page(page @ PageType::Import) => root::switch_page(page, &[PageType::Instances], window, cx),
             Command::Page(page) => root::switch_page(page, &[], window, cx),
             Command::Settings => root::open_settings(window, cx),
             Command::NewInstance => crate::modals::create_instance::open_create_instance(

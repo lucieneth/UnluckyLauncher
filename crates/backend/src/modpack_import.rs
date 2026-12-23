@@ -265,7 +265,7 @@ impl BackendState {
             dot_minecraft: dot_minecraft.into(),
         };
 
-        let plan = {
+        let mut plan = {
             let pack = pack.clone();
             let content_library_dir = self.directories.content_library_dir.clone();
             tokio::task::spawn_blocking(move || plan_unpack(&pack.extra, &content_library_dir)).await.unwrap()
@@ -276,6 +276,9 @@ impl BackendState {
                 Start the instance to download them again, then unpack the modpack in its Mods tab", &plan.missing);
             return Some(directories);
         }
+
+        // The newest version of a synced file is copied to every instance, so the pack would change all of them
+        plan.files.retain(|path, _| !matches!(path, InstancePath::InDotMinecraft(path) if crate::share::keeps_own_file(self, path.as_str())));
 
         let tracker = modal_action.push_tracker("Unpacking modpack".into());
         tracker.set_total(plan.files.len());
