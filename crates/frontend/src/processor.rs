@@ -221,11 +221,39 @@ impl Processor {
                     }
                 });
             },
-            MessageToFrontend::UpdateInstalled => {
+            MessageToFrontend::UpdateInstalled { .. } => {
                 crate::UPDATE_INSTALLED.store(true, std::sync::atomic::Ordering::SeqCst);
-                self.with_main_window(message, cx, |_, _, window, cx| {
+                self.with_main_window(message, cx, |processor, message, window, cx| {
+                    let MessageToFrontend::UpdateInstalled { restart_marker } = message else {
+                        unreachable!();
+                    };
+
                     NotificationCenter::remove_key(UPDATE_NOTIFICATION, cx);
-                    crate::notifications::notify(window, NotificationType::Success, t::system::update::installed(), cx);
+                    let Some(restart_marker) = restart_marker else {
+                        crate::notifications::notify(window, NotificationType::Success, t::system::update::installed(), cx);
+                        return;
+                    };
+
+                    let instances = processor.data.instances.clone();
+                    let action = NotificationAction {
+                        key: UPDATE_NOTIFICATION,
+                        label: t::system::update::restart().into(),
+                        run: Rc::new(move |window, cx| {
+                            // The launcher keeps running in the background until the game exits
+                            let game_running = instances.read(cx).entries.values()
+                                .any(|instance| instance.read(cx).status != InstanceStatus::NotRunning);
+                            if game_running {
+                                crate::notifications::notify(window, NotificationType::Warning, t::system::update::close_game_first(), cx);
+                                return;
+                            }
+                            if let Err(err) = std::fs::write(&restart_marker, "") {
+                                log::error!("Unable to ask for a restart after the update: {err}");
+                            }
+                            // Closes the other windows and quits, see `UPDATE_INSTALLED`
+                            window.remove_window();
+                        }),
+                    };
+                    crate::notifications::notify_action(window, NotificationType::Success, t::system::update::ready(), action, cx);
                 });
             },
             MessageToFrontend::ManualCurseforgeDownloadsRequired { request: _ } => {

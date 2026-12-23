@@ -1,142 +1,42 @@
-//! Bell in the title bar with an unread badge and a panel listing past notifications.
-
-use std::time::Instant;
+//! Unread badge of the bell in the title bar and the list of past notifications.
 
 use gpui::{prelude::*, *};
 use gpui_component::{ActiveTheme, IconName, Sizable, button::{Button, ButtonVariants}, h_flex, notification::NotificationType, v_flex};
 
 use crate::{
-    component::motion,
+    component::{fluid_menu::FluidMenu, motion},
     icon::UnluckyIcon,
     notifications::{NotificationCenter, ago},
 };
 
-const PANEL_WIDTH: f32 = 360.;
-const PANEL_MAX_HEIGHT: f32 = 440.;
+const LIST_MAX_HEIGHT: f32 = 392.;
 
-#[derive(Default)]
-struct BellState {
-    open: bool,
-    changed: Option<Instant>,
+/// Number of unread notifications for the corner of the bell.
+pub(crate) fn badge(cx: &App) -> Option<Div> {
+    let unread = NotificationCenter::unread(cx);
+    let theme = cx.theme();
+    (unread > 0).then(|| {
+        div()
+            .absolute()
+            .top(px(-3.))
+            .right(px(-4.))
+            .min_w(px(15.))
+            .h(px(15.))
+            .px(px(3.))
+            .rounded_full()
+            .bg(theme.primary)
+            .text_color(theme.primary_foreground)
+            .text_size(px(10.))
+            .font_weight(FontWeight::BOLD)
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(if unread > 9 { "9+".to_string() } else { unread.to_string() })
+    })
 }
 
-impl BellState {
-    /// 0 = closed, 1 = open; animates in both directions.
-    fn progress(&self, reduced: bool) -> f32 {
-        let t = self.changed.map_or(1., |start| motion::progress(start, motion::PANEL, reduced));
-        let t = motion::ease_out(t);
-        if self.open { t } else { 1. - t }
-    }
-
-    fn set_open(&mut self, open: bool, reduced: bool) {
-        if self.open == open {
-            return;
-        }
-        // Reverse from the current position instead of jumping to the other end.
-        let current = self.progress(reduced);
-        self.open = open;
-        let remaining = if open { 1. - current } else { current };
-        let elapsed = motion::PANEL.mul_f32(1. - remaining.clamp(0., 1.));
-        self.changed = Some(Instant::now() - elapsed);
-    }
-}
-
-#[derive(IntoElement)]
-pub struct NotificationBell;
-
-impl RenderOnce for NotificationBell {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let state = window.use_keyed_state("notification-bell", cx, |_, _| BellState::default());
-        let reduced = cx.reduce_motion();
-        let progress = state.read(cx).progress(reduced);
-        let open = state.read(cx).open;
-        if progress != if open { 1. } else { 0. } {
-            window.request_animation_frame();
-        }
-
-        let unread = NotificationCenter::unread(cx);
-        let theme = cx.theme();
-
-        let badge = (unread > 0).then(|| {
-            div()
-                .absolute()
-                .top(px(-3.))
-                .right(px(-4.))
-                .min_w(px(15.))
-                .h(px(15.))
-                .px(px(3.))
-                .rounded_full()
-                .bg(theme.primary)
-                .text_color(theme.primary_foreground)
-                .text_size(px(10.))
-                .font_weight(FontWeight::BOLD)
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(if unread > 9 { "9+".to_string() } else { unread.to_string() })
-        });
-
-        let button = div()
-            .id("notification-bell-button")
-            .relative()
-            .p_1p5()
-            .rounded(theme.radius)
-            .cursor_pointer()
-            .text_color(if open { theme.foreground } else { theme.muted_foreground })
-            .when(open, |this| this.bg(theme.secondary))
-            .hover(|this| this.bg(theme.secondary_hover).text_color(theme.foreground))
-            .child(UnluckyIcon::Bell)
-            .children(badge)
-            // The title bar is a window drag area: without this Windows starts a drag and the click never arrives
-            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-            .on_click({
-                let state = state.clone();
-                move |_, window, cx| {
-                    window.prevent_default();
-                    let reduced = cx.reduce_motion();
-                    let now_open = state.update(cx, |state, _| {
-                        let open = !state.open;
-                        state.set_open(open, reduced);
-                        open
-                    });
-                    if now_open {
-                        NotificationCenter::mark_read(cx);
-                    }
-                    window.refresh();
-                }
-            });
-
-        let panel = (progress > 0.).then(|| {
-            let close = {
-                let state = state.clone();
-                move |_: &MouseDownEvent, window: &mut Window, cx: &mut App| {
-                    let reduced = cx.reduce_motion();
-                    state.update(cx, |state, _| state.set_open(false, reduced));
-                    window.refresh();
-                }
-            };
-            deferred(
-                anchored()
-                    .anchor(Anchor::TopRight)
-                    .snap_to_window_with_margin(px(8.))
-                    .offset(point(px(0.), px(8.)))
-                    .child(
-                        render_panel(&state, cx)
-                            .occlude()
-                            .on_mouse_down_out(close)
-                            .opacity(progress)
-                            .relative()
-                            .top(px(-6. * (1. - progress))),
-                    ),
-            )
-            .with_priority(2)
-        });
-
-        div().relative().child(button).child(div().absolute().bottom_0().right_0().children(panel))
-    }
-}
-
-fn render_panel(state: &Entity<BellState>, cx: &mut App) -> Stateful<Div> {
+/// Past notifications, as the content of the title bar menu.
+pub(crate) fn panel(menu: &FluidMenu, cx: &mut App) -> Div {
     let theme = cx.theme();
     let entries: Vec<_> = NotificationCenter::entries(cx).cloned().collect();
 
@@ -194,7 +94,7 @@ fn render_panel(state: &Entity<BellState>, cx: &mut App) -> Stateful<Div> {
     } else {
         div()
             .id("notifications-list")
-            .max_h(px(PANEL_MAX_HEIGHT - 48.))
+            .max_h(px(LIST_MAX_HEIGHT))
             .overflow_y_scroll()
             .px_2()
             .pb_2()
@@ -230,15 +130,14 @@ fn render_panel(state: &Entity<BellState>, cx: &mut App) -> Stateful<Div> {
                                     .child(ago(entry.at)),
                             )
                             .children(entry.action.map(|action| {
-                                let state = state.clone();
+                                let menu = menu.clone();
                                 h_flex().pt_1p5().child(
                                     Button::new(("notification-action", id as usize))
                                         .label(action.label)
                                         .primary()
                                         .small()
                                         .on_click(move |_, window, cx| {
-                                            let reduced = cx.reduce_motion();
-                                            state.update(cx, |state, _| state.set_open(false, reduced));
+                                            menu.close(window, cx);
                                             (action.run)(window, cx);
                                         }),
                                 )
@@ -265,15 +164,5 @@ fn render_panel(state: &Entity<BellState>, cx: &mut App) -> Stateful<Div> {
             .into_any_element()
     };
 
-    div()
-        .id("notification-panel")
-        .w(px(PANEL_WIDTH))
-        .max_h(px(PANEL_MAX_HEIGHT))
-        .overflow_hidden()
-        .rounded(theme.radius_lg)
-        .bg(theme.popover)
-        .border_1()
-        .border_color(theme.border)
-        .shadow_xl()
-        .child(v_flex().child(header).child(body))
+    v_flex().w_full().child(header).child(body)
 }

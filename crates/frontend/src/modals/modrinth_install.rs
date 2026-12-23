@@ -3,8 +3,9 @@ use std::{cmp::Ordering, sync::Arc};
 use bridge::{install::{ContentDownload, ContentInstall, ContentInstallFile, InstallTarget}, instance::{InstanceID, InstancePath}, meta::MetadataRequest, safe_path::SafePath};
 use enumset::EnumSet;
 use gpui::{prelude::*, *};
+use crate::component::select::{SearchableVec, Select, SelectItem, SelectState};
 use gpui_component::{
-    button::{Button, ButtonVariants}, checkbox::Checkbox, dialog::Dialog, h_flex, notification::NotificationType, select::{SearchableVec, Select, SelectItem, SelectState}, spinner::Spinner, v_flex, IndexPath, WindowExt
+    button::{Button, ButtonVariants}, checkbox::Checkbox, dialog::Dialog, h_flex, ActiveTheme, Disableable, notification::NotificationType, spinner::Spinner, v_flex, IndexPath, WindowExt
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 use schema::{
@@ -15,11 +16,12 @@ use schema::{
 use strum::IntoEnumIterator;
 
 use crate::{
+    modals::datapack_world::{self, DatapackWorld},
     component::{error_alert::ErrorAlert, instance_dropdown::InstanceDropdown},
     entity::{
         DataEntities, instance::InstanceEntry, metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult}
     },
-    root,
+    pages::store_page::newest_release, root,
 };
 
 struct VersionMatrixLoaders {
@@ -53,6 +55,7 @@ struct InstallDialog {
     loader_select_state: Option<Entity<SelectState<Vec<SharedString>>>>,
     single_loader_set: Option<EnumSet<ModrinthLoader>>,
     install_dependencies: bool,
+    datapack_world: DatapackWorld,
 
     mod_version_select_state: Option<Entity<SelectState<SearchableVec<ModVersionItem>>>>,
 }
@@ -114,6 +117,12 @@ pub fn open(
 
                 let mut loaders = EnumSet::from_iter(loaders.iter().copied());
                 loaders.remove(ModrinthLoader::Unknown);
+                if project_type == ModrinthProjectType::Datapack {
+                    // The same project often ships a mod too
+                    loaders &= EnumSet::only(ModrinthLoader::Datapack);
+                } else {
+                    loaders.remove(ModrinthLoader::Datapack);
+                }
                 if loaders.is_empty() {
                     continue;
                 }
@@ -191,6 +200,7 @@ pub fn open(
                     last_selected_minecraft_version: None,
                     single_loader_set: None,
                     install_dependencies: true,
+                    datapack_world: DatapackWorld::default(),
                     mod_version_select_state: None,
                     last_selected_loader: None,
                 };
@@ -244,7 +254,8 @@ pub fn open(
                     version_matrix,
                     instances,
                     unsupported_instances,
-                    target: None,
+                    // A modpack is a whole game, so there is no instance to choose
+                    target: (project_type == ModrinthProjectType::Modpack).then_some(InstallTarget::NewInstance { name: None }),
                     fixed_minecraft_version: None,
                     minecraft_version_select_state: None,
                     force_target_loader: false,
@@ -253,6 +264,7 @@ pub fn open(
                     last_selected_minecraft_version: None,
                     single_loader_set: None,
                     install_dependencies: true,
+                    datapack_world: DatapackWorld::default(),
                     mod_version_select_state: None,
                     last_selected_loader: None,
                 };
@@ -323,7 +335,10 @@ impl InstallDialog {
             return modal.child(content);
         };
 
-        content = content.child(self.render_select_loader(&selected_minecraft_version, window, cx));
+        let loader_select = self.render_select_loader(&selected_minecraft_version, window, cx);
+        if self.project_type != ModrinthProjectType::Datapack {
+            content = content.child(loader_select);
+        }
 
         let selected_loader_string = self
             .loader_select_state
@@ -353,7 +368,11 @@ impl InstallDialog {
         };
         let selected_mod_version = selected_mod_version.version;
 
-        let required_dependencies = selected_mod_version.dependencies.as_ref().map(|deps| {
+        let target_instance = match &install_target {
+            InstallTarget::Instance(id) => Some(*id),
+            _ => None,
+        };
+        let mut required_dependencies = selected_mod_version.dependencies.as_ref().map(|deps| {
             let mut required = deps
                 .iter()
                 .filter(|dep| {
@@ -386,6 +405,22 @@ impl InstallDialog {
             required
         }).unwrap_or_default();
 
+        let datapack = self.project_type == ModrinthProjectType::Datapack;
+        // Dependencies would have to go into the same world, which the automatic install can't do
+        let datapack_dependencies = datapack && !required_dependencies.is_empty();
+        if datapack {
+            required_dependencies.clear();
+        }
+
+        let mut world_select = None;
+        if datapack && let Some(instance_id) = target_instance
+            && let Some(instance) = self.data.instances.read(cx).entries.get(&instance_id).cloned()
+        {
+            let instance = instance.read(cx).clone();
+            world_select = Some(self.datapack_world.render(&instance, &self.data.backend_handle, window, cx));
+        }
+        let world = self.datapack_world.selected(cx);
+
         let content = content
             .when(!required_dependencies.is_empty(), |modal| {
                 modal.child(Checkbox::new("install_deps").checked(self.install_dependencies).label(if required_dependencies.len() == 1 {
@@ -396,7 +431,11 @@ impl InstallDialog {
                     dialog.install_dependencies = *value;
                 })))
             })
-            .child(Button::new("install").primary().label(t::instance::content::install::label()).on_click(cx.listener(
+            .when(datapack_dependencies, |modal| {
+                modal.child(div().text_sm().text_color(cx.theme().muted_foreground).child(t::datapack::dependencies()))
+            })
+            .when_some(world_select, |modal, world_select| modal.child(world_select))
+            .child(Button::new("install").primary().disabled(datapack && world.is_none()).label(t::instance::content::install::label()).on_click(cx.listener(
                 move |this, _, window, cx| {
                     let install_file = selected_mod_version
                         .files
@@ -405,23 +444,24 @@ impl InstallDialog {
                         .unwrap_or(selected_mod_version.files.first().unwrap());
 
                     let content_folder = match this.project_type {
-                        ModrinthProjectType::Mod => bridge::instance::ContentFolder::Mods,
-                        ModrinthProjectType::Modpack => bridge::instance::ContentFolder::Mods,
-                        ModrinthProjectType::Resourcepack => bridge::instance::ContentFolder::ResourcePacks,
-                        ModrinthProjectType::Shader => bridge::instance::ContentFolder::Shaders,
+                        ModrinthProjectType::Datapack => None,
+                        ModrinthProjectType::Mod => Some(bridge::instance::ContentFolder::Mods),
+                        ModrinthProjectType::Modpack => Some(bridge::instance::ContentFolder::Mods),
+                        ModrinthProjectType::Resourcepack => Some(bridge::instance::ContentFolder::ResourcePacks),
+                        ModrinthProjectType::Shader => Some(bridge::instance::ContentFolder::Shaders),
                         ModrinthProjectType::Other => {
                             crate::notifications::notify(window, NotificationType::Error, t::instance::content::install::unable_install_other(), cx);
                             return;
                         },
                     };
 
-                    let Some(relative_path_in_content_folder) = SafePath::new(&*install_file.filename) else {
+                    let path = match content_folder {
+                        Some(folder) => SafePath::new(&*install_file.filename).map(|path| InstancePath::InContentFolder { folder, path }),
+                        None => world.as_ref().and_then(|world| datapack_world::install_path(world, &install_file.filename)),
+                    };
+                    let Some(path) = path else {
                         crate::notifications::notify(window, NotificationType::Error, t::instance::content::install::invalid_filename(), cx);
                         return;
-                    };
-                    let path = InstancePath::InContentFolder {
-                        folder: content_folder,
-                        path: relative_path_in_content_folder
                     };
 
                     let loader = if let Some(loader) = this.target_loader {
@@ -500,12 +540,24 @@ impl InstallDialog {
             ModrinthProjectType::Modpack => t::instance::content::install::new_instance_with::modpack(),
             ModrinthProjectType::Resourcepack => t::instance::content::install::new_instance_with::resourcepack(),
             ModrinthProjectType::Shader => t::instance::content::install::new_instance_with::shader(),
-            ModrinthProjectType::Other => t::instance::content::install::new_instance_with::file(),
+            ModrinthProjectType::Datapack | ModrinthProjectType::Other => t::instance::content::install::new_instance_with::file(),
         };
+
+        // A new instance has no world to put a datapack into
+        let datapack = self.project_type == ModrinthProjectType::Datapack;
 
         v_flex()
             .gap_2()
             .text_center()
+            .when(datapack && self.instances.is_none(), |content| {
+                let newest = newest_release(self.version_matrix.keys().copied());
+                content.child(match newest {
+                    Some(newest) if self.unsupported_instances > 0 => {
+                        SharedString::from(t::datapack::no_compatible_instance(newest))
+                    },
+                    _ => t::datapack::no_instances().into(),
+                })
+            })
             .when_some(self.instances.as_ref(), |content, instances| {
                 let read_instances = instances.read(cx);
                 let selected_instance: Option<InstanceEntry> = read_instances.selected_value().cloned();
@@ -536,9 +588,10 @@ impl InstallDialog {
                         ))
                     });
 
-                content.child(button_and_dropdown).child(format!("— {} —", t::common::or_upper()))
+                content.child(button_and_dropdown)
+                    .when(!datapack, |content| content.child(format!("— {} —", t::common::or_upper())))
             })
-            .child(Button::new("create").primary().label(create_instance_label).on_click(cx.listener(
+            .when(!datapack, |content| content.child(Button::new("create").primary().label(create_instance_label).on_click(cx.listener(
                 |this, _, _, _| {
                     this.target = Some(InstallTarget::NewInstance {
                         name: None,
@@ -547,7 +600,7 @@ impl InstallDialog {
                     this.force_target_loader = false;
                     this.target_loader = None;
                 },
-            )))
+            ))))
             .into_any_element()
     }
 
@@ -752,7 +805,7 @@ impl InstallDialog {
             ModrinthProjectType::Modpack => format!("{}: ", t::instance::content::version::modpack()),
             ModrinthProjectType::Resourcepack => format!("{}: ", t::instance::content::version::resourcepack()),
             ModrinthProjectType::Shader => format!("{}: ", t::instance::content::version::shader()),
-            ModrinthProjectType::Other => format!("{}: ", t::instance::content::version::file()),
+            ModrinthProjectType::Datapack | ModrinthProjectType::Other => format!("{}: ", t::instance::content::version::file()),
         };
 
         Select::new(mod_version_select_state).title_prefix(mod_version_prefix)

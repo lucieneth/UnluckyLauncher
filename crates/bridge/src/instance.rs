@@ -215,6 +215,13 @@ pub enum ModpackFilePath {
     Filename(SafePath),
 }
 
+/// Split `mods/example.jar` into the mods folder and the path inside of it
+fn split_content_folder(path: &SafePath) -> Option<(ContentFolder, SafePath)> {
+    let first_folder = path.first_folder()?;
+    let folder = ContentFolder::from_folder_name(first_folder)?;
+    Some((folder, path.with_striped_prefix(first_folder)?))
+}
+
 impl ModpackFilePath {
     pub fn as_str(&self) -> &str {
         match self {
@@ -226,10 +233,8 @@ impl ModpackFilePath {
     pub fn as_instance_path(&self, summary: Option<&ContentSummary>) -> Option<InstancePath> {
         match self {
             ModpackFilePath::Path(path) => {
-                if let Some(first_folder) = path.first_folder() {
-                    if let Some(folder) = ContentFolder::from_folder_name(first_folder) {
-                        return Some(InstancePath::InContentFolder { folder, path: path.clone() })
-                    }
+                if let Some((folder, path)) = split_content_folder(path) {
+                    return Some(InstancePath::InContentFolder { folder, path });
                 }
                 Some(InstancePath::InDotMinecraft(path.clone()))
             },
@@ -246,10 +251,8 @@ impl ModpackFilePath {
     pub fn as_content_install_path(&self) -> ContentInstallPath {
         match self {
             ModpackFilePath::Path(path) => {
-                if let Some(first_folder) = path.first_folder() {
-                    if let Some(folder) = ContentFolder::from_folder_name(first_folder) {
-                        return ContentInstallPath::InContentFolder { folder: Some(folder), path: Some(path.clone()) }
-                    }
+                if let Some((folder, path)) = split_content_folder(path) {
+                    return ContentInstallPath::InContentFolder { folder: Some(folder), path: Some(path) };
                 }
                 ContentInstallPath::InDotMinecraft(path.clone())
             },

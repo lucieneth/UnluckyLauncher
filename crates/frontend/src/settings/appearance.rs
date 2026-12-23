@@ -1,7 +1,8 @@
 use std::rc::Rc;
 
 use gpui::*;
-use gpui_component::{ActiveTheme, ThemeRegistry, switch::Switch, button::Button, h_flex, select::{Select, SelectEvent}, slider::{Slider, SliderEvent, SliderState}};
+use crate::component::select::{Select, SelectEvent};
+use gpui_component::{ActiveTheme, ThemeRegistry, switch::Switch, button::Button, h_flex, slider::{Slider, SliderEvent, SliderState}};
 
 use crate::{FrontendDirectories, component::{named_dropdown::{DropdownName, NamedDropdownItem, SearchableNamedDropdown}, snow}, icon::UnluckyIcon, interface_config::InterfaceConfig, settings::{SettingGroup, SettingItem, SettingItemWidget, SettingPage}};
 

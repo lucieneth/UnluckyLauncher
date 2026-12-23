@@ -121,6 +121,7 @@ impl From<IoOrSerializationError> for InstanceLoadError {
     }
 }
 
+#[derive(Clone)]
 pub struct InstanceContentDirectories {
     pub dot_minecraft: Arc<Path>,
     pub content_folders: EnumMap<ContentFolder, Arc<Path>>,

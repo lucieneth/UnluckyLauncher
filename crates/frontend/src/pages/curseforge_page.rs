@@ -1,23 +1,24 @@
-use std::{collections::BTreeSet, ops::Range, sync::{Arc, atomic::AtomicBool}, time::Duration};
+use std::{ops::Range, sync::Arc, time::Duration};
 
 use bridge::{install::{ContentDownload, ContentInstall, ContentInstallFile, InstallTarget}, instance::{ContentFolder, ContentUpdateStatus, InstanceContentID, InstanceID}, message::MessageToBackend, meta::MetadataRequest, modal_action::ModalAction};
 use enumset::EnumSet;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, Icon, Sizable, Selectable, button::{Button, ButtonGroup, ButtonVariant, ButtonVariants}, checkbox::Checkbox, h_flex, input::{Input, InputEvent, InputState}, notification::NotificationType, scroll::{ScrollableElement, Scrollbar}, skeleton::Skeleton, v_flex
+    button::{Button, ButtonVariant, ButtonVariants}, h_flex, notification::NotificationType, scroll::Scrollbar, skeleton::Skeleton
 };
 use rustc_hash::FxHashMap;
-use schema::{content::{ContentInstallReason, ContentSource}, curseforge::{CurseforgeClassId, CurseforgeHit, CurseforgeSearchRequest, CurseforgeSearchResult, CurseforgeSortField}, loader::Loader};
+use schema::{content::{ContentInstallReason, ContentSource}, curseforge::{CurseforgeHit, CurseforgeModLoaderType, CurseforgeSearchRequest, CurseforgeSearchResult, CurseforgeSortField}, loader::Loader};
 use strum::IntoEnumIterator;
 use ustr::Ustr;
 
 use crate::{
     component::error_alert::ErrorAlert, entity::{
         DataEntities, instance::ContentStates, metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult}
-    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::page::Page, component::section::section_header, format_downloads
+    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::store_page::{ProjectCard, StoreKind, card_rows, category_badges, loader_badges, loading_card}, format_downloads
 };
 
 pub struct CurseforgeSearchPage {
+    kind: StoreKind,
     data: DataEntities,
     hits: Vec<CurseforgeHit>,
     install_for: Option<InstanceID>,
@@ -26,15 +27,11 @@ pub struct CurseforgeSearchPage {
     pending_reload: bool,
     pending_clear: bool,
     total_hits: u64,
-    search_state: Entity<InputState>,
-    _search_input_subscription: Subscription,
     _delayed_clear_task: Task<()>,
     _meta_reload_task: Task<()>,
     filter_loaders: EnumSet<Loader>,
-    filter_categories: BTreeSet<u32>,
+    filter_category: Option<u32>,
     sort_field: CurseforgeSortField,
-    show_categories: Arc<AtomicBool>,
-    show_sort: Arc<AtomicBool>,
     can_install_latest: bool,
     specific_installed_content_by_project: enum_map::EnumMap<ContentFolder, FxHashMap<u32, Vec<InstalledContent>>>,
     all_installed_content_by_project: FxHashMap<u32, Vec<InstalledContent>>,
@@ -99,24 +96,7 @@ pub fn get_primary_action(
 }
 
 impl CurseforgeSearchPage {
-    pub fn new(install_for: Option<InstanceID>, data: &DataEntities, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let mut project_type = InterfaceConfig::get(cx).curseforge_page_class_id;
-        if project_type == CurseforgeClassId::Other {
-            project_type = CurseforgeClassId::Mod;
-            InterfaceConfig::get_mut(cx).curseforge_page_class_id = CurseforgeClassId::Mod;
-        }
-
-        let search_state = cx.new(|cx| {
-            let placeholder = match project_type {
-                CurseforgeClassId::Mod => t::instance::content::search::mod_(),
-                CurseforgeClassId::Modpack => t::instance::content::search::modpack(),
-                CurseforgeClassId::Resourcepack => t::instance::content::search::resourcepack(),
-                CurseforgeClassId::Shader => t::instance::content::search::shader(),
-                _ => t::common::search(),
-            };
-            InputState::new(window, cx).placeholder(placeholder).clean_on_escape()
-        });
-
+    pub fn new(kind: StoreKind, install_for: Option<InstanceID>, data: &DataEntities, cx: &mut Context<Self>) -> Self {
         let mut can_install_latest = false;
         let mut specific_installed_content_by_project: enum_map::EnumMap<ContentFolder, FxHashMap<u32, Vec<InstalledContent>>> = Default::default();
         let mut all_installed_content_by_project: FxHashMap<u32, Vec<InstalledContent>> = FxHashMap::default();
@@ -130,7 +110,7 @@ impl CurseforgeSearchPage {
                 let instance_content = instance.content.clone();
                 let loader = instance.configuration.loader;
                 let minecraft_version = instance.configuration.minecraft_version;
-                can_install_latest = loader != Loader::Vanilla;
+                can_install_latest = kind.can_install_latest() && loader != Loader::Vanilla;
                 filter_version = Some(minecraft_version);
 
                 for content_folder in ContentFolder::iter() {
@@ -189,9 +169,8 @@ impl CurseforgeSearchPage {
             }
         }
 
-        let _search_input_subscription = cx.subscribe_in(&search_state, window, Self::on_search_input_event);
-
         let mut page = Self {
+            kind,
             data: data.clone(),
             hits: Vec::new(),
             install_for,
@@ -201,14 +180,10 @@ impl CurseforgeSearchPage {
             pending_clear: false,
             total_hits: 1,
             sort_field: CurseforgeSortField::default(),
-            search_state,
-            _search_input_subscription,
             _delayed_clear_task: Task::ready(()),
             _meta_reload_task: Task::ready(()),
             filter_loaders: Default::default(),
-            filter_categories: Default::default(),
-            show_categories: Arc::new(AtomicBool::new(false)),
-            show_sort: Arc::new(AtomicBool::new(false)),
+            filter_category: None,
             can_install_latest,
             specific_installed_content_by_project,
             all_installed_content_by_project,
@@ -222,49 +197,16 @@ impl CurseforgeSearchPage {
         page
     }
 
-    fn on_search_input_event(
-        &mut self,
-        state: &Entity<InputState>,
-        event: &InputEvent,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let InputEvent::Change = event else {
-            return;
-        };
-
-        let search = state.read(cx).text().to_string();
-        let search = search.trim();
-
-        if &*self.last_search == search {
+    pub(crate) fn set_search(&mut self, search: Arc<str>, cx: &mut Context<Self>) {
+        if self.last_search == search {
             return;
         }
-
-        let search: Arc<str> = Arc::from(search);
-        self.last_search = search.clone();
+        self.last_search = search;
         self.reload(cx);
+        cx.notify();
     }
 
-    fn set_project_type(&mut self, project_type: CurseforgeClassId, window: &mut Window, cx: &mut Context<Self>) {
-        if InterfaceConfig::get(cx).curseforge_page_class_id == project_type {
-            return;
-        }
-        InterfaceConfig::get_mut(cx).curseforge_page_class_id = project_type;
-        self.filter_categories.clear();
-        self.search_state.update(cx, |state, cx| {
-            let placeholder = match project_type {
-                CurseforgeClassId::Mod => t::instance::content::search::mod_(),
-                CurseforgeClassId::Modpack => t::instance::content::search::modpack(),
-                CurseforgeClassId::Resourcepack => t::instance::content::search::resourcepack(),
-                CurseforgeClassId::Shader => t::instance::content::search::shader(),
-                _ => t::common::search(),
-            };
-            state.set_placeholder(placeholder, window, cx)
-        });
-        self.reload(cx);
-    }
-
-    fn set_filter_loaders(&mut self, loaders: EnumSet<Loader>, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn set_filter_loaders(&mut self, loaders: EnumSet<Loader>, cx: &mut Context<Self>) {
         if self.filter_loaders == loaders {
             return;
         }
@@ -272,15 +214,15 @@ impl CurseforgeSearchPage {
         self.reload(cx);
     }
 
-    fn set_filter_categories(&mut self, categories: BTreeSet<u32>, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.filter_categories == categories {
+    pub(crate) fn set_filter_category(&mut self, category: Option<u32>, cx: &mut Context<Self>) {
+        if self.filter_category == category {
             return;
         }
-        self.filter_categories = categories;
+        self.filter_category = category;
         self.reload(cx);
     }
 
-    fn set_sort_field(&mut self, sort_field: CurseforgeSortField, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn set_sort_field(&mut self, sort_field: CurseforgeSortField, cx: &mut Context<Self>) {
         if self.sort_field == sort_field {
             return;
         }
@@ -288,7 +230,7 @@ impl CurseforgeSearchPage {
         self.reload(cx);
     }
 
-    fn reload(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn reload(&mut self, cx: &mut Context<Self>) {
         if self.loading.is_some() {
             self.pending_reload = true;
             return;
@@ -325,19 +267,18 @@ impl CurseforgeSearchPage {
         };
 
         let config = InterfaceConfig::get(cx);
-        let class_id = config.curseforge_page_class_id;
-        let modrinth_filter_version = config.content_filter_version;
+        let class_id = self.kind.curseforge_class_id();
+        let filter_by_version = config.content_filter_version && self.kind.needs_matching_version();
 
         let offset = if self.pending_clear { 0 } else { self.hits.len() };
 
-        let is_mod = class_id == CurseforgeClassId::Mod || class_id == CurseforgeClassId::Modpack;
-        let game_version = if is_mod && let Some(filter_version) = self.filter_version && modrinth_filter_version {
+        let game_version = if let Some(filter_version) = self.filter_version && filter_by_version {
             Some(filter_version)
         } else {
             None
         };
 
-        let mod_loader_types = if !self.filter_loaders.is_empty() && is_mod {
+        let mod_loader_types = if !self.filter_loaders.is_empty() && self.kind.has_loaders() {
             let mut string = "[\"".to_string();
             for (i, loader) in self.filter_loaders.iter().enumerate() {
                 if i > 0 {
@@ -352,21 +293,7 @@ impl CurseforgeSearchPage {
             None
         };
 
-        let category_ids = if !self.filter_categories.is_empty() {
-            let mut string = "[\"".to_string();
-            for (i, category_id) in self.filter_categories.iter().enumerate() {
-                if i > 0 {
-                    string.push_str("\",\"");
-                }
-                use std::fmt::Write;
-                _ = write!(&mut string, "{}", *category_id);
-            }
-            string.push_str("\"]");
-            let string: Arc<str> = string.into();
-            Some(string)
-        } else {
-            None
-        };
+        let category_ids = self.filter_category.map(|category| format!("[\"{category}\"]").into());
 
         let request = CurseforgeSearchRequest {
             search_filter: query,
@@ -456,8 +383,18 @@ impl CurseforgeSearchPage {
         self.total_hits = search_result.pagination.total_count;
     }
 
+    /// The results, and one more place while there is something to load or an error to show
+    fn item_count(&self) -> usize {
+        let can_load_more = self.total_hits > self.hits.len() as u64;
+        self.hits.len() + if can_load_more || self.search_error.is_some() { 1 } else { 0 }
+    }
+
+    fn render_rows(&mut self, rows: Range<usize>, window: &mut Window, cx: &mut Context<Self>) -> Vec<Div> {
+        let items = rows.start * 2..(rows.end * 2).min(self.item_count());
+        card_rows(self.render_items(items, window, cx))
+    }
+
     fn render_items(&mut self, visible_range: Range<usize>, _window: &mut Window, cx: &mut Context<Self>) -> Vec<Div> {
-        let theme = cx.theme();
         let mut should_load_more = false;
         let items = visible_range
             .map(|index| {
@@ -469,10 +406,7 @@ impl CurseforgeSearchPage {
                             .child(ErrorAlert::new(t::instance::content::requesting_from_error("Curseforge").into(), search_error));
                     } else {
                         should_load_more = true;
-                        return div()
-                            .pr_3()
-                            .pt_3()
-                            .child(crate::component::skeleton::result_card(index, cx));
+                        return loading_card(index, cx);
                     }
                 };
 
@@ -505,32 +439,16 @@ impl CurseforgeSearchPage {
 
                 let name = SharedString::new(hit.name.clone());
                 let description = SharedString::new(hit.summary.clone());
-                let tag_separator = SharedString::new("•");
 
-                let author_line = div().text_color(theme.muted_foreground).text_sm().pb_px().child(author);
-
-                let mut is_categories_empty = true;
-                let categories = hit.categories.iter().filter_map(|category| {
-                    if category.is_class {
-                        return None;
-                    }
-                    is_categories_empty = false;
-                    Some(SharedString::new(category.name.clone()).into_any_element())
-                });
-                let categories = itertools::Itertools::intersperse_with(categories,
-                    || div().flex_shrink_0().child(tag_separator.clone()).into_any_element());
-
-                let downloads = h_flex()
-                    .gap_1()
-                    .child(UnluckyIcon::Download)
-                    .child(format_downloads(hit.download_count));
+                let author = SharedString::from(author);
 
                 let primary_action = self.get_primary_action(hit.id, cx);
 
+                let action_variant = primary_action.button_variant();
                 let install_button = Button::new(("install", index))
                     .label(primary_action.text())
                     .icon(primary_action.icon())
-                    .with_variant(primary_action.button_variant())
+                    .with_variant(action_variant)
                     .on_click({
                         let data = self.data.clone();
                         let hit = hit.clone();
@@ -615,53 +533,31 @@ impl CurseforgeSearchPage {
                         }
                     });
 
-                let item = h_flex()
-                    .id(("project-card", index))
-                    .rounded(cx.theme().radius_lg)
-                    .px_4()
-                    .py_2()
-                    .gap_4()
-                    .h_32()
-                    .bg(theme.popover)
-                    .hover(|style| style.border_color(theme.primary.opacity(0.6)))
-                    .border_color(theme.border)
-                    .border_1()
-                    .size_full()
-                    .child(image.rounded_lg().size_20().min_w_20().min_h_20())
-                    .child(
-                        v_flex()
-                            .h(px(104.0))
-                            .flex_grow(1.0)
-                            .gap_1()
-                            .overflow_hidden()
-                            .child(
-                                h_flex()
-                                    .gap_1()
-                                    .items_end()
-                                    .line_clamp(1)
-                                    .text_lg()
-                                    .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(name))
-                                    .child(author_line),
-                            )
-                            .child(
-                                div()
-                                    .flex_auto()
-                                    .line_height(px(20.0))
-                                    .line_clamp(2)
-                                    .child(description),
-                            )
-                            .child(
-                                h_flex()
-                                    .text_sm()
-                                    .text_color(theme.muted_foreground)
-                                    .gap_1()
-                                    .child(UnluckyIcon::Tags)
-                                    .children(categories),
-                            ),
-                    )
-                    .child(v_flex().items_end().child(downloads.text_sm().text_color(theme.muted_foreground)).child(install_button));
+                let versions = hit.latest_files_indexes.iter().map(|file| file.game_version.as_str());
+                let badges = if self.kind.has_loaders() {
+                    let loaders = hit.latest_files_indexes.iter()
+                        .filter_map(|file| file.mod_loader)
+                        .map(CurseforgeModLoaderType::from_u32);
+                    loader_badges(loaders, versions)
+                } else {
+                    let categories = hit.categories.iter()
+                        .filter(|category| !category.is_class)
+                        .filter_map(|category| self.kind.curseforge_badge(category.id, &category.name));
+                    category_badges(categories, versions)
+                };
 
-                div().pr_3().pt_3().child(item)
+                div().child(ProjectCard {
+                    index,
+                    image,
+                    name,
+                    author,
+                    description,
+                    downloads: format_downloads(hit.download_count),
+                    badges,
+                    action: install_button,
+                    action_variant,
+                    on_open: None,
+                })
             })
             .collect();
 
@@ -673,6 +569,10 @@ impl CurseforgeSearchPage {
     }
 
     pub fn get_primary_action(&self, project_id: u32, cx: &App) -> PrimaryAction {
+        // Datapacks live in worlds, so installed ones are not tracked
+        if self.kind == StoreKind::Datapack {
+            return PrimaryAction::Install;
+        }
         get_primary_action(project_id, self.can_install_latest, &self.all_installed_content_by_project, cx)
     }
 }
@@ -726,22 +626,10 @@ impl PrimaryAction {
     }
 }
 
-impl Page for CurseforgeSearchPage {
-    fn controls(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        gpui::Empty
-    }
-
-    fn scrollable(&self, _cx: &App) -> bool {
-        false
-    }
-}
-
 impl Render for CurseforgeSearchPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let can_load_more = self.total_hits > self.hits.len() as u64;
         let scroll_handle = self.scroll_handle.clone();
-
-        let item_count = self.hits.len() + if can_load_more || self.search_error.is_some() { 1 } else { 0 };
+        let item_count = self.item_count();
 
         if let Some(content_states) = &self.content_states {
             content_states.observe_all();
@@ -752,11 +640,7 @@ impl Render for CurseforgeSearchPage {
             .size_full()
             .overflow_y_hidden()
             .child(
-                uniform_list(
-                    "uniform-list",
-                    item_count,
-                    cx.processor(Self::render_items),
-                )
+                uniform_list("uniform-list", item_count.div_ceil(2), cx.processor(Self::render_rows))
                 .size_full()
                 .track_scroll(&scroll_handle),
             )
@@ -768,272 +652,17 @@ impl Render for CurseforgeSearchPage {
                     .child(Scrollbar::vertical(&scroll_handle)),
             );
 
-        let mut top_bar = h_flex()
-            .w_full()
-            .gap_3()
-            .child(Input::new(&self.search_state).prefix(Icon::new(UnluckyIcon::Search).small()).large().bg(cx.theme().popover));
+        let no_results = self.total_hits == 0 && self.hits.is_empty() && self.search_error.is_none();
 
-
-        if self.can_install_latest {
-            let install_latest = InterfaceConfig::get(cx).content_install_latest;
-            top_bar = top_bar.child(Checkbox::new("install-latest")
-                .label(t::instance::content::install::latest())
-                .tooltip(t::instance::content::install::always_latest())
-                .checked(install_latest)
-                .on_click({
-                    move |value, _, cx| {
-                        InterfaceConfig::get_mut(cx).content_install_latest = *value;
-                    }
-                })
-            );
-        }
-
-        let theme = cx.theme();
-        let filter_project_type = InterfaceConfig::get(cx).curseforge_page_class_id;
-        let title = match filter_project_type {
-            CurseforgeClassId::Modpack => t::instance::content::modpacks(),
-            CurseforgeClassId::Resourcepack => t::instance::content::resourcepacks(),
-            CurseforgeClassId::Shader => t::instance::content::shaders(),
-            _ => t::instance::content::mods(),
-        };
-        let count = (!self.hits.is_empty()).then_some(self.total_hits as usize);
-        let content = v_flex()
-            .size_full()
-            .gap_3()
-            .py_3()
-            .child(div().pr_3().child(top_bar))
-            .child(div().pt_1().child(section_header(UnluckyIcon::Anvil, title, count, theme)))
-            .child(div().size_full().min_h_0().map(|this| {
-                if self.total_hits == 0 && self.hits.is_empty() && self.search_error.is_none() {
-                    this.pr_3().pt_3().child(
-                        crate::component::empty_state::EmptyState::new(UnluckyIcon::Search, t::common::no_results())
-                            .hint(t::empty::search_hint()),
-                    )
-                } else {
-                    this.child(list)
-                }
-            }));
-
-        let disabled_color = cx.theme().button_foreground.opacity(0.5);
-        let selection_button = |id: &'static str, selected: bool| -> Button {
-            Button::new(id).selected(selected).when(!selected, |b| b.text_color(disabled_color))
-        };
-
-        let type_button_group = ButtonGroup::new("type")
-            .layout(Axis::Vertical)
-            .outline()
-            .child(selection_button("mods", filter_project_type == CurseforgeClassId::Mod)
-                .label(t::instance::content::mods()))
-            .child(selection_button("modpacks", filter_project_type == CurseforgeClassId::Modpack)
-                .label(t::instance::content::modpacks())
-            )
-            .child(selection_button("resourcepacks", filter_project_type == CurseforgeClassId::Resourcepack)
-                .label(t::instance::content::resourcepacks())
-            )
-            .child(selection_button("shaders", filter_project_type == CurseforgeClassId::Shader)
-                .label(t::instance::content::shaders()))
-            .on_click(cx.listener(|page, clicked: &Vec<usize>, window, cx| match clicked[0] {
-                0 => page.set_project_type(CurseforgeClassId::Mod, window, cx),
-                1 => page.set_project_type(CurseforgeClassId::Modpack, window, cx),
-                2 => page.set_project_type(CurseforgeClassId::Resourcepack, window, cx),
-                3 => page.set_project_type(CurseforgeClassId::Shader, window, cx),
-                _ => {},
-            }));
-
-        let loader_button_group = if filter_project_type == CurseforgeClassId::Mod || filter_project_type == CurseforgeClassId::Modpack {
-            Some(ButtonGroup::new("loader_group")
-                .layout(Axis::Vertical)
-                .outline()
-                .multiple(true)
-                .child(selection_button("fabric", self.filter_loaders.contains(Loader::Fabric)).label(t::modrinth::category::fabric()))
-                .child(selection_button("forge", self.filter_loaders.contains(Loader::Forge)).label(t::modrinth::category::forge()))
-                .child(selection_button("neoforge", self.filter_loaders.contains(Loader::NeoForge)).label(t::modrinth::category::neoforge()))
-                .on_click(cx.listener(|page, clicked: &Vec<usize>, window, cx| {
-                    page.set_filter_loaders(clicked.iter().filter_map(|index| match index {
-                        0 => Some(Loader::Fabric),
-                        1 => Some(Loader::Forge),
-                        2 => Some(Loader::NeoForge),
-                        _ => None
-                    }).collect(), window, cx);
-                })))
-        } else {
-            None
-        };
-
-        let categories = match filter_project_type {
-            CurseforgeClassId::Mod => FILTER_MOD_CATEGORIES,
-            CurseforgeClassId::Modpack => FILTER_MODPACK_CATEGORIES,
-            CurseforgeClassId::Resourcepack => FILTER_RESOURCEPACK_CATEGORIES,
-            CurseforgeClassId::Shader => FILTER_SHADERPACK_CATEGORIES,
-            _ => &[],
-        };
-
-        let is_category_shown = self.show_categories.load(std::sync::atomic::Ordering::Relaxed);
-        let show_categories = self.show_categories.clone();
-
-        let category = v_flex()
-            .gap_1()
-            .child(
-                Button::new("toggle-categories")
-                    .label(t::instance::content::categories())
-                    .icon(if is_category_shown { UnluckyIcon::ChevronDown } else { UnluckyIcon::ChevronRight })
-                    .when(!is_category_shown, |this| this.outline())
-                    .on_click(move |_, _, _| {
-                        show_categories.store(!is_category_shown, std::sync::atomic::Ordering::Relaxed);
-                    })
-            )
-            .when(is_category_shown, |this| this.child(ButtonGroup::new("category_group")
-                .layout(Axis::Vertical)
-                .outline()
-                .multiple(true)
-                .children(categories.iter().map(|(name, id)| {
-                    Button::new(("category", *id))
-                        .child(
-                            h_flex().w_full().justify_start().gap_2()
-                            .child(SharedString::new(*name)))
-                        .selected(self.filter_categories.contains(id))
-                        .when(!self.filter_categories.contains(id), |b| b.text_color(disabled_color))
-                }))
-                .on_click(cx.listener(|page, clicked: &Vec<usize>, window, cx| {
-                    page.set_filter_categories(clicked.iter()
-                        .filter_map(|index| categories.get(*index).map(|(_, id)| *id))
-                        .collect(), window, cx);
-                }))))
-            .into_any_element();
-
-        let is_sort_shown = self.show_sort.load(std::sync::atomic::Ordering::Relaxed);
-        let show_sort = self.show_sort.clone();
-
-        let sort = v_flex()
-            .gap_1()
-            .child(
-                Button::new("toggle-sort")
-                    .label(t::instance::content::sort())
-                    .icon(if is_sort_shown { UnluckyIcon::ChevronDown } else { UnluckyIcon::ChevronRight })
-                    .when(!is_sort_shown, |this| this.outline())
-                    .on_click(move |_, _, _| {
-                        show_sort.store(!is_sort_shown, std::sync::atomic::Ordering::Relaxed);
-                    })
-            )
-            .when(is_sort_shown, |this| this.child(ButtonGroup::new("sort_field")
-                .layout(Axis::Vertical)
-                .outline()
-                .children(CurseforgeSortField::iter().map(|field| {
-                    let id = field.clone() as u32;
-                    Button::new(("sort", id))
-                        .child(
-                            h_flex().w_full().justify_start().gap_2()
-                            .child(t::curseforge::sort::get(field.as_str()).unwrap_or("missing_translation")))
-                        .selected(id == self.sort_field.clone() as u32)
-                        .when(id != self.sort_field.clone() as u32, |b| b.text_color(disabled_color))
-                }))
-                .on_click(cx.listener(move |page, clicked: &Vec<usize>, window, cx| {
-                    let sort_field = CurseforgeSortField::iter().nth(clicked[0]).unwrap_or_default();
-                    page.set_sort_field(sort_field, window, cx);
-                }))))
-            .into_any_element();
-
-        let is_mod = filter_project_type == CurseforgeClassId::Mod || filter_project_type == CurseforgeClassId::Modpack;
-        let filter_version_toggle = if is_mod && let Some(filter_version) = self.filter_version {
-            let title = format!("{}: {}", t::instance::version(), filter_version);
-            Some(selection_button("filter_version", InterfaceConfig::get(cx).content_filter_version)
-                .label(title)
-                .outline()
-                .on_click(cx.listener(|page, _, _, cx| {
-                    let cfg = InterfaceConfig::get_mut(cx);
-                    cfg.content_filter_version = !cfg.content_filter_version;
-                    page.reload(cx);
-                })))
-        } else {
-            None
-        };
-
-        let parameters = v_flex()
-            .h_full()
-            .overflow_y_scrollbar()
-            .w_auto()
-            .min_w(px(200.0))
-            .p_3()
-            .gap_3()
-            .rounded(cx.theme().radius_lg)
-            .bg(theme.popover.opacity(0.85))
-            .border_1()
-            .border_color(theme.border)
-            .child(type_button_group)
-            .when_some(loader_button_group, |this, group| this.child(group))
-            .when_some(filter_version_toggle, |this, button| this.child(button))
-            .child(category)
-            .child(sort);
-
-        h_flex().flex_1().min_h_0().size_full()
-            .gap_3()
-            .pl_3()
-            .child(div().h_full().py_3().child(parameters))
-            .child(content)
+        div().size_full().map(|this| {
+            if no_results {
+                this.pr_3().pt_3().child(
+                    crate::component::empty_state::EmptyState::new(UnluckyIcon::Search, t::common::no_results())
+                        .hint(t::empty::search_hint()),
+                )
+            } else {
+                this.child(list)
+            }
+        })
     }
 }
-
-const FILTER_MOD_CATEGORIES: &[(&'static str, u32)] = &[
-    ("Addons", 426),
-    ("Adventure & RPG", 422),
-    ("API and Library", 421),
-    ("Equipment", 434),
-    ("Bug Fixes", 6821),
-    ("Cosmetic", 424),
-    ("Education", 5299),
-    ("Food", 436),
-    ("Magic", 419),
-    ("Map & Information", 423),
-    ("Performance", 6814),
-    ("Redstone", 4558),
-    ("Server Utility", 435),
-    ("Storage", 420),
-    ("Technology", 412),
-    ("Utility & QoL", 5191),
-    ("World Gen", 406),
-];
-
-const FILTER_MODPACK_CATEGORIES: &[(&'static str, u32)] = &[
-    ("Adventure & RPG", 4475),
-    ("Combat / PvP", 4483),
-    ("Expert", 9243),
-    ("Exploration", 4476),
-    ("Extra Large", 4482),
-    ("FTB Official Pack", 4487),
-    ("Hardcore", 4479),
-    ("Horror", 7418),
-    ("Magic", 4473),
-    ("Map Based", 4480),
-    ("Mini Game", 4477),
-    ("Multiplayer", 4484),
-    ("Quests", 4478),
-    ("Sci-Fi", 4474),
-    ("Skyblock", 4736),
-    ("Small / Light", 4481),
-    ("Tech", 4472),
-    ("Vanilla+", 5128),
-];
-
-const FILTER_RESOURCEPACK_CATEGORIES: &[(&'static str, u32)] = &[
-    ("16x", 393),
-    ("32x", 394),
-    ("64x", 395),
-    ("128x", 396),
-    ("256x", 397),
-    ("512x and Higher", 398),
-    ("Animated", 404),
-    ("Data Packs", 5193),
-    ("Font Packs", 5244),
-    ("Medieval", 402),
-    ("Mod Support", 4465),
-    ("Modern", 401),
-    ("Photo Realistic", 400),
-    ("Steampunk", 399),
-    ("Traditional", 403),
-];
-
-const FILTER_SHADERPACK_CATEGORIES: &[(&'static str, u32)] = &[
-    ("Fantasy", 6554),
-    ("Realistic", 6553),
-    ("Vanilla", 6555),
-];

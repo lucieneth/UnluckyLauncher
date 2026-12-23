@@ -8,6 +8,7 @@ use std::{collections::VecDeque, rc::Rc, time::SystemTime};
 use gpui::*;
 use gpui_component::{
     WindowExt,
+    button::{Button, ButtonVariants},
     notification::{Notification, NotificationType},
 };
 
@@ -102,7 +103,7 @@ pub fn notify(window: &mut Window, kind: NotificationType, message: impl Into<Sh
     window.push_notification(notification, cx);
 }
 
-/// Like [`notify`], with a button in the notification center. Clicking the toast runs it too.
+/// Like [`notify`], with a button in the toast and in the notification center. The toast stays until dismissed.
 pub fn notify_action(
     window: &mut Window,
     kind: NotificationType,
@@ -113,7 +114,15 @@ pub fn notify_action(
     let message = message.into();
     NotificationCenter::record_action(kind, message.clone(), action.clone(), cx);
     let notification: Notification = (kind, message).into();
-    window.push_notification(notification.on_click(move |_, window, cx| (action.run)(window, cx)), cx);
+    let notification = notification.action(move |_, _, cx| {
+        let run = action.run.clone();
+        Button::new("notification-action").primary().label(action.label.clone()).on_click(cx.listener(move |toast, _, window, cx| {
+            toast.dismiss(window, cx);
+            let run = run.clone();
+            window.defer(cx, move |window, cx| run(window, cx));
+        }))
+    });
+    window.push_notification(notification, cx);
 }
 
 pub fn ago(at: SystemTime) -> SharedString {

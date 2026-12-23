@@ -4,6 +4,7 @@ pub mod change_version;
 pub mod choose_cover;
 pub mod create_instance;
 pub mod curseforge_install;
+pub mod datapack_world;
 pub mod delete_instance;
 pub mod duplicate_instance;
 pub mod export_instance;

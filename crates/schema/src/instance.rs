@@ -37,6 +37,9 @@ pub struct InstanceConfiguration {
     pub show_shader_tab: bool,
     #[serde(default, deserialize_with = "crate::try_deserialize")]
     pub sandbox: bool, // Default sandbox to false when loading old configuration json
+    /// Lists the instance on the modpacks page. Set by modpack imports, and by hand in the instance settings.
+    #[serde(default, deserialize_with = "crate::try_deserialize")]
+    pub is_modpack: bool,
     #[serde(default, skip_serializing_if = "crate::skip_if_none", deserialize_with = "crate::try_deserialize")]
     pub group: Option<Arc<str>>,
 }
@@ -59,6 +62,7 @@ impl InstanceConfiguration {
             disable_file_syncing: false,
             show_shader_tab: false,
             sandbox: false,  // todo: for now, off by default. In the future, turn this on by default
+            is_modpack: false,
             group: None,
         }
     }

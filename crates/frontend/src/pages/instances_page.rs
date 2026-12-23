@@ -1,12 +1,13 @@
 use bridge::handle::BackendHandle;
 use gpui::{prelude::*, *};
+use crate::component::select::{Select, SelectDelegate, SelectEvent, SelectItem, SelectState};
 use gpui_component::{
-    ActiveTheme, IndexPath, button::{Button, ButtonVariants}, h_flex, v_flex, select::{Select, SelectDelegate, SelectEvent, SelectItem, SelectState}, table::{DataTable, TableState}
+    ActiveTheme, IndexPath, button::{Button, ButtonVariants}, h_flex, v_flex, table::{DataTable, TableState}
 };
 use strum::IntoEnumIterator;
 
 use crate::{
-    component::{instance_list::InstanceList, named_dropdown::{NamedDropdown, NamedDropdownItem}}, entity::{DataEntities, instance::InstanceEntries, metadata::FrontendMetadata}, icon::UnluckyIcon, interface_config::{InstancesViewMode, InterfaceConfig}, pages::page::Page,
+    component::{instance_list::InstanceList, instance_tools::InstanceTools, named_dropdown::{NamedDropdown, NamedDropdownItem}}, entity::{DataEntities, instance::InstanceEntries, metadata::FrontendMetadata}, icon::UnluckyIcon, interface_config::{InstancesViewMode, InterfaceConfig}, pages::page::Page, ui::PageType,
 };
 
 pub struct InstancesPage {
@@ -63,6 +64,7 @@ impl Page for InstancesPage {
             .child(Select::new(&self.view_dropdown).title_prefix(format!("{}: ", t::instance::view_mode())));
 
         h_flex().gap_3().child(create_instance).child(select_view)
+            .child(InstanceTools { list_page: PageType::Instances })
     }
 
     fn scrollable(&self, cx: &App) -> bool {
@@ -118,7 +120,7 @@ impl SelectDelegate for VersionList {
 
     fn position<V>(&self, value: &V) -> Option<IndexPath>
     where
-        Self::Item: gpui_component::select::SelectItem<Value = V>,
+        Self::Item: crate::component::select::SelectItem<Value = V>,
         V: PartialEq,
     {
         for (ix, item) in self.matched_versions.iter().enumerate() {

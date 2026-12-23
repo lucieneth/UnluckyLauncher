@@ -1,7 +1,7 @@
 use gpui::{prelude::*, *};
+use crate::component::select::{SelectDelegate, SelectItem, SelectState};
 use gpui_component::{
     IndexPath,
-    select::{SelectDelegate, SelectItem, SelectState},
 };
 
 #[derive(Clone)]
@@ -64,7 +64,7 @@ pub struct NamedDropdown<T: Clone + PartialEq> {
     items: Vec<NamedDropdownItem<T>>,
 }
 
-impl<T: Clone + PartialEq> NamedDropdown<T> {
+impl<T: Clone + PartialEq + 'static> NamedDropdown<T> {
     pub fn new(items: Vec<NamedDropdownItem<T>>) -> Self {
         Self {
             items,
@@ -101,7 +101,7 @@ impl<T: Clone + PartialEq + 'static> SelectDelegate for NamedDropdown<T> {
 
     fn position<V>(&self, value: &V) -> Option<gpui_component::IndexPath>
     where
-        Self::Item: gpui_component::select::SelectItem<Value = V>,
+        Self::Item: crate::component::select::SelectItem<Value = V>,
         V: PartialEq,
     {
         for (ix, item) in self.items.iter().enumerate() {
@@ -130,7 +130,7 @@ pub struct SearchableNamedDropdown<T: Clone + PartialEq> {
     searched: Option<Vec<usize>>,
 }
 
-impl<T: Clone + PartialEq> SearchableNamedDropdown<T> {
+impl<T: Clone + PartialEq + 'static> SearchableNamedDropdown<T> {
     pub fn new(items: Vec<NamedDropdownItem<T>>) -> Self {
         Self {
             items,
@@ -174,7 +174,7 @@ impl<T: Clone + PartialEq + 'static> SelectDelegate for SearchableNamedDropdown<
 
     fn position<V>(&self, value: &V) -> Option<gpui_component::IndexPath>
     where
-        Self::Item: gpui_component::select::SelectItem<Value = V>,
+        Self::Item: crate::component::select::SelectItem<Value = V>,
         V: PartialEq,
     {
         if let Some(searched) = &self.searched {

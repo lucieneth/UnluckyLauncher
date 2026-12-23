@@ -1,6 +1,7 @@
 use gpui::{prelude::FluentBuilder, *};
 use gpui_component::{ActiveTheme, Colorize, InteractiveElementExt, h_flex};
 
+use crate::component::window_area::window_area;
 #[cfg(not(windows))]
 use crate::icon::UnluckyIcon;
 
@@ -47,7 +48,7 @@ impl RenderOnce for TitleBar {
         let window_controls = window.window_controls();
 
         base
-            .window_control_area(WindowControlArea::Drag)
+            .child(window_area(WindowControlArea::Drag))
             .on_mouse_down_out(window.listener_for(&state, |state, _, _, _| {
                 state.should_move = false;
             }))
@@ -124,11 +125,11 @@ impl RenderOnce for WindowControl {
                 WindowControl::Close => "close",
             })
             .occlude()
-            .window_control_area(match self {
+            .child(window_area(match self {
                 WindowControl::Minimize => WindowControlArea::Min,
                 WindowControl::Maximize | WindowControl::Restore => WindowControlArea::Max,
                 WindowControl::Close => WindowControlArea::Close,
-            })
+            }))
             .size_8()
             .justify_center()
             .content_center()

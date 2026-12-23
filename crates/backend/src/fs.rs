@@ -654,6 +654,9 @@ mod tests {
                 assert_eq!(std::fs::read_to_string(&to).unwrap(), "new");
                 assert_eq!(std::fs::read_to_string(&from).unwrap(), "new");
                 assert_eq!(file_count(&dir), 2);
+                if hard_link && !reflink {
+                    assert!(FileMetadata::new(&from).unwrap().is_same(&FileMetadata::new(&to).unwrap()));
+                }
             }
             std::fs::remove_dir_all(dir).unwrap();
         }

@@ -20,7 +20,7 @@ const FRAME: Duration = Duration::from_millis(33);
 /// The longest step the snow takes at once, so it carries on where it stopped after a pause.
 const MAX_STEP: Duration = Duration::from_millis(100);
 
-/// Snowfall over the launcher in winter, the same one Unlucky Client has over its menus.
+/// Snowfall behind the launcher's pages in winter, the same one Unlucky Client has over its menus.
 ///
 /// A flake's position depends only on its index and the time, so a resized window is always full
 /// of snow. The snow stands still while the window is in the background, to leave the computer to the game.
@@ -43,7 +43,7 @@ impl Snow {
         }
     }
 
-    /// Whether this frame is drawn because the snow moved. The page under it can then be reused from
+    /// Whether this frame is drawn because the snow moved. The page above it can then be reused from
     /// the last frame, which is most of the work of drawing one.
     pub fn take_moved(&mut self) -> bool {
         std::mem::take(&mut self.moved)

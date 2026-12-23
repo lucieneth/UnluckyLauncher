@@ -3,10 +3,11 @@ use std::sync::Arc;
 use bridge::{instance::InstanceStatus, message::MessageToBackend};
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, Icon, Sizable, StyledExt, button::{Button, ButtonVariants}, h_flex, menu::{DropdownMenu, PopupMenuItem}, separator::Separator, table::{Column, ColumnSort, TableDelegate, TableState}, v_flex
+    ActiveTheme, Icon, Sizable, StyledExt, button::{Button, ButtonVariants}, h_flex, separator::Separator, table::{Column, ColumnSort, TableDelegate, TableState}, v_flex
 };
 use indexmap::IndexMap;
 
+use super::fluid_menu::{Align, FluidPopover, MenuRow, Placement, menu_rows};
 use crate::{
     component::{clipped_element::AnimatedClippedElement, reorderable::{Reorderable, ReorderableDragInfo, ReorderableState, SimpleDragPreview}, responsive_grid::ResponsiveGrid}, entity::{
         DataEntities, instance::{InstanceAddedEvent, InstanceEntry, InstanceModifiedEvent, InstanceRemovedEvent}
@@ -18,6 +19,8 @@ pub struct InstanceList {
     items: Vec<InstanceEntry>,
     reorderable_state: Entity<ReorderableState>,
     data: DataEntities,
+    /// Show only the instances marked as modpacks
+    modpacks_only: bool,
     _instance_added_subscription: Subscription,
     _instance_removed_subscription: Subscription,
     _instance_modified_subscription: Subscription,
@@ -79,6 +82,7 @@ impl InstanceList {
                 items,
                 reorderable_state: ReorderableState::new(window, cx),
                 data: data.clone(),
+                modpacks_only: false,
                 _instance_added_subscription,
                 _instance_removed_subscription,
                 _instance_modified_subscription,
@@ -87,10 +91,26 @@ impl InstanceList {
         })
     }
 
+    /// The same cards for the modpacks page
+    pub fn create_modpack_table(data: &DataEntities, window: &mut Window, cx: &mut App) -> Entity<TableState<Self>> {
+        let table = Self::create_table(data, window, cx);
+        table.update(cx, |table, _| table.delegate_mut().modpacks_only = true);
+        table
+    }
+
+    fn visible_items(&self) -> impl Iterator<Item = &InstanceEntry> {
+        self.items.iter().filter(|item| !self.modpacks_only || item.configuration.is_modpack)
+    }
+
+    /// The page that an instance opened from here goes back to
+    fn list_page(&self) -> ui::PageType {
+        if self.modpacks_only { ui::PageType::Modpacks } else { ui::PageType::Instances }
+    }
+
     pub fn render_cards(&self, cx: &mut App) -> AnyElement {
         let mut by_group = IndexMap::<Option<Arc<str>>, Vec<AnyElement>>::default();
 
-        for (position, item) in self.items.iter().enumerate() {
+        for (position, item) in self.visible_items().enumerate() {
             let group = item.configuration.group.clone();
             let rendered = crate::component::motion::stagger_in(div().child(self.render_card(item, cx)),
                 format!("instance-card-{}", item.id.index), position).into_any_element();
@@ -142,12 +162,7 @@ impl InstanceList {
 
                         // Update ordering
                         let order = &mut InterfaceConfig::get_mut(cx).instance_group_order;
-                        order.clear();
-                        for (key, _) in &by_group {
-                            if let Some(key) = key {
-                                order.push(key.clone());
-                            }
-                        }
+                        reorder_visible(order, by_group.keys().flatten().cloned().collect());
                     });
                 }
 
@@ -230,12 +245,12 @@ impl InstanceList {
     }
 
     pub fn instance_count(&self) -> usize {
-        self.items.len()
+        self.visible_items().count()
     }
 
     /// The most recently played instance (or the first one), shown in the hero section.
     fn hero_instance(&self) -> Option<&InstanceEntry> {
-        self.items.iter()
+        self.visible_items()
             .max_by_key(|item| item.playtime.last_played_unix_ms.unwrap_or(i64::MIN))
     }
 
@@ -260,9 +275,10 @@ impl InstanceList {
             .label(t::instance::view())
             .on_click({
                 let name = item.name.clone();
+                let list_page = self.list_page();
                 move |_, window, cx| {
                     root::switch_page(ui::PageType::InstancePage { name: name.clone() },
-                        &[ui::PageType::Instances], window, cx);
+                        std::slice::from_ref(&list_page), window, cx);
                 }
             });
 
@@ -297,11 +313,11 @@ impl InstanceList {
                 .flex_1()
                 .min_w_0()
                 .gap_2()
-                .child(div()
+                .when(item.playtime.last_played_unix_ms.is_some(), |this| this.child(div()
                     .text_xs()
                     .font_semibold()
                     .text_color(gpui::white().opacity(0.7))
-                    .child(t::instance::last_played().to_uppercase()))
+                    .child(t::instance::last_played().to_uppercase())))
                 .child(div()
                     .font_family(crate::interface_config::HEADING_FONT)
                     .font_weight(FontWeight::BOLD)
@@ -334,33 +350,24 @@ impl InstanceList {
 
         let play_button = render_play_button(item, index, self.data.clone());
 
-        let menu = Button::new(("menu", index))
-            .ghost()
-            .small()
-            .icon(UnluckyIcon::Menu)
-            .dropdown_menu_with_anchor(Anchor::TopRight, {
-                let instance = item.clone();
-                let data = self.data.clone();
-                move |this, _window, _cx| {
-                    this
-                        .item(PopupMenuItem::new(t::instance::cover::choose()).on_click({
-                            let instance = instance.clone();
-                            move |_, window, cx| {
-                                crate::modals::choose_cover::open(&instance, window, cx);
-                            }
-                        }))
-                        .item(PopupMenuItem::new("Move to Group").on_click({
-                            let instance_id = instance.id;
-                            let instance_name = instance.name.clone();
-                            let instances = data.instances.clone();
-                            let backend_handle = data.backend_handle.clone();
-                            move |_, window, cx| {
-                                crate::modals::move_instance_to_group::open_move_instance_to_group_modal(instance_id,
-                                    instance_name.clone(), instances.clone(), backend_handle.clone(), window, cx);
-                            }
-                        }))
-                }
-            });
+        let menu = {
+            let instance = item.clone();
+            let data = self.data.clone();
+            FluidPopover::new(("menu", index), Placement::new(Align::End),
+                move |menu, _, _| Button::new(("menu", index)).ghost().small().icon(UnluckyIcon::Menu).on_click(menu.on_click()),
+                move |menu, _, cx| {
+                    let (id, name) = (instance.id, instance.name.clone());
+                    menu_rows(menu, vec![
+                        MenuRow::new(t::instance::cover::choose(), move |_, window, cx| {
+                            crate::modals::choose_cover::open(&instance, window, cx);
+                        }),
+                        MenuRow::new(t::instance::group::move_to(), move |_, window, cx| {
+                            crate::modals::move_instance_to_group::open_move_instance_to_group_modal(id,
+                                name.clone(), data.instances.clone(), data.backend_handle.clone(), window, cx);
+                        }),
+                    ], cx)
+                })
+        };
 
         let art = instance_art(item, false, cx.theme().radius_lg, cx);
         let theme = cx.theme();
@@ -406,14 +413,26 @@ impl InstanceList {
                     .child(play_button.flex_1().small())
                     .child(Button::new(("view", index)).flex_1().small().outline().label(t::instance::view()).on_click({
                         let name = item.name.clone();
+                        let list_page = self.list_page();
                         move |_, window, cx| {
                             root::switch_page(ui::PageType::InstancePage { name: name.clone() },
-                                &[ui::PageType::Instances], window, cx);
+                                std::slice::from_ref(&list_page), window, cx);
                         }
                     }))))
             .child(super::depth::top_highlight(radius));
         super::depth::lift(card_id, card).hover(hover).into_any_element()
     }
+}
+
+/// Put the groups on this page in their new order. Groups that are only on the other page keep their place.
+fn reorder_visible(order: &mut Vec<Arc<str>>, visible: Vec<Arc<str>>) {
+    let mut next = visible.iter().cloned();
+    for slot in order.iter_mut().filter(|name| visible.contains(name)) {
+        if let Some(name) = next.next() {
+            *slot = name;
+        }
+    }
+    order.extend(next);
 }
 
 /// The instance's own screenshot when it has one, otherwise a stable bundled panorama.
@@ -572,5 +591,20 @@ pub(crate) fn render_play_button(item: &InstanceEntry, index: usize, data: DataE
                     }
                 })
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use core::prelude::v1::test;
+
+    use super::*;
+
+    #[test]
+    fn reordering_keeps_groups_of_the_other_page() {
+        let names = |names: &[&str]| names.iter().map(|name| Arc::from(*name)).collect::<Vec<Arc<str>>>();
+        let mut order = names(&["a", "hidden", "b"]);
+        reorder_visible(&mut order, names(&["b", "new", "a"]));
+        assert_eq!(order, names(&["b", "hidden", "new", "a"]));
     }
 }

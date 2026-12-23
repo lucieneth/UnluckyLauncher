@@ -1,10 +1,10 @@
 use std::{collections::VecDeque, sync::Arc};
 
-use crate::component::{backdrop::{background_artwork, BackdropSource}, sidebar_avatar::SidebarAvatar, skin_sprite, motion};
+use crate::component::{backdrop::{background_artwork, BackdropSource}, fluid_menu::{Align, FluidMenu, Placement}, sidebar_avatar::SidebarAvatar, skin_sprite, motion};
 
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Selectable, Sizable, button::Button, InteractiveElementExt, h_flex, scroll::ScrollableElement, tooltip::Tooltip, v_flex
+    ActiveTheme as _, Selectable, button::Button, InteractiveElementExt, h_flex, scroll::ScrollableElement, tooltip::Tooltip, v_flex
 };
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     component::{generic_title_bar::TitleBarState, main_title_bar::MainTitleBar, menu::{MenuGroup, MenuGroupItem}, page_path::PagePath, side_panel::side_panel, shrinking_text::ShrinkingText}, entity::{
         DataEntities, account::AccountExt, instance::{InstanceEntries, InstanceModifiedEvent, InstanceRemovedEvent}
-    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{bedrock_page::BedrockPage, curseforge_page::CurseforgeSearchPage, import::ImportPage, instance::instance_page::InstancePage, instances_page::InstancesPage, modrinth_page::ModrinthSearchPage, modrinth_project_page::ModrinthProjectPage, page::Page, quickplay::QuickplayPage, skins_page::SkinsPage, syncing_page::SyncingPage}, png_render_cache,
+    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{bedrock_page::BedrockPage, import::ImportPage, instance::instance_page::InstancePage, instances_page::InstancesPage, modpacks_page::ModpacksPage, modrinth_project_page::ModrinthProjectPage, page::Page, quickplay::QuickplayPage, skins_page::SkinsPage, store_page::{StoreKind, StorePage}, syncing_page::SyncingPage}, png_render_cache,
 };
 
 pub struct LauncherUI {
@@ -28,9 +28,9 @@ pub struct LauncherUI {
     /// The picture behind the current page; shared between the two Mods providers.
     backdrop_source: BackdropSource,
     navigation_id: usize,
+    pub(crate) title_menu: crate::component::title_menu::TitleMenu,
     account_panel: Option<Entity<crate::modals::accounts::Accounts>>,
-    account_panel_open: bool,
-    account_transition: Option<(std::time::Instant, f32)>,
+    account_menu: FluidMenu,
     _instance_modified_subscription: Subscription,
     _instance_removed_subscription: Subscription,
 }
@@ -47,18 +47,22 @@ pub enum PageType {
     Instances,
     Bedrock,
     Skins,
-    Modrinth {
+    /// Browse Modrinth and CurseForge
+    Store {
+        kind: StoreKind,
         installing_for: Option<SharedString>,
     },
-    Curseforge {
-        installing_for: Option<SharedString>,
-    },
+    /// The instances marked as modpacks
+    Modpacks,
     Import,
     Syncing,
     ModrinthProject {
         project_id: SharedString,
         project_title: SharedString,
         install_for: Option<SharedString>,
+        /// Modrinth lists datapacks as mods, so the project itself does not tell which one was opened
+        #[serde(default)]
+        datapack: bool,
     },
     InstancePage {
         name: SharedString,
@@ -72,20 +76,8 @@ impl PageType {
             PageType::Instances => t::java::title().into(),
             PageType::Bedrock => t::bedrock::title().into(),
             PageType::Skins => t::sidebar::wardrobe().into(),
-            PageType::Modrinth { installing_for } => {
-                if installing_for.is_some() {
-                    t::instance::content::install::from_modrinth().into()
-                } else {
-                    t::sidebar::mods().into()
-                }
-            },
-            PageType::Curseforge { installing_for } => {
-                if installing_for.is_some() {
-                    t::instance::content::install::from_curseforge().into()
-                } else {
-                    t::sidebar::mods().into()
-                }
-            },
+            PageType::Store { kind, .. } => kind.title().into(),
+            PageType::Modpacks => t::sidebar::modded().into(),
             PageType::Import => t::import::label().into(),
             PageType::Syncing => t::instance::sync::label().into(),
             PageType::ModrinthProject { project_title, .. } => project_title.clone(),
@@ -103,8 +95,8 @@ pub enum LauncherPage {
     Instances(Entity<InstancesPage>),
     Bedrock(Entity<BedrockPage>),
     Skins(Entity<SkinsPage>),
-    Modrinth(Entity<ModrinthSearchPage>),
-    Curseforge(Entity<CurseforgeSearchPage>),
+    Modpacks(Entity<ModpacksPage>),
+    Store(Entity<StorePage>),
     Import(Entity<ImportPage>),
     Syncing(Entity<SyncingPage>),
     ModrinthProject(Entity<ModrinthProjectPage>),
@@ -112,6 +104,11 @@ pub enum LauncherPage {
 }
 
 impl LauncherPage {
+    fn has_backdrop(&self) -> bool {
+        matches!(self, LauncherPage::Quickplay(_) | LauncherPage::Store(_) | LauncherPage::Import(_) | LauncherPage::Syncing(_) | LauncherPage::Bedrock(_)
+            | LauncherPage::InstancePage(_))
+    }
+
     fn render(self, ui: &LauncherUI, window: &mut Window, cx: &mut Context<LauncherUI>) -> impl IntoElement {
         fn process(entity: Entity<impl Page>, window: &mut Window, cx: &mut App) -> (bool, AnyElement, AnyElement) {
             entity.update(cx, |page, cx| {
@@ -119,25 +116,14 @@ impl LauncherPage {
             })
         }
 
-        let backdrop = match &self {
-            LauncherPage::Quickplay(_) | LauncherPage::Modrinth(_) | LauncherPage::Curseforge(_)
-            | LauncherPage::Import(_) | LauncherPage::Syncing(_) | LauncherPage::Bedrock(_) => {
-                Some(background_artwork(&ui.backdrop_source, cx).into_any_element())
-            },
-            LauncherPage::InstancePage(page) => {
-                let instance = page.read(cx).instance.clone();
-                Some(crate::component::backdrop::instance_artwork(&instance, cx))
-            },
-            _ => None,
-        };
-        let has_backdrop = backdrop.is_some();
+        let has_backdrop = self.has_backdrop();
         let (scrollable, controls, page) = match self {
             LauncherPage::Quickplay(entity) => process(entity, window, cx),
             LauncherPage::Instances(entity) => process(entity, window, cx),
             LauncherPage::Bedrock(entity) => process(entity, window, cx),
             LauncherPage::Skins(entity) => process(entity, window, cx),
-            LauncherPage::Modrinth(entity) => process(entity, window, cx),
-            LauncherPage::Curseforge(entity) => process(entity, window, cx),
+            LauncherPage::Modpacks(entity) => process(entity, window, cx),
+            LauncherPage::Store(entity) => process(entity, window, cx),
             LauncherPage::Import(entity) => process(entity, window, cx),
             LauncherPage::Syncing(entity) => process(entity, window, cx),
             LauncherPage::ModrinthProject(entity) => process(entity, window, cx),
@@ -146,34 +132,12 @@ impl LauncherPage {
 
         let config = InterfaceConfig::get(cx);
         let page_path = PagePath::new(ui.data.clone(), config.main_page.clone(), config.page_path.clone());
-        let controls = match &config.main_page {
-            PageType::Modrinth { installing_for } | PageType::Curseforge { installing_for } => {
-                let curseforge = matches!(config.main_page, PageType::Curseforge { .. });
-                let path = config.page_path.clone();
-                let target = installing_for.clone();
-                h_flex().gap_1().children([
-                    (false, t::modrinth::name()), (true, t::curseforge::name())
-                ].into_iter().map(|(is_cf, label)| {
-                    let path = path.clone();
-                    let installing_for = target.clone();
-                    Button::new(label).small().label(label).selected(curseforge == is_cf)
-                        .on_click(cx.listener(move |ui, _, window, cx| {
-                            if curseforge == is_cf { return; }
-                            let installing_for = installing_for.clone();
-                            let page = if is_cf { PageType::Curseforge { installing_for } }
-                                else { PageType::Modrinth { installing_for } };
-                            InterfaceConfig::get_mut(cx).mods_source_curseforge = is_cf;
-                            ui.switch_page(page, &path, window, cx);
-                        }))
-                })).into_any_element()
-            }
-            _ => controls,
-        };
         let title_bar = MainTitleBar {
             sidebar_collapsed: InterfaceConfig::get(cx).sidebar_collapsed(),
             page_path,
             controls,
             data: ui.data.clone(),
+            menu: ui.title_menu.clone(),
             borderless: has_backdrop,
         };
 
@@ -186,18 +150,31 @@ impl LauncherPage {
         };
 
         v_flex().relative().size_full().overflow_hidden()
-            .children(backdrop)
             .child(title_bar)
             .child(motion::page(("page", ui.navigation_id), content))
     }
 }
 
 impl LauncherUI {
-    fn account_progress(&self) -> f32 {
-        let target = if self.account_panel_open { 1. } else { 0. };
-        let Some((started, from)) = self.account_transition else { return target };
-        let t = motion::progress(started, motion::PANEL, false);
-        from + (target - from) * motion::ease_out(t)
+    /// What lies behind the page, next to the sidebar. The window draws it, so that the snow can fall
+    /// between the picture and the page without the page being drawn again.
+    pub fn backdrop(&self, front: impl IntoElement, cx: &mut App) -> Div {
+        let artwork = match &self.page {
+            LauncherPage::InstancePage(page) => {
+                let instance = page.read(cx).instance.clone();
+                Some(crate::component::backdrop::instance_artwork(&instance, cx))
+            },
+            page => page.has_backdrop().then(|| background_artwork(&self.backdrop_source, cx).into_any_element()),
+        };
+        div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .right_0()
+            .left(px(self.sidebar_width(cx)))
+            .overflow_hidden()
+            .children(artwork)
+            .child(front)
     }
 
     fn sidebar_width(&self, cx: &App) -> f32 {
@@ -214,28 +191,13 @@ impl LauncherUI {
         cx.notify();
     }
 
-    /// Esc: close the account panel.
-    pub fn dismiss(&mut self, cx: &mut Context<Self>) {
-        if self.account_panel_open {
-            self.set_accounts_open(false);
-            cx.notify();
-        }
-    }
-
     /// Enter with nothing focused: on Quickplay, launch the instance in the hero.
     pub fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.account_panel_open {
+        if self.account_menu.is_open() {
             return;
         }
         if let LauncherPage::Quickplay(page) = &self.page {
             page.update(cx, |page, cx| page.play_selected(window, cx));
-        }
-    }
-
-    fn set_accounts_open(&mut self, open: bool) {
-        if self.account_panel_open != open {
-            self.account_transition = Some((std::time::Instant::now(), self.account_progress()));
-            self.account_panel_open = open;
         }
     }
 
@@ -299,9 +261,9 @@ impl LauncherUI {
             pending_page,
             navigation_id: 0,
             backdrop_source: BackdropSource::random(None, cx),
+            title_menu: Default::default(),
             account_panel: None,
-            account_panel_open: false,
-            account_transition: None,
+            account_menu: FluidMenu::default(),
             _instance_modified_subscription,
             _instance_removed_subscription,
         }
@@ -321,29 +283,18 @@ impl LauncherUI {
             PageType::Skins => {
                 Ok(LauncherPage::Skins(cx.new(|cx| SkinsPage::new(data, window, cx))))
             },
-            PageType::Modrinth { installing_for } => {
-                let installing_for = installing_for.as_ref().map(|name| InstanceEntries::find_id_by_name(&data.instances, name, cx));
+            PageType::Store { kind, installing_for } => {
+                let install_for = installing_for.as_ref().map(|name| InstanceEntries::find_id_by_name(&data.instances, name, cx));
 
-                if let Some(None) = installing_for {
-                    return Err(PageType::Modrinth { installing_for: None })
+                if let Some(None) = install_for {
+                    return Err(PageType::Store { kind, installing_for: None })
                 }
 
-                let page = cx.new(|cx| {
-                    ModrinthSearchPage::new(installing_for.flatten(), data, window, cx)
-                });
-                Ok(LauncherPage::Modrinth(page))
+                let page = cx.new(|cx| StorePage::new(kind, install_for.flatten(), data, window, cx));
+                Ok(LauncherPage::Store(page))
             },
-            PageType::Curseforge { installing_for } => {
-                let installing_for = installing_for.as_ref().map(|name| InstanceEntries::find_id_by_name(&data.instances, name, cx));
-
-                if let Some(None) = installing_for {
-                    return Err(PageType::Curseforge { installing_for: None })
-                }
-
-                let page = cx.new(|cx| {
-                    CurseforgeSearchPage::new(installing_for.flatten(), data, window, cx)
-                });
-                Ok(LauncherPage::Curseforge(page))
+            PageType::Modpacks => {
+                Ok(LauncherPage::Modpacks(cx.new(|cx| ModpacksPage::new(data, window, cx))))
             },
             PageType::Import => {
                 Ok(LauncherPage::Import(cx.new(|cx| ImportPage::new(data, window, cx))))
@@ -351,16 +302,16 @@ impl LauncherUI {
             PageType::Syncing => {
                 Ok(LauncherPage::Syncing(cx.new(|cx| SyncingPage::new(data, window, cx))))
             },
-            PageType::ModrinthProject { project_id, install_for, project_title } => {
+            PageType::ModrinthProject { project_id, install_for, project_title, datapack } => {
                 let install_for_id = install_for.as_ref().map(|name| InstanceEntries::find_id_by_name(&data.instances, name, cx));
 
                 if let Some(None) = install_for_id {
-                    return Err(PageType::ModrinthProject { project_id, install_for: None, project_title })
+                    return Err(PageType::ModrinthProject { project_id, install_for: None, project_title, datapack })
                 }
 
                 let project_id = project_id.clone();
                 let page = cx.new(|cx| {
-                    ModrinthProjectPage::new(project_id, install_for_id.flatten(), data, window, cx,)
+                    ModrinthProjectPage::new(project_id, install_for_id.flatten(), datapack, data, window, cx)
                 });
                 Ok(LauncherPage::ModrinthProject(page))
             },
@@ -396,13 +347,9 @@ impl LauncherUI {
     fn switch_page_without_history(&mut self, page: PageType, page_path: Arc<[PageType]>, window: &mut Window, cx: &mut Context<Self>) {
         self.pending_page = None;
         self.navigation_id = self.navigation_id.wrapping_add(1);
-        self.set_accounts_open(false);
+        self.account_menu.close(window, cx);
 
-        // The two providers share the same Mods view and background.
-        let is_mods = |page: &PageType| matches!(page, PageType::Modrinth { .. } | PageType::Curseforge { .. });
-        if !(is_mods(&page) && is_mods(&InterfaceConfig::get(cx).main_page)) {
-            self.backdrop_source = BackdropSource::random(Some(&self.backdrop_source), cx);
-        }
+        self.backdrop_source = BackdropSource::random(Some(&self.backdrop_source), cx);
 
         let config = InterfaceConfig::get_mut(cx);
         let previous_page_type = std::mem::replace(&mut config.main_page, page.clone());
@@ -504,27 +451,33 @@ impl Render for LauncherUI {
         let (iconized_sidebar, sidebar_opacity) = sidebar_fade(sidebar_width);
         let sidebar_layout_width = if iconized_sidebar { ICONIZED_SIDEBAR_WIDTH } else { FULL_SIDEBAR_WIDTH };
 
-        let mods_page = if InterfaceConfig::get(cx).mods_source_curseforge {
-            PageType::Curseforge { installing_for: None }
-        } else {
-            PageType::Modrinth { installing_for: None }
+        // Some pages belong to the list that they were opened from
+        let opened_from = |page: PageType| InterfaceConfig::get(cx).page_path.contains(&page);
+        let is_instance_tool = matches!(page_type, PageType::Import | PageType::Syncing);
+        let instances_active = page_type == PageType::Instances || is_instance_tool && opened_from(PageType::Instances);
+        // A project is part of the store that it was opened from
+        let store = |page: &PageType| match page {
+            PageType::Store { kind, .. } => Some(*kind),
+            _ => None,
         };
-        let mods_active = matches!(page_type, PageType::Modrinth { .. } | PageType::Curseforge { .. } | PageType::ModrinthProject { .. });
+        let open_store = store(&page_type).or_else(|| match page_type {
+            PageType::ModrinthProject { .. } => InterfaceConfig::get(cx).page_path.iter().rev().find_map(store),
+            _ => None,
+        });
+        let modpacks_active = page_type == PageType::Modpacks
+            || is_instance_tool && opened_from(PageType::Modpacks)
+            || open_store == Some(StoreKind::Modpack);
         // (show, title, icon, target page, active, work in progress)
-        let page_groups: [(&'static str, Vec<(bool, &'static str, UnluckyIcon, PageType, bool, bool)>); 3] = [
+        let page_groups: [(&'static str, Vec<(bool, &'static str, UnluckyIcon, PageType, bool, bool)>); 2] = [
             (t::sidebar::game(), vec![
                 (show_quickplay_page, t::quickplay::title(), UnluckyIcon::Rocket, PageType::Quickplay, page_type == PageType::Quickplay, false),
-                (true, t::java::title(), UnluckyIcon::Box, PageType::Instances, page_type == PageType::Instances, false),
+                (true, t::java::title(), UnluckyIcon::Box, PageType::Instances, instances_active, false),
+                (true, t::sidebar::modded(), UnluckyIcon::Archive, PageType::Modpacks, modpacks_active, false),
                 (cfg!(windows), t::bedrock::title(), UnluckyIcon::Mountain, PageType::Bedrock, page_type == PageType::Bedrock, false),
             ]),
-            (t::sidebar::discover(), vec![
-                (true, t::sidebar::mods(), UnluckyIcon::Compass, mods_page, mods_active, false),
-                (true, t::sidebar::modpacks(), UnluckyIcon::Box, PageType::Quickplay, false, true),
-            ]),
-            (t::sidebar::tools(), vec![
-                (true, t::import::label(), UnluckyIcon::Download, PageType::Import, page_type == PageType::Import, false),
-                (true, t::sidebar::sync(), UnluckyIcon::RefreshCcw, PageType::Syncing, page_type == PageType::Syncing, false),
-            ]),
+            (t::sidebar::discover(), StoreKind::DISCOVER.into_iter().map(|kind| {
+                (true, kind.title(), kind.icon(), PageType::Store { kind, installing_for: None }, open_store == Some(kind), false)
+            }).collect()),
         ];
 
         let sidebar_pages = if !iconized_sidebar {
@@ -683,63 +636,23 @@ impl Render for LauncherUI {
                 .gap_0p5()
                 .child(ShrinkingText::new(account_name))
                 .child(div().text_xs().text_color(cx.theme().muted_foreground).child(t::account::title()))))
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.set_accounts_open(true);
-                cx.notify();
-            }));
+            .on_click(self.account_menu.on_click());
 
-        if cx.reduce_motion() { self.account_transition = None; }
-        let progress = self.account_progress();
-        if progress != if self.account_panel_open { 1. } else { 0. } {
-            window.request_animation_frame();
-        } else {
-            self.account_transition = None;
+        if self.account_menu.is_open() && self.account_panel.is_none() {
+            let view = crate::modals::accounts::new_accounts_view(&self.data, cx);
+            cx.subscribe_in(&view, window, |this, _, _: &DismissEvent, window, cx| this.account_menu.close(window, cx)).detach();
+            self.account_panel = Some(view);
         }
-        let account_panel = (self.account_panel_open || progress > 0.).then(|| {
-            use crate::modals::accounts::{PANEL_PADDING, PANEL_WIDTH, new_accounts_view, panel_height};
+        let account_layer = {
+            use crate::modals::accounts::{PANEL_PADDING, PANEL_WIDTH, panel_height};
 
-            let accounts = self.account_panel.get_or_insert_with(|| {
-                let view = new_accounts_view(&self.data, cx);
-                cx.subscribe(&view, |this, _, _: &DismissEvent, cx| {
-                    this.set_accounts_open(false);
-                    cx.notify();
-                }).detach();
-                view
-            }).clone();
-
-            // Reveal the full-size list from its lower left without reflowing rows during animation.
-            let rem = window.rem_size();
-            let start_width = px(sidebar_width) - rem * 1.5;
-            let start_height = rem * 3.25;
-            let width = px(PANEL_WIDTH).max(rem * 16.5);
+            let width = px(PANEL_WIDTH).max(window.rem_size() * 16.5);
             let height = panel_height(account_count, window);
-            let theme = cx.theme();
-            let panel = div()
-                .id("account-panel")
-                .occlude()
-                .relative()
-                .w(start_width + (width - start_width) * progress)
-                .h(start_height + (height - start_height) * progress)
-                .overflow_hidden()
-                .rounded(theme.radius_lg)
-                .bg(theme.popover)
-                .border_1()
-                .border_color(theme.border)
-                .shadow_xl()
-                .on_mouse_down_out(cx.listener(|this, _, _, cx| {
-                    this.set_accounts_open(false);
-                    cx.notify();
-                }))
-                .child(div().absolute().bottom_0().left_0()
-                    .w(width - px(2.)).h(height - px(2.))
-                    .p(px(PANEL_PADDING))
-                    .opacity(progress)
-                    .child(accounts));
-            div().absolute().bottom_0().left_0().child(deferred(anchored()
-                .anchor(Anchor::BottomLeft)
-                .snap_to_window_with_margin(px(8.))
-                .child(panel)).with_priority(1))
-        });
+            let accounts = self.account_panel.clone();
+            self.account_menu.layer(Placement::new(Align::Start).width(width).upwards(), window, cx, move |_, _, _| {
+                div().w(width).h(height).p(px(PANEL_PADDING)).children(accounts).into_any_element()
+            })
+        };
 
         let discord_invite = option_env!("DISCORD_INVITE").unwrap_or("");
         let discord_button = div()
@@ -763,7 +676,7 @@ impl Render for LauncherUI {
         let header_drag_state = window.use_keyed_state("sidebar-header-drag-state", cx, |_, _| TitleBarState::default());
         let header = h_flex()
             .id("sidebar-header")
-            .window_control_area(WindowControlArea::Drag)
+            .child(crate::component::window_area::window_area(WindowControlArea::Drag))
             .on_mouse_down_out(window.listener_for(&header_drag_state, |state, _, _, _| {
                 state.should_move = false;
             }))
@@ -820,7 +733,10 @@ impl Render for LauncherUI {
             .border_t_1()
             .border_color(cx.theme().sidebar_border)
             .when(!discord_invite.is_empty(), |this| this.child(footer_buttons))
-            .child(div().relative().w_full().child(account_button).children(account_panel));
+            .child(div().relative().w_full()
+                .child(self.account_menu.tab())
+                .child(self.account_menu.trigger(0, account_button).w_full())
+                .children(account_layer));
         let sidebar = v_flex()
             .size_full()
             .min_size_full()

@@ -4,7 +4,7 @@ use bridge::instance::InstanceContentSummary;
 use gpui::{App, BorrowAppContext, SharedString, Task};
 use rand::RngCore;
 use rustc_hash::FxHashSet;
-use schema::{curseforge::CurseforgeClassId, modrinth::ModrinthProjectType, quickplay::QuickplayPreset};
+use schema::quickplay::QuickplayPreset;
 use serde::{Deserialize, Serialize};
 
 use crate::{component::named_dropdown::DropdownName, pages::instance::instance_page::InstanceSubpageType, ui::PageType};
@@ -58,7 +58,7 @@ pub struct InterfaceConfig {
     #[serde(default = "schema::default_true", deserialize_with = "schema::try_deserialize")]
     pub show_quickplay_page: bool,
     #[serde(default)]
-    pub mods_source_curseforge: bool,
+    pub store_source_curseforge: bool,
 
     // Instance management
     #[serde(default, deserialize_with = "schema::try_deserialize")]
@@ -95,10 +95,6 @@ pub struct InterfaceConfig {
     pub content_install_latest: bool,
     #[serde(default, deserialize_with = "schema::try_deserialize")]
     pub content_filter_version: bool,
-    #[serde(default = "default_modrinth_project_type", deserialize_with = "schema::try_deserialize")]
-    pub modrinth_page_project_type: ModrinthProjectType,
-    #[serde(default = "default_curseforge_class_id", deserialize_with = "schema::try_deserialize")]
-    pub curseforge_page_class_id: CurseforgeClassId,
 
     // Window options
     #[serde(default, deserialize_with = "schema::try_deserialize")]
@@ -306,14 +302,6 @@ fn default_zoom() -> i32 {
     100
 }
 
-fn default_modrinth_project_type() -> ModrinthProjectType {
-    ModrinthProjectType::Mod
-}
-
-fn default_curseforge_class_id() -> CurseforgeClassId {
-    CurseforgeClassId::Mod
-}
-
 impl Default for InterfaceConfig {
     fn default() -> Self {
         Self {
@@ -331,7 +319,7 @@ impl Default for InterfaceConfig {
             sidebar_width: Default::default(),
             show_sidebar_icons: true,
             show_quickplay_page: true,
-            mods_source_curseforge: false,
+            store_source_curseforge: false,
             quick_delete_mods: Default::default(),
             quick_delete_instance: Default::default(),
             preferred_add_content_source: Default::default(),
@@ -343,8 +331,6 @@ impl Default for InterfaceConfig {
             instance_shaders_sort_enabled_first: Default::default(),
             content_install_latest: true,
             content_filter_version: Default::default(),
-            modrinth_page_project_type: default_modrinth_project_type(),
-            curseforge_page_class_id: default_curseforge_class_id(),
             hide_main_window_on_launch: false,
             live_game_output_display: LiveGameOutputDisplay::default(),
             quit_on_main_closed: false,

@@ -5,7 +5,7 @@ use bridge::{
     install::{ContentDownload, ContentInstall, ContentInstallFile, ContentInstallPath, InstallTarget}, instance::{ContentFolder, ContentSummary, ContentType, InstanceID, InstanceStatus}, keep_alive::KeepAlive, message::{AccountCapesResult, AccountSkinResult, EmbeddedOrRaw, GameOutputMsg, LogFiles, MessageToBackend, MessageToFrontend, QuickPlayLaunch}, meta::MetadataResult, modal_action::{ModalAction, ModalActionVisitUrl, ProgressTrackerFinishType}, serial::AtomicOptionSerial
 };
 use futures::TryFutureExt;
-use schema::{auxiliary::AuxiliaryContentMeta, content::{ContentInstallReason, ContentSource}, curseforge::CurseforgeGetModFilesRequest, loader::Loader, minecraft_profile::{MinecraftProfileResponse, SkinVariant}, modrinth::ModrinthLoader, quickplay::QuickplayPreset, unlucky_client::{UNLUCKY_CLIENT_MOD_ID, UnluckyClientCheck}, version::{LaunchArgument, LaunchArgumentValue}};
+use schema::{auxiliary::AuxiliaryContentMeta, content::{ContentInstallReason, ContentSource}, curseforge::CurseforgeGetModFilesRequest, instance::InstanceConfiguration, loader::Loader, minecraft_profile::{MinecraftProfileResponse, SkinVariant}, modrinth::ModrinthLoader, quickplay::QuickplayPreset, unlucky_client::{UNLUCKY_CLIENT_MOD_ID, UnluckyClientCheck}, version::{LaunchArgument, LaunchArgumentValue}};
 use serde::{Deserialize, Serialize};
 use strum::IntoEnumIterator;
 use tokio::{io::AsyncBufReadExt, sync::{Semaphore, TryAcquireError}};
@@ -89,8 +89,10 @@ impl BackendState {
             MessageToBackend::RequestLoadContentFolder { id, content_folder } => {
                 tokio::task::spawn(Instance::load_content(self.clone(), id, content_folder));
             },
-            MessageToBackend::CreateInstance { name, version, loader, icon } => {
-                self.create_instance(&name, &version, loader, icon);
+            MessageToBackend::CreateInstance { name, version, loader, icon, is_modpack } => {
+                let mut configuration = InstanceConfiguration::new(version, loader);
+                configuration.is_modpack = is_modpack;
+                self.create_instance_with(&name, configuration, icon);
             },
             MessageToBackend::DeleteInstance { id } => {
                 self.delete_instance(id);
@@ -158,6 +160,13 @@ impl BackendState {
                 if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
                     instance.configuration.modify(|configuration| {
                         configuration.sandbox = sandbox;
+                    });
+                }
+            },
+            MessageToBackend::SetInstanceIsModpack { id, is_modpack } => {
+                if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
+                    instance.configuration.modify(|configuration| {
+                        configuration.is_modpack = is_modpack;
                     });
                 }
             },
@@ -498,38 +507,21 @@ impl BackendState {
             MessageToBackend::CreateInstanceFromFile { file, modal_action } => {
                 let summary = self.mod_metadata_manager.get_path(&file);
 
-                // right now only .mrpack importing is used
-                let ContentType::ModrinthModpack { dependencies, .. } = &summary.extra else {
-                    modal_action.set_finished_with_error("Not a .mrpack file".into());
-                    return;
+                let requirements = match crate::modpack_import::pack_requirements(&summary) {
+                    Ok(requirements) => requirements,
+                    Err(err) => {
+                        modal_action.set_finished_with_error(err.to_string().into());
+                        return;
+                    },
                 };
 
-                let Some(name) = summary.name.clone() else {
-                    modal_action.set_finished_with_error("Unable to determine name from modpack".into());
-                    return;
-                };
-
-                let mut minecraft_version = None;
-                let mut loader = Loader::Vanilla;
-                for (key, value) in dependencies {
-                    match &**key {
-                        "forge" => loader = Loader::Forge,
-                        "neoforge" => loader = Loader::NeoForge,
-                        "fabric-loader" => loader = Loader::Fabric,
-                        "minecraft" => minecraft_version = Some(value.clone()),
-                        _ => {}
-                    }
-                }
-
-                let Some(minecraft_version) = minecraft_version else {
-                    modal_action.set_finished_with_error("Unable to determine minecraft version from modpack".into());
-                    return;
-                };
+                let name = summary.name.clone()
+                    .or_else(|| file.file_stem().map(|stem| stem.to_string_lossy().into()));
 
                 let content_install = ContentInstall {
-                    target: InstallTarget::NewInstance { name: Some(name) },
-                    loader,
-                    minecraft_version: minecraft_version.into(),
+                    target: InstallTarget::NewInstance { name },
+                    loader: requirements.loader,
+                    minecraft_version: requirements.minecraft_version,
                     files: Arc::from([
                         ContentInstallFile {
                             replace_old: None,

@@ -69,6 +69,11 @@ pub fn show_notification_with_note(
                 )));
             }
 
+            // Nothing is running yet, for example while a dialog waits for an answer
+            if progress_entries.is_empty() {
+                progress_entries.push(div().text_color(cx.theme().muted_foreground).child(t::notifications::preparing()));
+            }
+
             v_flex().gap_2().children(progress_entries).into_any_element()
         });
     window.push_notification(notification, cx);

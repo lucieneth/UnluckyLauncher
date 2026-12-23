@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use gpui::{prelude::*, *};
+use crate::component::select::{SelectDelegate, SelectItem, SelectState};
 use gpui_component::{
     IndexPath,
-    select::{SelectDelegate, SelectItem, SelectState},
 };
 
 use crate::{component::search_helper::SearchHelper, entity::instance::InstanceEntry};
@@ -42,7 +42,7 @@ impl SelectDelegate for InstanceDropdown {
 
     fn position<V>(&self, value: &V) -> Option<gpui_component::IndexPath>
     where
-        Self::Item: gpui_component::select::SelectItem<Value = V>,
+        Self::Item: crate::component::select::SelectItem<Value = V>,
         V: PartialEq,
     {
         if let Some(searched_iter) = self.search.iter() {

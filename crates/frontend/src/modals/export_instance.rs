@@ -7,8 +7,9 @@ use bridge::{
     modal_action::ModalAction,
 };
 use gpui::{prelude::*, *};
+use crate::component::select::{Select, SelectEvent, SelectState};
 use gpui_component::{
-    Disableable, IndexPath, Sizable, WindowExt, button::{Button, ButtonVariants}, checkbox::Checkbox, h_flex, input::{Input, InputState, NumberInput, Textarea, TextareaState}, select::{Select, SelectEvent, SelectState}, v_flex,
+    Disableable, IndexPath, Sizable, WindowExt, button::{Button, ButtonVariants}, checkbox::Checkbox, h_flex, input::{Input, InputState, NumberInput, Textarea, TextareaState}, v_flex,
 };
 
 use crate::{labelled, modals::generic};

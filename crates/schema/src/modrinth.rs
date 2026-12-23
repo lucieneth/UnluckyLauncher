@@ -65,7 +65,8 @@ pub struct ModrinthHit {
     // pub slug: Option<Arc<str>>,
     pub title: Option<Arc<str>>,
     pub description: Option<Arc<str>>,
-    // pub categories: Option<Arc<[Arc<str>]>>,
+    /// Unlike `display_categories` this also has the loaders of a modpack
+    pub categories: Option<Arc<[Ustr]>>,
     pub client_side: Option<ModrinthSideRequirement>,
     pub server_side: Option<ModrinthSideRequirement>,
     pub project_type: ModrinthProjectType,
@@ -77,7 +78,7 @@ pub struct ModrinthHit {
     pub project_id: Arc<str>,
     pub author: Arc<str>,
     pub display_categories: Option<Arc<[Ustr]>>,
-    // pub versions: Arc<[Arc<str>]>,
+    pub versions: Option<Arc<[Ustr]>>,
     // pub follows: usize,
     // pub date_created: DateTime<Utc>,
     // pub date_modified: DateTime<Utc>,
@@ -103,6 +104,7 @@ pub enum ModrinthProjectType {
     Mod,
     Modpack,
     Resourcepack,
+    Datapack,
     Shader,
     #[serde(other)]
     #[default]
@@ -115,6 +117,7 @@ impl ModrinthProjectType {
             ModrinthProjectType::Mod => "mod",
             ModrinthProjectType::Modpack => "modpack",
             ModrinthProjectType::Resourcepack => "resourcepack",
+            ModrinthProjectType::Datapack => "datapack",
             ModrinthProjectType::Shader => "shader",
             ModrinthProjectType::Other => "other",
         }
@@ -177,6 +180,8 @@ pub enum ModrinthLoader {
     NeoForge,
     // Resourcepacks
     Minecraft,
+    // Datapacks
+    Datapack,
     // Shaders
     Iris,
     Optifine,
@@ -193,6 +198,7 @@ impl ModrinthLoader {
             Self::Forge => "Forge",
             Self::NeoForge => "NeoForge",
             Self::Minecraft => "Minecraft",
+            Self::Datapack => "Datapack",
             Self::Iris => "Iris",
             Self::Optifine => "Optifine",
             Self::Canvas => "Canvas",
@@ -206,6 +212,7 @@ impl ModrinthLoader {
             Self::Forge => "forge",
             Self::NeoForge => "neoforge",
             Self::Minecraft => "minecraft",
+            Self::Datapack => "datapack",
             Self::Iris => "iris",
             Self::Optifine => "optifine",
             Self::Canvas => "canvas",
@@ -219,6 +226,7 @@ impl ModrinthLoader {
             "Forge" | "forge" => Self::Forge,
             "NeoForge" | "neoforge" => Self::NeoForge,
             "Minecraft" | "minecraft" => Self::Minecraft,
+            "Datapack" | "datapack" => Self::Datapack,
             "Iris" | "iris" => Self::Iris,
             "Optifine" | "optifine" => Self::Optifine,
             "Canvas" | "canvas" => Self::Canvas,
@@ -232,6 +240,7 @@ impl ModrinthLoader {
             ModrinthLoader::Forge => Some(Loader::Forge),
             ModrinthLoader::NeoForge => Some(Loader::NeoForge),
             ModrinthLoader::Minecraft => None,
+            ModrinthLoader::Datapack => None,
             ModrinthLoader::Iris => None,
             ModrinthLoader::Optifine => None,
             ModrinthLoader::Canvas => None,

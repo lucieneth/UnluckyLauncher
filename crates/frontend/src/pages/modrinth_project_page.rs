@@ -20,6 +20,7 @@ pub struct ModrinthProjectPage {
     data: DataEntities,
     project_id: SharedString,
     install_for: Option<InstanceID>,
+    datapack: bool,
     project: Option<Arc<ModrinthProjectResult>>,
     error: Option<SharedString>,
     active_tab: usize,
@@ -35,6 +36,7 @@ impl ModrinthProjectPage {
     pub fn new(
         project_id: SharedString,
         install_for: Option<InstanceID>,
+        datapack: bool,
         data: &DataEntities,
         _window: &mut Window,
         cx: &mut Context<Self>,
@@ -44,7 +46,8 @@ impl ModrinthProjectPage {
         let mut all_installed_content = Vec::new();
         let mut content_states = None;
 
-        if let Some(install_for) = install_for {
+        // What is installed in the instance says nothing about datapacks, those are in its worlds
+        if let Some(install_for) = install_for && !datapack {
             if let Some(entry) = data.instances.read(cx).entries.get(&install_for) {
                 let instance = entry.read(cx);
                 let instance_content = instance.content.clone();
@@ -110,6 +113,7 @@ impl ModrinthProjectPage {
             data: data.clone(),
             project_id,
             install_for,
+            datapack,
             project: None,
             error: None,
             active_tab: 0,
@@ -242,7 +246,7 @@ impl Render for ModrinthProjectPage {
             let mut link_row = h_flex().gap_1().flex_wrap();
 
             let project_id_str = project.id.clone();
-            let project_type = project.project_type;
+            let project_type = if self.datapack { ModrinthProjectType::Datapack } else { project.project_type };
 
             let install_button: AnyElement = {
                 let data = self.data.clone();

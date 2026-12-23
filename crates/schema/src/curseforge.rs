@@ -170,6 +170,7 @@ pub struct CurseforgeModAuthor {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CurseforgeCategory {
+    pub id: u32,
     pub name: Arc<str>,
     pub is_class: bool,
 }
@@ -199,6 +200,7 @@ pub struct CurseforgeProjectLinks {
 #[serde(rename_all = "camelCase")]
 pub struct CurseforgeProject {
     pub name: Arc<str>,
+    pub logo: Option<CurseforgeModAsset>,
     pub links: CurseforgeProjectLinks,
 }
 

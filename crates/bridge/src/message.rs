@@ -65,6 +65,7 @@ pub enum MessageToBackend {
         version: Ustr,
         loader: Loader,
         icon: Option<EmbeddedOrRaw>,
+        is_modpack: bool,
     },
     DeleteInstance {
         id: InstanceID,
@@ -112,6 +113,10 @@ pub enum MessageToBackend {
     SetInstanceSandboxing {
         id: InstanceID,
         sandbox: bool,
+    },
+    SetInstanceIsModpack {
+        id: InstanceID,
+        is_modpack: bool,
     },
     SetInstanceMemory {
         id: InstanceID,
@@ -422,7 +427,10 @@ pub enum MessageToFrontend {
         open_prompt: bool,
     },
     /// The new version is downloaded, it replaces this one once the launcher quits
-    UpdateInstalled,
+    UpdateInstalled {
+        /// Creating this file before quitting starts the new version afterwards. None where that is not supported.
+        restart_marker: Option<Arc<Path>>,
+    },
     OpenOrFocusMainWindow,
     ManualCurseforgeDownloadsRequired {
         request: ManualCurseforgeDownloadRequest,

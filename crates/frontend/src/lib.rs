@@ -391,13 +391,21 @@ pub(crate) fn open_folder(path: &Path, window: &mut Window, cx: &mut App) {
     }
 }
 
+/// The translations always give English this id, see the build script of `t`.
+const ENGLISH: u8 = 0;
+
 pub fn format_downloads(downloads: u64) -> SharedString {
+    // Every translation but English writes decimals with a comma
+    let decimals = |hundredths: u64| {
+        let number = (hundredths as f64 / 100.0).to_string();
+        if t::get_current_lang_id() == ENGLISH { number } else { number.replace('.', ",") }
+    };
     if downloads >= 1_000_000_000 {
-        t::instance::content::downloads::b((downloads / 10_000_000) as f64 / 100.0)
+        t::instance::content::downloads::b(&decimals(downloads / 10_000_000))
     } else if downloads >= 1_000_000 {
-        t::instance::content::downloads::m((downloads / 10_000) as f64 / 100.0)
+        t::instance::content::downloads::m(&decimals(downloads / 10_000))
     } else if downloads >= 10_000 {
-        t::instance::content::downloads::k((downloads / 10) as f64 / 100.0)
+        t::instance::content::downloads::k(&decimals(downloads / 10))
     } else {
         t::instance::content::downloads::n(downloads)
     }.into()

@@ -26,6 +26,13 @@ fn mix(from: Hsla, to: Hsla, t: f32) -> Hsla {
 #[derive(Clone, Default)]
 pub struct CardHover(Rc<Cell<bool>>);
 
+impl CardHover {
+    /// Known only while the card's own children are rendered.
+    pub fn is_hovered(&self) -> bool {
+        self.0.get()
+    }
+}
+
 /// The resting and lifted shadow stack: a tight contact shadow and a wide ambient one.
 pub fn shadows(t: f32) -> Vec<BoxShadow> {
     vec![

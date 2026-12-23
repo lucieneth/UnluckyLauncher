@@ -7,9 +7,12 @@ pub(crate) mod depth;
 pub(crate) mod skeleton;
 pub(crate) mod palette;
 pub mod error_alert;
+pub(crate) mod fluid_menu;
+pub(crate) mod title_menu;
 pub mod generic_title_bar;
 pub mod instance_dropdown;
 pub mod instance_list;
+pub(crate) mod instance_tools;
 pub mod main_title_bar;
 pub mod menu;
 pub(crate) mod motion;
@@ -31,7 +34,9 @@ pub mod responsive_grid;
 pub mod search_helper;
 pub(crate) mod section;
 pub mod setting_component;
+pub mod select;
 pub mod shrinking_text;
+pub(crate) mod window_area;
 
 pub fn create_styled_text(text: &schema::text_component::FlatTextComponent, grayscale: bool) -> gpui::StyledText {
     gpui::StyledText::new(&text.content)

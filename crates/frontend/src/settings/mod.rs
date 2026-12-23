@@ -2,13 +2,13 @@ use std::{path::Path, rc::Rc, sync::Arc};
 
 use bridge::{handle::BackendHandle, message::MessageToBackend};
 use gpui::{*, prelude::*};
-use gpui_component::{ActiveTheme, Root, scroll::ScrollableElement, StyledExt, h_flex, input::{Input, InputEvent, InputState}, notification::NotificationType, separator::Separator, spinner::Spinner, switch::Switch, v_flex};
+use gpui_component::{ActiveTheme, StyledExt, h_flex, input::{Input, InputEvent, InputState}, notification::NotificationType, spinner::Spinner, switch::Switch, v_flex};
 use schema::{
     backend_config::{BackendConfig, ProxyConfig},
     instance::{InstanceJvmBinaryConfiguration, InstanceJvmFlagsConfiguration, InstanceMemoryConfiguration},
 };
 
-use crate::{component::{generic_title_bar::TitleBar, side_panel::side_panel, setting_component::SettingComponent}, entity::DataEntities, icon::UnluckyIcon, interface_config::InterfaceConfig};
+use crate::{component::{motion::SlidingHighlight, setting_component::SettingComponent}, entity::DataEntities, icon::UnluckyIcon, interface_config::InterfaceConfig};
 
 mod appearance;
 mod files;
@@ -16,12 +16,11 @@ mod general;
 mod network;
 mod java;
 
-struct SettingsRoot {
-    backdrop: crate::component::backdrop::BackdropSource,
+pub(crate) struct SettingsRoot {
     settings: Settings,
     search_state: Entity<InputState>,
     group_list_state: ListState,
-    use_custom_titlebar: bool,
+    tab_highlight: SlidingHighlight,
     backend_handle: BackendHandle,
     get_configuration_task: Option<Task<()>>,
     actual_backend_config: Option<BackendConfig>,
@@ -161,160 +160,91 @@ impl SettingsRoot {
 impl Render for SettingsRoot {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let version = option_env!("UNLUCKY_RELEASE_VERSION").unwrap_or("Dev");
-        let version_string = if let Some(git_rev) = option_env!("GIT_REVISION") {
-            SharedString::new(format!("{} ({})", version, git_rev))
-        } else {
-            version.into()
-        };
-        let version_icon = if version == "Dev" {
-            UnluckyIcon::GitBranch
-        } else {
-            UnluckyIcon::Rocket
+        let version = match option_env!("GIT_REVISION") {
+            Some(git_rev) => SharedString::new(format!("{version} ({git_rev})")),
+            None => version.into(),
         };
 
-        let sidebar = v_flex()
-            .text_color(cx.theme().sidebar_foreground)
+        v_flex()
             .size_full()
-            .p_3()
-            .when(cfg!(target_os = "macos"), |this| this.pt_8())
-            .gap_3()
-            .child(Input::new(&self.search_state).prefix(UnluckyIcon::Search).w_full())
-            .child(v_flex().flex_1().min_h_0().gap_2().overflow_y_scrollbar()
-                .children(self.render_sidebar_items(cx)))
-            .child(h_flex().text_xs().text_color(cx.theme().muted_foreground).gap_2().child(version_icon.clone()).child(version_string.clone()));
-
-        let content = div().relative().size_full().overflow_hidden()
-            .child(crate::component::backdrop::background_artwork(&self.backdrop, cx))
-            .child(v_flex().size_full()
-                .child(TitleBar {
-                    left_content: vec![div().font_family(crate::interface_config::HEADING_FONT).child(t::settings::title()).into_any_element()],
-                    right_content: vec![],
-                    content_only: !self.use_custom_titlebar,
-                    borderless: true,
-                })
-                .when_some(self.settings.selected_page, |view, index| {
-                    let page = &self.settings.pages[index];
-                    view.child(h_flex().px_6().py_4().gap_3()
-                        .child(gpui_component::Icon::new(page.icon.clone()).size_7())
-                        .child(div().font_family(crate::interface_config::HEADING_FONT).text_size(rems(2.)).font_weight(FontWeight::BOLD).child((page.title)())))
-                })
-                .child(crate::component::motion::page(
-                    ("settings-tab", self.settings.selected_page.unwrap_or(usize::MAX)), self.render_page(cx),
-                )));
-
-        side_panel(px(175.), px(175.), sidebar, content, cx)
+            // The title bar around this menu has larger text
+            .text_base()
+            .child(h_flex().flex_none().px_5().pt_4().pb_3().gap_3()
+                .child(div().font_family(crate::interface_config::HEADING_FONT).text_xl().child(t::settings::title()))
+                .child(div().flex_1().min_w_0().truncate().text_xs().text_color(cx.theme().muted_foreground).child(version))
+                .child(Input::new(&self.search_state).prefix(UnluckyIcon::Search).cleanable(true).w(px(220.))))
+            .child(self.render_tabs(cx))
+            .child(v_flex().flex_1().min_h_0().w_full().pt_1().pb_2().child(crate::component::motion::page(
+                ("settings-tab", self.settings.selected_page.unwrap_or(usize::MAX)), self.render_page(cx),
+            )))
     }
 }
 
 impl SettingsRoot {
-    pub fn render_sidebar_items(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let (pages, mut page_elements) = if let Some(searched) = &self.settings.searched_pages {
-            (itertools::Either::Left(searched.iter().copied()), Vec::with_capacity(searched.len()))
-        } else {
-            (itertools::Either::Right(0..self.settings.pages.len()), Vec::with_capacity(self.settings.pages.len()))
+    pub(crate) fn new(data: &DataEntities, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let search_state = cx.new(|cx| InputState::new(window, cx).placeholder(t::common::search()));
+        cx.subscribe(&search_state, Self::on_search).detach();
+
+        let mut root = Self {
+            settings: create_settings(window, cx),
+            search_state,
+            tab_highlight: SlidingHighlight::default(),
+            group_list_state: ListState::new(0, ListAlignment::Top, px(100.)),
+            backend_handle: data.backend_handle.clone(),
+            get_configuration_task: None,
+            actual_backend_config: None,
+            temp_backend_config: None,
+            on_receive_backend_config: OnReceiveBackendConfig::DoNothing,
+            _select_file_task: Task::ready(()),
         };
+        root.update_backend_configuration(cx);
+        root
+    }
 
-        for page_ix in pages {
+    fn render_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let pages: Vec<usize> = match &self.settings.searched_pages {
+            Some(searched) => searched.to_vec(),
+            None => (0..self.settings.pages.len()).collect(),
+        };
+        let theme = cx.theme();
+        let (muted, foreground) = (theme.muted_foreground, theme.foreground);
+        let tabs: Vec<_> = pages.into_iter().map(|page_ix| {
             let page = &self.settings.pages[page_ix];
-
-            let mut page_element = h_flex()
-                .id(("page_item", page_ix))
+            let selected = self.settings.selected_page == Some(page_ix);
+            h_flex()
+                .id(("settings-page", page_ix))
+                .relative()
+                .flex_1()
+                .justify_center()
                 .px_2()
-                .py_2()
+                .py_1p5()
                 .gap_2()
-                .w_full()
-                .cursor_pointer()
-                .child(page.icon.clone())
-                .rounded(cx.theme().radius)
                 .text_sm()
-                .overflow_x_hidden()
                 .whitespace_nowrap()
+                .cursor_pointer()
+                .text_color(if selected { foreground } else { muted })
+                .hover(move |this| this.text_color(foreground))
+                .when(selected, |this| this.child(self.tab_highlight.marker(page_ix)))
+                .child(page.icon.clone())
                 .child((page.title)())
                 .on_click(cx.listener(move |root, _, _, cx| {
-                    root.settings.selected_page = Some(page_ix);
-                    root.settings.selected_group = None;
-                    root.settings.deferred_scroll_to_group = false;
-                    cx.notify();
-                }));
-
-            if self.settings.selected_page == Some(page_ix) {
-                page_element = page_element.font_medium()
-                    .text_color(cx.theme().sidebar_accent_foreground);
-            } else {
-                page_element = page_element.hover(|this| {
-                    this.bg(cx.theme().sidebar_accent.opacity(0.8))
-                        .text_color(cx.theme().sidebar_accent_foreground)
-                })
-            }
-
-            let page_element = crate::component::motion::highlight(
-                page_element, ("settings-highlight", page_ix), self.settings.selected_page == Some(page_ix), cx,
-            );
-
-            if page.groups.len() > 1 {
-                let (groups, mut group_elements) = if let Some(searched) = &page.searched_groups {
-                    (itertools::Either::Left(searched.iter().copied()), Vec::with_capacity(searched.len()))
-                } else {
-                    (itertools::Either::Right(0..page.groups.len()), Vec::with_capacity(page.groups.len()))
-                };
-
-                for group_ix in groups {
-                    let group = &page.groups[group_ix];
-
-                    let Some(title) = group.title else {
-                        continue;
-                    };
-
-                    let mut group_element = div()
-                        .id(("group_item", page_ix * 100 + group_ix))
-                        .px_2()
-                        .py_1()
-                        .cursor_pointer()
-                        .w_full()
-                        .rounded(cx.theme().radius)
-                        .text_sm()
-                        .overflow_x_hidden()
-                        .whitespace_nowrap()
-                        .hover(|this| {
-                            this.bg(cx.theme().sidebar_accent.opacity(0.8))
-                                .text_color(cx.theme().sidebar_accent_foreground)
-                        })
-                        .child((title)())
-                        .on_mouse_down_out(cx.listener(|root, _, _, cx| {
-                            root.settings.selected_group = None;
-                            root.settings.deferred_scroll_to_group = false;
-                            cx.notify();
-                        }))
-                        .on_click(cx.listener(move |root, _, _, cx| {
-                            root.settings.selected_page = Some(page_ix);
-                            root.settings.selected_group = Some(group_ix);
-                            root.settings.deferred_scroll_to_group = true;
-                            cx.notify();
-                        }));
-
-                    if self.settings.selected_page == Some(page_ix) && self.settings.selected_group == Some(group_ix) {
-                        group_element = group_element.font_semibold().text_color(cx.theme().primary);
+                    if root.settings.selected_page != Some(page_ix) {
+                        root.settings.selected_page = Some(page_ix);
+                        // Pages with the same number of groups would otherwise keep the scroll position.
+                        root.group_list_state.reset(0);
+                        cx.notify();
                     }
-
-                    group_elements.push(group_element.into_any());
-                }
-
-                let combined = v_flex()
-                    .w_full()
-                    .child(page_element)
-                    .child(h_flex()
-                        .w_full()
-                        .child(Separator::vertical().mx_2())
-                        .child(v_flex().w_full().children(group_elements))
-                    );
-
-                page_elements.push(combined.into_any());
-            } else {
-                page_elements.push(page_element.into_any_element());
-            }
-        }
-
-        page_elements
+                }))
+        }).collect();
+        let theme = cx.theme();
+        h_flex()
+            .relative()
+            .flex_none()
+            .mx_5()
+            .rounded(theme.radius)
+            .bg(theme.secondary.opacity(0.5))
+            .when(self.settings.selected_page.is_some(), |this| this.child(self.tab_highlight.layer(theme.radius)))
+            .children(tabs)
     }
 
     pub fn render_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -332,14 +262,6 @@ impl SettingsRoot {
         if self.group_list_state.item_count() != group_count {
             self.group_list_state.reset(group_count);
         }
-        if self.settings.deferred_scroll_to_group {
-            self.settings.deferred_scroll_to_group = false;
-            if let Some(group) = self.settings.selected_group && group < group_count {
-                self.group_list_state.scroll_to_reveal_item(group);
-            }
-        }
-        let selected_group = self.settings.selected_group;
-
         let entity = cx.entity();
         list(self.group_list_state.clone(), move |mut group_ix, window, cx| {
             cx.update_entity(&entity, |root, cx| {
@@ -456,17 +378,16 @@ impl SettingsRoot {
 
                 let items = crate::component::section::panel(cx.theme())
                     .gap_4()
-                    .when(selected_group == Some(group_ix), |card| card.border_color(cx.theme().primary))
                     .when_some(group.title, |card, title| {
                         card.child(div().text_lg().font_semibold().child((title)()))
                     })
-                    .line_height(rems(1.0))
+                    .line_height(rems(1.25))
                     .when(has_backend_missing, |this| {
                         this.child(h_flex().gap_1().child(t::settings::loading()).child(Spinner::new()))
                     })
                     .children(item_elements);
 
-                div().w_full().px_6().py_2().child(items).into_any_element()
+                div().w_full().px_5().py_1p5().child(items).into_any_element()
             })
         }).size_full().into_any_element()
     }
@@ -642,8 +563,6 @@ impl SettingPage {
 struct Settings {
     pages: Box<[SettingPage]>,
     selected_page: Option<usize>,
-    selected_group: Option<usize>,
-    deferred_scroll_to_group: bool,
     searched_pages: Option<Vec<usize>>,
     last_language_id: Option<u8>,
     last_query: Option<String>,
@@ -651,9 +570,6 @@ struct Settings {
 
 impl Settings {
     pub fn search(&mut self, query: &str) {
-        self.selected_group = None;
-        self.deferred_scroll_to_group = false;
-
         if query.is_empty() {
             for page in &mut self.pages {
                 page.reset_search();
@@ -716,63 +632,6 @@ impl Settings {
     }
 }
 
-pub fn open_settings_window(main_window: &Window, data: &DataEntities, cx: &mut App) {
-    let existing = cx.windows().into_iter().find_map(|w| {
-        let root = w.downcast::<Root>()?;
-        if !root.read(cx).ok()?.view().clone().downcast::<SettingsRoot>().is_ok() {
-            return None;
-        }
-        Some(root)
-    });
-    if let Some(existing) = existing {
-        _ = existing.update(cx, |_, window, _| window.activate_window());
-        return;
-    }
-
-    let use_custom_titlebar = crate::root::should_render_custom_titlebar();
-    let display_id = main_window.display(cx).map(|d| d.id());
-    let options = WindowOptions {
-        titlebar: Some(TitlebarOptions {
-            title: Some(t::settings::title().into()),
-            appears_transparent: use_custom_titlebar,
-            ..Default::default()
-        }),
-        app_owns_titlebar_drag: use_custom_titlebar,
-        window_decorations: Some(if use_custom_titlebar { WindowDecorations::Client } else { WindowDecorations::Server }),
-        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(display_id, size(px(960.0), px(540.0)), cx))),
-        window_min_size: Some(size(px(480.0), px(270.0))),
-        ..Default::default()
-    };
-    _ = cx.open_window(options, |window, cx| {
-        let settings_root = cx.new(|cx| {
-            let search_state = cx.new(|cx| {
-                InputState::new(window, cx).placeholder(t::common::search())
-            });
-
-            cx.subscribe(&search_state, SettingsRoot::on_search).detach();
-
-            let mut root = SettingsRoot {
-                backdrop: crate::component::backdrop::BackdropSource::random(None, cx),
-                settings: create_settings(window, cx),
-                search_state,
-                use_custom_titlebar,
-                group_list_state: ListState::new(0, ListAlignment::Top, px(100.)),
-                backend_handle: data.backend_handle.clone(),
-                get_configuration_task: None,
-                actual_backend_config: None,
-                temp_backend_config: None,
-                on_receive_backend_config: OnReceiveBackendConfig::DoNothing,
-                _select_file_task: Task::ready(()),
-            };
-
-            root.update_backend_configuration(cx);
-
-            root
-        });
-        cx.new(|cx| Root::new(settings_root, window, cx))
-    });
-}
-
 fn create_settings(window: &mut Window, cx: &mut App) -> Settings {
     Settings {
         pages: vec![
@@ -783,8 +642,6 @@ fn create_settings(window: &mut Window, cx: &mut App) -> Settings {
             network::create_page(),
         ].into_boxed_slice(),
         selected_page: Some(0),
-        selected_group: None,
-        deferred_scroll_to_group: false,
         searched_pages: None,
         last_language_id: None,
         last_query: None,

@@ -1014,7 +1014,7 @@ it = "512x o superiore"
 
 [modrinth.sort.relevance]
 en = "Relevance"
-cs = "Relevance"
+cs = "Nejlepší shoda"
 tr = "Alaka Düzeyi"
 pl = "Trafność"
 de = "Relevanz"
@@ -1175,15 +1175,15 @@ ru = "${first: &str} - ${last: &str} (всего версий: ${count: usize})"
 it = "${first: &str} - ${last: &str} (${count: usize} versioni)"
 
 [curseforge.name]
-en = "Curseforge"
-tr = "Curseforge"
-pl = "Curseforge"
-de = "Curseforge"
-hu = "Curseforge"
-sv = "Curseforge"
-ru = "Curseforge"
-fr = "Curseforge"
-it = "Curseforge"
+en = "CurseForge"
+tr = "CurseForge"
+pl = "CurseForge"
+de = "CurseForge"
+hu = "CurseForge"
+sv = "CurseForge"
+ru = "CurseForge"
+fr = "CurseForge"
+it = "CurseForge"
 
 [curseforge.sort.popularity]
 en = "Popularity"
@@ -1690,6 +1690,15 @@ it = "Più tardi"
 [system.update.installed]
 en = "Update downloaded. Close and reopen the launcher to finish it"
 cs = "Aktualizace je stažená. Dokončí se, až launcher zavřeš a znovu otevřeš"
+[system.update.ready]
+en = "Update downloaded. Restart the launcher to finish it"
+cs = "Aktualizace je stažená. Dokončí se restartem launcheru"
+[system.update.restart]
+en = "Restart"
+cs = "Restartovat"
+[system.update.close_game_first]
+en = "Close the running game first, then restart the launcher"
+cs = "Nejdřív zavři spuštěnou hru, pak launcher restartuj"
 [system.update.install_error]
 en = "Unable to install update"
 cs = "Aktualizaci nelze nainstalovat"
@@ -2231,6 +2240,7 @@ fr = "Version"
 it = "Versione"
 [instance.loader]
 en = "Loader"
+cs = "Loader"
 tr = "Yükleyici"
 pl = "Loader"
 de = "Loader"
@@ -3407,6 +3417,72 @@ sv = "Kategorier"
 ru = "Категории"
 fr = "Catégories"
 it = "Categorie"
+[instance.content.filters]
+en = "Filters"
+cs = "Filtry"
+tr = "Filtreler"
+pl = "Filtry"
+de = "Filter"
+hu = "Szűrők"
+sv = "Filter"
+ru = "Фильтры"
+fr = "Filtres"
+it = "Filtri"
+[instance.content.clear_filters]
+en = "Clear filters"
+cs = "Vymazat filtry"
+tr = "Filtreleri temizle"
+pl = "Wyczyść filtry"
+de = "Filter zurücksetzen"
+hu = "Szűrők törlése"
+sv = "Rensa filter"
+ru = "Сбросить фильтры"
+fr = "Effacer les filtres"
+it = "Cancella filtri"
+[instance.content.modpack_category.exploration]
+en = "Exploration"
+cs = "Průzkum"
+tr = "Keşif"
+pl = "Eksploracja"
+de = "Erkundung"
+hu = "Felfedezés"
+sv = "Utforskning"
+ru = "Исследование"
+fr = "Exploration"
+it = "Esplorazione"
+[instance.content.modpack_category.hardcore]
+en = "Hardcore"
+cs = "Hardcore"
+tr = "Hardcore"
+pl = "Hardcore"
+de = "Hardcore"
+hu = "Hardcore"
+sv = "Hardcore"
+ru = "Хардкор"
+fr = "Hardcore"
+it = "Hardcore"
+[instance.content.modpack_category.horror]
+en = "Horror"
+cs = "Horor"
+tr = "Korku"
+pl = "Horror"
+de = "Horror"
+hu = "Horror"
+sv = "Skräck"
+ru = "Хоррор"
+fr = "Horreur"
+it = "Horror"
+[instance.content.modpack_category.minigame]
+en = "Minigames"
+cs = "Minihry"
+tr = "Mini oyunlar"
+pl = "Minigry"
+de = "Minispiele"
+hu = "Minijátékok"
+sv = "Minispel"
+ru = "Мини-игры"
+fr = "Mini-jeux"
+it = "Minigiochi"
 [instance.content.sort]
 en = "Sort by"
 cs = "Řadit podle"
@@ -3420,40 +3496,40 @@ fr = "Trier par"
 it = "Ordina per"
 [instance.content.downloads.b]
 # Billion
-en = "${num: f64}B Downloads"
-cs = "${num: f64} mld. stažení"
-tr = "${num: f64} Mr İndirme"
-pl = "${num: f64} mld pobrań"
-de = "${num: f64}Mrd. Downloads"
-hu = "${num: f64}Mrd letöltés"
-sv = "${num: f64}md Nedladdningar"
-ru = "${num: f64} млрд загрузок"
-fr = "${num: f64} Md téléchargements"
-it = "${num: f64}Mld Download"
+en = "${num: &str}B Downloads"
+cs = "${num: &str} mld. stažení"
+tr = "${num: &str} Mr İndirme"
+pl = "${num: &str} mld pobrań"
+de = "${num: &str}Mrd. Downloads"
+hu = "${num: &str}Mrd letöltés"
+sv = "${num: &str}md Nedladdningar"
+ru = "${num: &str} млрд загрузок"
+fr = "${num: &str} Md téléchargements"
+it = "${num: &str}Mld Download"
 [instance.content.downloads.m]
 # Million
-en = "${num: f64}M Downloads"
-cs = "${num: f64} mil. stažení"
-tr = "${num: f64} Mn İndirme"
-pl = "${num: f64} mln pobrań"
-de = "${num: f64}Mil. Downloads"
-hu = "${num: f64}M letöltés"
-sv = "${num: f64}mn Nedladdningar"
-ru = "${num: f64} млн загрузок"
-fr = "${num: f64} millions de téléchargements"
-it = "${num: f64}M Download"
+en = "${num: &str}M Downloads"
+cs = "${num: &str} mil. stažení"
+tr = "${num: &str} Mn İndirme"
+pl = "${num: &str} mln pobrań"
+de = "${num: &str}Mil. Downloads"
+hu = "${num: &str}M letöltés"
+sv = "${num: &str}mn Nedladdningar"
+ru = "${num: &str} млн загрузок"
+fr = "${num: &str} millions de téléchargements"
+it = "${num: &str}M Download"
 [instance.content.downloads.k]
 # Thousand
-en = "${num: f64}K Downloads"
-cs = "${num: f64} tis. stažení"
-tr = "${num: f64} B İndirme"
-pl = "${num: f64} tyś. pobrań"
-de = "${num: f64}Tsd. Downloads"
-hu = "${num: f64}E letöltés"
-sv = "${num: f64}k Nedladdningar"
-ru = "${num: f64} тыс. загрузок"
-fr = "${num: f64} k téléchargements"
-it = "${num: f64}K Download"
+en = "${num: &str}K Downloads"
+cs = "${num: &str} tis. stažení"
+tr = "${num: &str} B İndirme"
+pl = "${num: &str} tyś. pobrań"
+de = "${num: &str}Tsd. Downloads"
+hu = "${num: &str}E letöltés"
+sv = "${num: &str}k Nedladdningar"
+ru = "${num: &str} тыс. загрузок"
+fr = "${num: &str} k téléchargements"
+it = "${num: &str}K Download"
 [instance.content.downloads.n]
 en = "${num: u64} Downloads"
 cs = "${num: u64} stažení"
@@ -3609,16 +3685,16 @@ ru = "Добавить с Modrinth"
 fr = "Ajouter depuis Modrinth"
 it = "Aggiungi da Modrinth"
 [instance.content.install.from_curseforge]
-en = "Add from Curseforge"
+en = "Add from CurseForge"
 cs = "Přidat z CurseForge"
 tr = "CurseForge'dan Ekle"
 pl = "Dodaj z CurseForge"
 de = "Aus CurseForge hinzufügen"
-hu = "Hozzáadás Curseforgeról"
-sv = "Lägg till från Curseforge"
+hu = "Hozzáadás CurseForgeról"
+sv = "Lägg till från CurseForge"
 ru = "Добавить с CurseForge"
-fr = "Ajouter depuis Curseforge"
-it = "Aggiungi da Curseforge"
+fr = "Ajouter depuis CurseForge"
+it = "Aggiungi da CurseForge"
 [instance.content.install.from_file]
 en = "Add from file"
 cs = "Přidat ze souboru"
@@ -5623,25 +5699,25 @@ ru = "Импорт из ${launcher: &str}"
 fr = "Importer depuis ${launcher: &str}"
 it = "Importa da ${launcher: &str}"
 [import.from.modrinth]
-en = "Import Modrinth Pack (.mrpack)"
-cs = "Importovat Modrinth pack (.mrpack)"
-tr = "Modrinth Paketini İçe Aktar (.mrpack)"
-pl = "Importuj paczkę Modrinth (.mrpack)"
-de = "Modrinth Pack (.mrpack) importieren"
-hu = "Modrinth csomag importálása (.mrpack)"
-ru = "Импорт сборки Modrinth (.mrpack)"
-fr = "Importer un pack Modrinth (.mrpack)"
-it = "Importa pacchetto Modrinth (.mrpack)"
+en = "Import Modpack (.mrpack, .zip)"
+cs = "Importovat modpack (.mrpack, .zip)"
+tr = "Mod Paketini İçe Aktar (.mrpack, .zip)"
+pl = "Importuj paczkę modów (.mrpack, .zip)"
+de = "Modpack importieren (.mrpack, .zip)"
+hu = "Modcsomag importálása (.mrpack, .zip)"
+ru = "Импорт сборки (.mrpack, .zip)"
+fr = "Importer un modpack (.mrpack, .zip)"
+it = "Importa modpack (.mrpack, .zip)"
 [import.from.modrinth.select]
-en = "Select Modrinth Pack"
-cs = "Vybrat Modrinth pack"
-tr = "Modrinth Paketi Seç"
-pl = "Wybierz paczkę Modrinth"
-de = "Wähle Modrinth-Pack aus"
-hu = "Válassz Modrinth csomagot"
-ru = "Выбрать сборку Modrinth"
-fr = "Sélectionner le pack Modrinth"
-it = "Seleziona pacchetto Modrinth"
+en = "Select Modpack"
+cs = "Vybrat modpack"
+tr = "Mod Paketi Seç"
+pl = "Wybierz paczkę modów"
+de = "Modpack auswählen"
+hu = "Válassz modcsomagot"
+ru = "Выбрать сборку"
+fr = "Sélectionner le modpack"
+it = "Seleziona modpack"
 [import.from.label]
 en = "Import From ${launcher: &str}"
 cs = "Importovat z ${launcher: &str}"
@@ -5817,17 +5893,49 @@ cs = "Hra"
 en = "Mods"
 cs = "Mody"
 
-[sidebar.modpacks]
-en = "Modpacks"
-cs = "Modpacky"
+[modpacks.add]
+en = "Add modpack"
+cs = "Přidat modpack"
+
+[modpacks.browse]
+en = "Browse modpacks"
+cs = "Procházet modpacky"
+
+[modpacks.create]
+en = "Create custom"
+cs = "Vytvořit vlastní"
+
+[modpacks.create_desc]
+en = "Start with an empty instance and choose the mods yourself"
+cs = "Začni s prázdnou instancí a mody si vyber podle sebe"
+
+[modpacks.modrinth_desc]
+en = "Browse and install modpacks from Modrinth"
+cs = "Procházej a instaluj modpacky z Modrinthu"
+
+[modpacks.curseforge_desc]
+en = "Browse and install modpacks from CurseForge"
+cs = "Procházej a instaluj modpacky z CurseForge"
+
+[modpacks.mine]
+en = "My modpacks"
+cs = "Moje modpacky"
+
+[modpacks.empty]
+en = "No modpacks yet"
+cs = "Zatím tu nemáš žádný modpack"
+
+[modpacks.empty_desc]
+en = "Pick a finished one or build your own. To list an instance you already have, turn on Modpack in its settings."
+cs = "Vyber si hotový, nebo si poskládej vlastní. Instanci, kterou už máš, sem přidáš přepínačem Modpack v jejím nastavení."
+
+[sidebar.modded]
+en = "Modded"
+cs = "Modded"
 
 [sidebar.wip]
 en = "WIP"
 cs = "WIP"
-
-[sidebar.sync]
-en = "Sync"
-cs = "Synchronizace"
 
 [sidebar.wardrobe]
 en = "Wardrobe"
@@ -5836,10 +5944,6 @@ cs = "Šatník"
 [sidebar.discover]
 en = "Discover"
 cs = "Objevovat"
-
-[sidebar.tools]
-en = "Tools"
-cs = "Nástroje"
 
 [instance.last_played]
 en = "Last played"
@@ -6000,6 +6104,10 @@ cs = "Otevřít crash report"
 [quickplay.crash.dismiss]
 en = "Dismiss"
 cs = "Zavřít"
+
+[instance.group.move_to]
+en = "Move to group"
+cs = "Přesunout do skupiny"
 
 [instance.cover.choose]
 en = "Choose cover"
@@ -6228,6 +6336,14 @@ cs = "Spouštět instanci vždy pod konkrétním účtem"
 [instance.settings_page.account_default]
 en = "Current account"
 cs = "Aktuální účet"
+
+[instance.settings_page.modpack]
+en = "Modpack"
+cs = "Modpack"
+
+[instance.settings_page.modpack_desc]
+en = "Show this instance on the Modded page"
+cs = "Ukazovat tuto instanci na stránce Modded"
 
 [instance.settings_page.sync]
 en = "Sync files"
@@ -6555,3 +6671,107 @@ sv = "Den här världen tillhör ett annat konto. Logga in på det kontot i Bedr
 ru = "Этот мир принадлежит другому аккаунту. Чтобы играть в нём, войдите в тот аккаунт в Bedrock."
 fr = "Ce monde appartient à un autre compte. Connectez-vous à ce compte dans Bedrock pour y jouer."
 it = "Questo mondo appartiene a un altro account. Accedi con quell'account in Bedrock per giocarci."
+
+[notifications.preparing]
+en = "Preparing…"
+cs = "Připravuji…"
+tr = "Hazırlanıyor…"
+pl = "Przygotowywanie…"
+de = "Wird vorbereitet…"
+hu = "Előkészítés…"
+sv = "Förbereder…"
+ru = "Подготовка…"
+fr = "Préparation…"
+it = "Preparazione…"
+
+[instance.content.search.datapack]
+en = "Search datapacks..."
+cs = "Hledat datapacky…"
+
+[sidebar.resource_packs]
+en = "Resource Packs"
+cs = "Resource packy"
+
+[sidebar.datapacks]
+en = "Datapacks"
+cs = "Datapacky"
+
+[sidebar.shaders]
+en = "Shaders"
+cs = "Shadery"
+
+[store.only_version]
+en = "Only for ${version: &str}"
+cs = "Jen pro ${version: &str}"
+
+[store.section.gameplay]
+en = "Gameplay"
+cs = "Hratelnost"
+
+[store.section.world]
+en = "World and building"
+cs = "Svět a stavění"
+
+[store.section.tools]
+en = "Performance and tools"
+cs = "Výkon a nástroje"
+
+[store.section.style]
+en = "Style"
+cs = "Styl"
+
+[store.section.resolution]
+en = "Resolution"
+cs = "Rozlišení"
+
+[store.section.contents]
+en = "What it changes"
+cs = "Co mění"
+
+[store.section.performance]
+en = "Performance impact"
+cs = "Náročnost"
+
+[store.section.effects]
+en = "Effects"
+cs = "Efekty"
+
+[store.category.maps]
+en = "Maps and Information"
+cs = "Mapy a informace"
+
+[store.category.medieval]
+en = "Medieval"
+cs = "Středověk"
+
+[store.category.modern]
+en = "Modern"
+cs = "Moderní"
+
+[store.category.animated]
+en = "Animated"
+cs = "Animované"
+
+[datapack.world]
+en = "World"
+cs = "Svět"
+
+[datapack.select_world]
+en = "Select a world"
+cs = "Vyber svět"
+
+[datapack.no_worlds]
+en = "This instance has no worlds yet. A datapack goes into a world, so create one in the game first."
+cs = "Tahle instance ještě nemá žádný svět. Datapack se vkládá do světa, takže ho nejdřív vytvoř ve hře."
+
+[datapack.dependencies]
+en = "This datapack needs other projects. The launcher does not install them, see the project page."
+cs = "Tenhle datapack potřebuje další projekty. Launcher je nenainstaluje, najdeš je na stránce projektu."
+
+[datapack.no_compatible_instance]
+en = "None of your instances has a Minecraft version this datapack supports. The newest supported one is ${version: &str}."
+cs = "Žádná tvoje instance nemá verzi Minecraftu, kterou tenhle datapack podporuje. Nejnovější podporovaná je ${version: &str}."
+
+[datapack.no_instances]
+en = "A datapack goes into a world of an existing instance. Create an instance first."
+cs = "Datapack se vkládá do světa v existující instanci. Nejdřív si nějakou vytvoř."

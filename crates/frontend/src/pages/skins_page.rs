@@ -4,12 +4,13 @@ use bridge::{message::{AccountCapesResult, AccountSkinResult, MessageToBackend, 
 use futures::FutureExt;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, Disableable, Icon, Sizable, tooltip::Tooltip, button::{Button, ButtonVariants}, h_flex, input::{Input, InputState}, notification::NotificationType, popover::Popover, scroll::ScrollableElement, skeleton::Skeleton, spinner::Spinner, v_flex}
+    ActiveTheme, Disableable, Icon, Sizable, tooltip::Tooltip, button::{Button, ButtonVariants}, h_flex, input::{Input, InputState}, notification::NotificationType, scroll::ScrollableElement, skeleton::Skeleton, spinner::Spinner, v_flex}
 ;
 use once_cell::sync::Lazy;
 use rustc_hash::FxHashMap;
 use schema::{minecraft_profile::{SkinState, SkinVariant}, unique_bytes::UniqueBytes};
 use uuid::Uuid;
+use crate::component::fluid_menu::{Align, FluidMenu, Placement};
 use crate::{
     component::{player_model_widget::PlayerModelWidget, shrinking_text::ShrinkingText}, data_asset_loader::DataAssetLoader, entity::{DataEntities, account::AccountExt}, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::page::Page, component::section::section_header, png_render_cache::ImageTransformation, skin_thumbnail_cache::SkinThumbnailCache, skin_renderer::determine_skin_variant,
 };
@@ -26,9 +27,9 @@ pub struct SkinsPage {
     active_cape: Option<(Uuid, Arc<str>)>,
     pending_apply_cape: bool,
     player_model_widget: Entity<PlayerModelWidget>,
-    skin_download_popover_open: bool,
     skin_download_input: Entity<InputState>,
-    copy_skin_popover_open: bool,
+    /// Both popups that add a skin by name or address, so one flows into the other
+    add_menu: FluidMenu,
     copy_skin_input: Entity<InputState>,
     add_from_file_task: Task<()>,
     data: DataEntities,
@@ -38,6 +39,59 @@ pub struct SkinsPage {
 pub(crate) static DEFAULT_SKIN: Lazy<UniqueBytes> = Lazy::new(|| UniqueBytes::new(include_bytes!("../../../../assets/images/default_skin.png")));
 
 impl SkinsPage {
+    fn render_add_menu(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        const FROM_PLAYER: usize = 0;
+        const FROM_URL: usize = 1;
+
+        let page = cx.entity();
+        let layer = self.add_menu.layer(Placement::new(Align::Start).width(px(400.)), window, cx, |key, window, _| {
+            let (input, confirm) = if key == FROM_PLAYER {
+                (&self.copy_skin_input, Button::new("copy-skin-confirm").label(t::skins::copy())
+                    .on_click(window.listener_for(&page, |page, _, window, cx| {
+                        let username: Arc<str> = page.copy_skin_input.read(cx).value().into();
+                        if !username.trim().is_empty() {
+                            page.data.backend_handle.send(MessageToBackend::CopyPlayerSkin { username });
+                        }
+                        page.add_menu.close(window, cx);
+                    })))
+            } else {
+                (&self.skin_download_input, Button::new("download-skin").label(t::skins::download())
+                    .on_click(window.listener_for(&page, |page, _, window, cx| {
+                        let url: Arc<str> = page.skin_download_input.read(cx).value().into();
+                        page.data.backend_handle.send(MessageToBackend::AddToSkinLibrary {
+                            source: UrlOrFile::Url { url }
+                        });
+                        page.add_menu.close(window, cx);
+                    })))
+            };
+            h_flex()
+                .p_3()
+                .gap_2()
+                .child(div().flex_1().min_w_0().child(Input::new(input)))
+                .child(confirm.primary())
+                .into_any_element()
+        });
+
+        let trigger = |key: usize, button: Button, input: &Entity<InputState>| {
+            let (menu, input) = (self.add_menu.clone(), input.clone());
+            self.add_menu.trigger(key, button.primary().small().compact().on_click(move |_, window, cx| {
+                menu.toggle(key, window, cx);
+                if menu.is_showing(key) {
+                    input.update(cx, |input, cx| input.focus(window, cx));
+                }
+            }))
+        };
+        h_flex()
+            .relative()
+            .gap_3()
+            .child(self.add_menu.tab())
+            .child(trigger(FROM_PLAYER,
+                Button::new("copy-skin").label(t::skins::copy_from_player()).icon(UnluckyIcon::Download), &self.copy_skin_input))
+            .child(trigger(FROM_URL,
+                Button::new("add-url").label(t::skins::add_from_url()).icon(UnluckyIcon::Link), &self.skin_download_input))
+            .children(layer)
+    }
+
     pub fn new(data: &DataEntities, window: &mut Window, cx: &mut App) -> Self {
         Self {
             account_skins: FxHashMap::default(),
@@ -50,9 +104,8 @@ impl SkinsPage {
             active_cape: None,
             pending_apply_cape: false,
             player_model_widget: cx.new(|cx| PlayerModelWidget::new(cx, DEFAULT_SKIN.clone())),
-            skin_download_popover_open: false,
             skin_download_input: cx.new(|cx| InputState::new(window, cx)),
-            copy_skin_popover_open: false,
+            add_menu: FluidMenu::default(),
             copy_skin_input: cx.new(|cx| InputState::new(window, cx)),
             add_from_file_task: Task::ready(()),
             data: data.clone(),
@@ -192,7 +245,7 @@ impl Render for SkinsPage {
             }
         }
 
-        let split = window.viewport_size().width >= px(1080.);
+        let split = window.viewport_size().width >= px(1130.);
         let mut cape_column = None;
         let mut library = v_flex().w_full().text_xl().items_start();
 
@@ -443,6 +496,7 @@ impl Render for SkinsPage {
         });
         let skins = active_skin.iter().chain(skin_library_iter).enumerate();
 
+        let add_menu = self.render_add_menu(window, cx);
         library = library
             .child(h_flex()
                 .flex_wrap()
@@ -491,72 +545,7 @@ impl Render for SkinsPage {
                             page.add_from_file_task = add_from_file_task;
                         })
                     }))
-                .child(Popover::new("copy-skin-popover")
-                    .trigger(Button::new("copy-skin").label(t::skins::copy_from_player()).icon(UnluckyIcon::Download).primary().small().compact())
-                    .gap_2()
-                    .w_full()
-                    .items_start()
-                    .child(Input::new(&self.copy_skin_input).w_128())
-                    .open(self.copy_skin_popover_open)
-                    .on_open_change({
-                        let copy_skin_input = self.copy_skin_input.clone();
-                        cx.listener(move |page, open, window, cx| {
-                            if *open {
-                                copy_skin_input.update(cx, |input, cx| {
-                                    input.focus(window, cx);
-                                });
-                            }
-                            page.copy_skin_popover_open = *open;
-                        })
-                    })
-                    .child(Button::new("copy-skin-confirm")
-                        .label(t::skins::copy())
-                        .primary()
-                        .on_click({
-                            cx.listener(move |page, _, _, cx| {
-                                let value = page.copy_skin_input.read(cx).value();
-                                let username: Arc<str> = value.into();
-                                if !username.trim().is_empty() {
-                                    page.data.backend_handle.send(MessageToBackend::CopyPlayerSkin {
-                                        username,
-                                    });
-                                }
-                                page.copy_skin_popover_open = false;
-                                cx.notify();
-                            })
-                        })))
-                .child(Popover::new("add-url-popover")
-                    .trigger(Button::new("add-url").label(t::skins::add_from_url()).icon(UnluckyIcon::Link).primary().small().compact())
-                    .gap_2()
-                    .w_full()
-                    .items_start()
-                    .child(Input::new(&self.skin_download_input).w_128())
-                    .open(self.skin_download_popover_open)
-                    .on_open_change({
-                        let skin_download_input = self.skin_download_input.clone();
-                        cx.listener(move |page, open, window, cx| {
-                            if *open {
-                                skin_download_input.update(cx, |input, cx| {
-                                    input.focus(window, cx);
-                                });
-                            }
-                            page.skin_download_popover_open = *open;
-                        })
-                    })
-                    .child(Button::new("download-skin")
-                        .label(t::skins::download())
-                        .primary()
-                        .on_click({
-                            cx.listener(move |page, _, _, cx| {
-                                let value = page.skin_download_input.read(cx).value();
-                                let value: Arc<str> = value.into();
-                                page.data.backend_handle.send(MessageToBackend::AddToSkinLibrary {
-                                    source: UrlOrFile::Url { url: value }
-                                });
-                                page.skin_download_popover_open = false;
-                                cx.notify();
-                            })
-                        })))
+                .child(add_menu)
                 .child(Button::new("open-folder")
                     .label(t::skins::open_folder())
                     .icon(UnluckyIcon::FolderOpen)
@@ -718,11 +707,12 @@ impl Render for SkinsPage {
                 .border_color(border)
                 .child(div().text_sm().child(controls))
                 .child(self.player_model_widget.clone()))
+            // 440px fits four capes and 316px fits two skins, both with room for the scrollbar
             .when_some(cape_column, |row, capes| {
-                row.child(div().flex_1().min_w_0().h_full()
+                row.child(div().flex_grow_0().flex_shrink(1.).flex_basis(px(440.)).min_w(px(224.)).h_full()
                     .child(v_flex().size_full().overflow_y_scrollbar().id("cape-scroll").child(capes)))
             })
-            .child(div().flex_1().min_w_0().h_full().child(v_flex().size_full()
+            .child(div().flex_1().min_w(if split { px(316.) } else { px(0.) }).h_full().child(v_flex().size_full()
                 .overflow_y_scrollbar().id("skin-scroll")
                 .child(library.flex_none())
                 .drag_over(|style, _: &ExternalPaths, _, cx| {

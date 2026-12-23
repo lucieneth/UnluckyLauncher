@@ -4,8 +4,9 @@ use bridge::{
     handle::BackendHandle, instance::InstanceID, message::{LogFiles, MessageToBackend}
 };
 use gpui::{prelude::*, *};
+use crate::component::select::{Select, SelectEvent, SelectState};
 use gpui_component::{
-    button::Button, h_flex, select::{Select, SelectEvent, SelectState}, spinner::Spinner, v_flex, ActiveTheme as _, Sizable
+    button::Button, h_flex, spinner::Spinner, v_flex, ActiveTheme as _, Sizable
 };
 
 use crate::{component::{named_dropdown::{DropdownName, NamedDropdown, NamedDropdownItem}, readonly_text_field::{ReadonlyTextField, ReadonlyTextFieldWithControls}}, entity::instance::InstanceEntry, icon::UnluckyIcon, root};

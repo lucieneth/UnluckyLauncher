@@ -4,16 +4,17 @@ use bridge::{
     handle::BackendHandle, install::{ContentDownload, ContentInstall, ContentInstallFile, ContentInstallPath, InstallTarget}, instance::{ContentFolder, ContentUpdateStatus, InstanceContentSummary, InstanceID}, safe_path::SafePath
 };
 use gpui::{prelude::*, *};
+use crate::component::select::{Select, SelectEvent, SelectState};
 use gpui_component::{
-    ActiveTheme as _, Icon, IndexPath, Sizable, Theme, button::{Button, ButtonVariants, DropdownButton}, h_flex, input::SelectAll, list::ListState, menu::PopupMenuItem, notification::NotificationType, select::{Select, SelectEvent, SelectState}, switch::Switch, v_flex
+    ActiveTheme as _, Icon, IndexPath, Sizable, Theme, button::{Button, ButtonVariants}, h_flex, input::SelectAll, list::ListState, notification::NotificationType, switch::Switch, v_flex
 };
 use parking_lot::Mutex;
 use rustc_hash::FxHashSet;
-use schema::{content::{ContentInstallReason, ContentSource}, curseforge::CurseforgeClassId, loader::Loader, modrinth::ModrinthProjectType};
+use schema::{content::{ContentInstallReason, ContentSource}, loader::Loader};
 use ustr::Ustr;
 
 use crate::icon::UnluckyIcon;
-use crate::{component::{card_row::card_list, content_list::ContentListDelegate, named_dropdown::{NamedDropdown, NamedDropdownItem}}, entity::{DataEntities, instance::{ContentStates, InstanceEntry}}, interface_config::{InstanceContentSortKey, InterfaceConfig, PreferredAddContentSource}, root, ui::PageType};
+use crate::{component::{card_row::card_list, fluid_menu::{Align, FluidPopover, MenuRow, Placement, menu_rows}, content_list::ContentListDelegate, named_dropdown::{NamedDropdown, NamedDropdownItem}}, entity::{DataEntities, instance::{ContentStates, InstanceEntry}}, interface_config::{InstanceContentSortKey, InterfaceConfig, PreferredAddContentSource}, pages::store_page::StoreKind, root, ui::PageType};
 
 pub struct InstanceContentSubpage {
     content_type: ContentType,
@@ -65,19 +66,11 @@ impl ContentType {
         }
     }
 
-    fn modrinth_project_type(self) -> ModrinthProjectType {
+    fn store_kind(self) -> StoreKind {
         match self {
-            ContentType::Mods => ModrinthProjectType::Mod,
-            ContentType::ResourcePacks => ModrinthProjectType::Resourcepack,
-            ContentType::Shaders => ModrinthProjectType::Shader,
-        }
-    }
-
-    fn curseforge_class_id(self) -> CurseforgeClassId {
-        match self {
-            ContentType::Mods => CurseforgeClassId::Mod,
-            ContentType::ResourcePacks => CurseforgeClassId::Resourcepack,
-            ContentType::Shaders => CurseforgeClassId::Shader,
+            ContentType::Mods => StoreKind::Mod,
+            ContentType::ResourcePacks => StoreKind::Resourcepack,
+            ContentType::Shaders => StoreKind::Shader,
         }
     }
 
@@ -348,9 +341,9 @@ impl Render for InstanceContentSubpage {
                         })
                     }))
             })
-            .child(DropdownButton::new("addcontent")
-                .primary()
-                .button(match source {
+            .child(h_flex()
+                .gap_1()
+                .child(match source {
                     PreferredAddContentSource::Modrinth => {
                         Button::new("addmr")
                             .label(t::instance::content::install::from_modrinth())
@@ -366,22 +359,24 @@ impl Render for InstanceContentSubpage {
                             .label(t::instance::content::install::from_file())
                             .on_click(cx.listener(InstanceContentSubpage::add_from_file))
                     },
-                })
-                .dropdown_menu(move |this, window, _| {
-                    let mr = PopupMenuItem::new(t::instance::content::install::from_modrinth())
-                            .on_click(window.listener_for(&self_entity, InstanceContentSubpage::add_from_modrinth));
-                    let cf = PopupMenuItem::new(t::instance::content::install::from_curseforge())
-                            .on_click(window.listener_for(&self_entity, InstanceContentSubpage::add_from_curseforge));
-                    let file = PopupMenuItem::new(t::instance::content::install::from_file())
-                            .on_click(window.listener_for(&self_entity, InstanceContentSubpage::add_from_file));
-
-                    let menu = this.item(mr).item(cf).item(file);
-                    if !is_mods {
-                        return menu;
-                    }
-                    menu.item(PopupMenuItem::new(t::instance::content::install::unlucky_client())
-                        .on_click(window.listener_for(&self_entity, InstanceContentSubpage::add_unlucky_client)))
-                }));
+                }.primary())
+                .child(FluidPopover::new("addcontent", Placement::new(Align::End),
+                    |menu, _, _| Button::new("addcontent-more").primary().icon(UnluckyIcon::ChevronDown).on_click(menu.on_click()),
+                    move |menu, window, cx| {
+                        let mut rows = vec![
+                            MenuRow::new(t::instance::content::install::from_modrinth(),
+                                window.listener_for(&self_entity, InstanceContentSubpage::add_from_modrinth)),
+                            MenuRow::new(t::instance::content::install::from_curseforge(),
+                                window.listener_for(&self_entity, InstanceContentSubpage::add_from_curseforge)),
+                            MenuRow::new(t::instance::content::install::from_file(),
+                                window.listener_for(&self_entity, InstanceContentSubpage::add_from_file)),
+                        ];
+                        if is_mods {
+                            rows.push(MenuRow::new(t::instance::content::install::unlucky_client(),
+                                window.listener_for(&self_entity, InstanceContentSubpage::add_unlucky_client)));
+                        }
+                        menu_rows(menu, rows, cx)
+                    })));
 
         let filter_bar_controls = h_flex()
             .cursor_default()
@@ -484,22 +479,23 @@ impl Render for InstanceContentSubpage {
 
 impl InstanceContentSubpage {
     fn add_from_modrinth(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<'_, InstanceContentSubpage>) {
-        let config = InterfaceConfig::get_mut(cx);
-        config.modrinth_page_project_type = self.content_type.modrinth_project_type();
-        config.preferred_add_content_source = PreferredAddContentSource::Modrinth;
-
-        let path = &[PageType::Instances, PageType::InstancePage { name: self.instance_name.clone() }];
-        let page = crate::ui::PageType::Modrinth { installing_for: Some(self.instance_name.clone()) };
-        root::switch_page(page, path, window, cx);
+        self.open_store(PreferredAddContentSource::Modrinth, window, cx);
     }
 
     fn add_from_curseforge(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<'_, InstanceContentSubpage>) {
+        self.open_store(PreferredAddContentSource::CurseForge, window, cx);
+    }
+
+    fn open_store(&self, source: PreferredAddContentSource, window: &mut Window, cx: &mut Context<Self>) {
         let config = InterfaceConfig::get_mut(cx);
-        config.curseforge_page_class_id = self.content_type.curseforge_class_id();
-        config.preferred_add_content_source = PreferredAddContentSource::CurseForge;
+        config.store_source_curseforge = source == PreferredAddContentSource::CurseForge;
+        config.preferred_add_content_source = source;
 
         let path = &[PageType::Instances, PageType::InstancePage { name: self.instance_name.clone() }];
-        let page = crate::ui::PageType::Curseforge { installing_for: Some(self.instance_name.clone()) };
+        let page = PageType::Store {
+            kind: self.content_type.store_kind(),
+            installing_for: Some(self.instance_name.clone()),
+        };
         root::switch_page(page, path, window, cx);
     }
 

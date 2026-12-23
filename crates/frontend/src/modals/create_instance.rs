@@ -2,12 +2,13 @@ use std::sync::Arc;
 
 use bridge::{handle::BackendHandle, message::{EmbeddedOrRaw, MessageToBackend}};
 use gpui::{prelude::*, *};
+use crate::component::select::{Select, SelectState};
 use gpui_component::{
-    ActiveTheme, Icon, Selectable, WindowExt, alert::Alert, button::{Button, ButtonGroup, ButtonVariants}, checkbox::Checkbox, dialog::Dialog, h_flex, input::{Input, InputEvent, InputState}, select::{Select, SelectState}, skeleton::Skeleton, v_flex
+    ActiveTheme, Icon, Selectable, WindowExt, alert::Alert, button::{Button, ButtonGroup, ButtonVariants}, checkbox::Checkbox, dialog::Dialog, h_flex, input::{Input, InputEvent, InputState}, skeleton::Skeleton, v_flex
 };
 use schema::{loader::Loader, version_manifest::{MinecraftVersionManifest, MinecraftVersionType}};
 
-use crate::{entity::{instance::InstanceEntries, metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult, FrontendMetadataState}}, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::instances_page::VersionList, png_render_cache};
+use crate::{entity::{DataEntities, instance::InstanceEntries, metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult, FrontendMetadataState}}, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::instances_page::VersionList, png_render_cache};
 
 struct CreateInstanceModalState {
     metadata: Entity<FrontendMetadata>,
@@ -23,13 +24,19 @@ struct CreateInstanceModalState {
     original_fallback_name: SharedString,
     unique_fallback_name: SharedString,
     icon: Option<EmbeddedOrRaw>,
+    /// The new instance goes to the modpacks page
+    is_modpack: bool,
     _versions_updated_subscription: Subscription,
     _name_input_subscription: Subscription,
     _version_selected_subscription: Subscription,
 }
 
 impl CreateInstanceModalState {
-    pub fn new(metadata: Entity<FrontendMetadata>, instances: Entity<InstanceEntries>, backend_handle: BackendHandle, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn title(&self) -> &'static str {
+        if self.is_modpack { t::modpacks::create() } else { t::instance::create() }
+    }
+
+    pub fn new(metadata: Entity<FrontendMetadata>, instances: Entity<InstanceEntries>, backend_handle: BackendHandle, is_modpack: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let instance_names: Arc<[SharedString]> =
             instances.read(cx).entries.iter().map(|(_, v)| v.read(cx).name.clone()).collect();
 
@@ -81,6 +88,7 @@ impl CreateInstanceModalState {
             original_fallback_name: Default::default(),
             unique_fallback_name: Default::default(),
             icon: None,
+            is_modpack,
             _versions_updated_subscription,
             _name_input_subscription,
             _version_selected_subscription,
@@ -212,7 +220,7 @@ impl CreateInstanceModalState {
                     }));
 
             return modal
-                .title(t::instance::create())
+                .title(self.title())
                 .child(v_flex().gap_3().child(error_widget).child(reload_button))
                 .footer(Button::new("ok").label(t::common::ok()).on_click(|_, window, cx| window.close_dialog(cx)));
         }
@@ -312,7 +320,7 @@ impl CreateInstanceModalState {
         let name_is_invalid = self.name_invalid;
         modal
             .overlay_closable(false)
-            .title(t::instance::create())
+            .title(self.title())
             .child(content)
             .when(name_is_invalid, |modal| {
                 modal.footer(h_flex().gap_2().w_full()
@@ -343,6 +351,7 @@ impl CreateInstanceModalState {
                                 version: selected_version.as_str().into(),
                                 loader: this.selected_loader,
                                 icon: this.icon.clone(),
+                                is_modpack: this.is_modpack,
                             });
                             window.close_dialog(cx);
                         }))))
@@ -357,8 +366,24 @@ pub fn open_create_instance(
     window: &mut Window,
     cx: &mut App,
 ) {
+    open(metadata, instances, backend_handle, false, window, cx);
+}
+
+/// An empty instance to build a modpack in
+pub fn open_create_modpack(data: &DataEntities, window: &mut Window, cx: &mut App) {
+    open(data.metadata.clone(), data.instances.clone(), data.backend_handle.clone(), true, window, cx);
+}
+
+fn open(
+    metadata: Entity<FrontendMetadata>,
+    instances: Entity<InstanceEntries>,
+    backend_handle: BackendHandle,
+    is_modpack: bool,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let state = cx.new(|cx| {
-        CreateInstanceModalState::new(metadata, instances, backend_handle, window, cx)
+        CreateInstanceModalState::new(metadata, instances, backend_handle, is_modpack, window, cx)
     });
 
     window.open_dialog(cx, move |modal, window, cx| {

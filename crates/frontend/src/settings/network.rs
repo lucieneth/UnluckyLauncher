@@ -2,7 +2,8 @@ use std::rc::Rc;
 
 use bridge::message::MessageToBackend;
 use gpui::*;
-use gpui_component::{ActiveTheme, FocusableExt, input::{Input, InputEvent, InputState, NumberInput}, select::{Select, SelectEvent, SelectState}, switch::Switch};
+use crate::component::select::{Select, SelectEvent, SelectState};
+use gpui_component::{ActiveTheme, FocusableExt, input::{Input, InputEvent, InputState, NumberInput}, switch::Switch};
 use schema::backend_config::ProxyProtocol;
 
 use crate::{component::named_dropdown::{DropdownName, NamedDropdown, NamedDropdownItem}, settings::{SettingGroup, SettingItem, SettingItemWidget, SettingPage}};

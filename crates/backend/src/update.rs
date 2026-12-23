@@ -213,7 +213,7 @@ async fn install_update_inner(http_client: reqwest::Client, dirs: &LauncherDirec
 
     verify_signature(&bytes, pubkey, &update.exe.sig)?;
 
-    match update.install_type {
+    let restart_marker = match update.install_type {
         UpdateInstallType::AppImage(appimage) => {
             let Some(filename) = appimage.file_name() else {
                 return Err("Appimage path has no filename".into());
@@ -224,7 +224,7 @@ async fn install_update_inner(http_client: reqwest::Client, dirs: &LauncherDirec
             let new_filename = replace_os_str(filename, &format!("-{}", &update.old_version), "");
             let new_appimage = appimage.with_file_name(new_filename);
 
-            replace_exe(appimage, new_appimage, &bytes, dirs)?;
+            replace_exe(appimage, new_appimage, &bytes, dirs)?
         },
         UpdateInstallType::Executable => {
             let Ok(current_exe) = std::env::current_exe() else {
@@ -240,7 +240,7 @@ async fn install_update_inner(http_client: reqwest::Client, dirs: &LauncherDirec
             let new_filename = replace_os_str(filename, &format!("-{}", &update.old_version), "");
             let new_exe = current_exe.with_file_name(new_filename);
 
-            replace_exe(current_exe, new_exe, &bytes, dirs)?;
+            replace_exe(current_exe, new_exe, &bytes, dirs)?
         },
         UpdateInstallType::App(current_app_folder) => {
             let mut temp_extract = dirs.temp_dir.join(format!("app_unpack_{}", rand::thread_rng().next_u64()));
@@ -263,10 +263,11 @@ async fn install_update_inner(http_client: reqwest::Client, dirs: &LauncherDirec
             if let Err(err) = result {
                 return Err(err);
             }
+            None
         },
-    }
+    };
 
-    send.send(MessageToFrontend::UpdateInstalled);
+    send.send(MessageToFrontend::UpdateInstalled { restart_marker: restart_marker.map(Arc::from) });
 
     Ok(())
 }
@@ -321,18 +322,21 @@ fn write_new_exe_temp(new_exe: &Path, data: &[u8], dirs: &LauncherDirectories) -
     Ok(new_exe_data)
 }
 
-fn replace_exe(old_exe: PathBuf, new_exe: PathBuf, data: &[u8], dirs: &LauncherDirectories) -> Result<(), String> {
+/// Returns the restart marker, see [`MessageToFrontend::UpdateInstalled`]
+fn replace_exe(old_exe: PathBuf, new_exe: PathBuf, data: &[u8], dirs: &LauncherDirectories) -> Result<Option<PathBuf>, String> {
     let new_exe_temp = write_new_exe_temp(&new_exe, data, dirs)?;
 
     #[cfg(unix)]
     {
         let result = move_new_exe_into(old_exe, new_exe, &new_exe_temp);
         _ = std::fs::remove_file(new_exe_temp);
-        return result;
+        return result.map(|()| None);
     }
     #[cfg(windows)]
     {
-        return launch_update_helper(old_exe, new_exe, &new_exe_temp);
+        let restart_marker = new_exe_temp.with_added_extension("restart");
+        launch_update_helper(old_exe, new_exe, &new_exe_temp, &restart_marker)?;
+        return Ok(Some(restart_marker));
     }
 }
 
@@ -357,13 +361,13 @@ fn try_canonicalize(path: &Path) -> Option<PathBuf> {
 
 // Windows doesn't like replacing currently running executables, so we spawn a powershell script that waits for the program to exit
 #[cfg(windows)]
-fn launch_update_helper(old_exe_path: PathBuf, new_exe_path: PathBuf, new_exe_data: &Path) -> Result<(), String> {
+fn launch_update_helper(old_exe_path: PathBuf, new_exe_path: PathBuf, new_exe_data: &Path, restart_marker: &Path) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
 
     // No window: closing it would silently lose the update
     const CREATE_NO_WINDOW: u32 = 0x08000000;
 
-    let script = update_helper_script(std::process::id(), &old_exe_path, &new_exe_path, new_exe_data);
+    let script = update_helper_script(std::process::id(), &old_exe_path, &new_exe_path, new_exe_data, restart_marker);
     log::info!("Running with powershell.exe: {}", script.to_string_lossy());
 
     let spawned = std::process::Command::new("powershell.exe")
@@ -382,7 +386,7 @@ fn launch_update_helper(old_exe_path: PathBuf, new_exe_path: PathBuf, new_exe_da
 }
 
 #[cfg(windows)]
-fn update_helper_script(pid: u32, old_exe_path: &Path, new_exe_path: &Path, new_exe_data: &Path) -> OsString {
+fn update_helper_script(pid: u32, old_exe_path: &Path, new_exe_path: &Path, new_exe_data: &Path, restart_marker: &Path) -> OsString {
     // Single quoted, so that nothing in a folder name is treated as code
     let push_path = |script: &mut OsString, path: &Path| {
         script.push("'");
@@ -400,7 +404,18 @@ fn update_helper_script(pid: u32, old_exe_path: &Path, new_exe_path: &Path, new_
         script.push("; Remove-Item -ErrorAction SilentlyContinue -Force -LiteralPath ");
         push_path(&mut script, old_exe_path);
     }
-    script.push("; break } catch { Start-Sleep -Milliseconds 500 } }");
+    script.push("; break } catch { Start-Sleep -Milliseconds 500 } }; ");
+
+    // Also when replacing it failed, the user is waiting for the launcher to come back
+    script.push("if (Test-Path -LiteralPath ");
+    push_path(&mut script, restart_marker);
+    script.push(") { Remove-Item -Force -LiteralPath ");
+    push_path(&mut script, restart_marker);
+    script.push("; foreach ($exe in ");
+    push_path(&mut script, new_exe_path);
+    script.push(", ");
+    push_path(&mut script, old_exe_path);
+    script.push(") { if (Test-Path -LiteralPath $exe) { [void][Diagnostics.Process]::Start($exe); break } } }");
     script
 }
 
@@ -662,12 +677,44 @@ mod tests {
         std::fs::write(&data, "updated").unwrap();
 
         // An exited process must not stop the update
-        let script = update_helper_script(u32::MAX - 1, &old, &new, &data);
+        let script = update_helper_script(u32::MAX - 1, &old, &new, &data, &dir.join("restart"));
         let status = std::process::Command::new("powershell.exe").args(["-NoProfile", "-Command"]).arg(script).status().unwrap();
 
         assert!(status.success());
         assert_eq!(std::fs::read_to_string(&new).unwrap(), "updated");
         assert!(!old.exists() && !data.exists());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn helper_restarts_only_when_asked() {
+        for asked in [false, true] {
+            let dir = std::env::temp_dir().join(format!("unlucky restart $x [1] it's {}", rand::thread_rng().next_u64()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let (exe, data, marker) = (dir.join("launcher.cmd"), dir.join("launcher.cmd.1.new"), dir.join("restart"));
+            std::fs::write(&exe, "").unwrap();
+            // Stands in for the new version, and leaves a trace of being started
+            std::fs::write(&data, "@echo started> \"%~dp0started\"").unwrap();
+            if asked {
+                std::fs::write(&marker, "").unwrap();
+            }
+
+            let script = update_helper_script(u32::MAX - 1, &exe, &exe, &data, &marker);
+            let status = std::process::Command::new("powershell.exe").args(["-NoProfile", "-Command"]).arg(script).status().unwrap();
+            assert!(status.success());
+
+            let started = dir.join("started");
+            for _ in 0..if asked { 100 } else { 10 } {
+                if started.exists() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            assert_eq!(started.exists(), asked);
+            assert!(!marker.exists());
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            _ = std::fs::remove_dir_all(&dir);
+        }
     }
 }

@@ -1,13 +1,13 @@
-use std::{collections::BTreeSet, ops::Range, sync::{Arc, atomic::AtomicBool}, time::Duration};
+use std::{ops::Range, sync::Arc, time::Duration};
 
 use bridge::{install::{ContentDownload, ContentInstall, ContentInstallFile, InstallTarget}, instance::{ContentFolder, ContentUpdateStatus, InstanceContentID, InstanceID}, message::MessageToBackend, meta::MetadataRequest, modal_action::ModalAction};
 use enumset::EnumSet;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, Icon, Selectable, Sizable, button::{Button, ButtonGroup, ButtonVariant, ButtonVariants}, checkbox::Checkbox, h_flex, input::{Input, InputEvent, InputState}, notification::NotificationType, scroll::{ScrollableElement, Scrollbar}, skeleton::Skeleton, v_flex
+    button::{Button, ButtonVariant, ButtonVariants}, h_flex, notification::NotificationType, scroll::Scrollbar, skeleton::Skeleton
 };
 use rustc_hash::FxHashMap;
-use schema::{content::{ContentInstallReason, ContentSource}, loader::Loader, modrinth::{
+use schema::{content::{ContentInstallReason, ContentSource}, curseforge::CurseforgeModLoaderType, loader::Loader, modrinth::{
     ModrinthHit, ModrinthProjectType, ModrinthSearchIndex, ModrinthSearchRequest, ModrinthSearchResult, ModrinthSideRequirement
 }};
 use ustr::Ustr;
@@ -16,10 +16,11 @@ use strum::IntoEnumIterator;
 use crate::{
     component::error_alert::ErrorAlert, entity::{
         DataEntities, instance::ContentStates, metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult}
-    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::page::Page, component::section::section_header, ui, format_downloads
+    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::store_page::{ProjectCard, StoreKind, card_rows, category_badges, loader_badges, loading_card}, ui, format_downloads
 };
 
 pub struct ModrinthSearchPage {
+    kind: StoreKind,
     data: DataEntities,
     hits: Vec<ModrinthHit>,
     install_for: Option<InstanceID>,
@@ -28,15 +29,11 @@ pub struct ModrinthSearchPage {
     pending_reload: bool,
     pending_clear: bool,
     total_hits: usize,
-    search_state: Entity<InputState>,
-    _search_input_subscription: Subscription,
     _delayed_clear_task: Task<()>,
     _meta_reload_task: Task<()>,
     filter_loaders: EnumSet<Loader>,
-    filter_categories: BTreeSet<&'static str>,
+    filter_categories: Vec<&'static str>,
     sort_option: ModrinthSearchIndex,
-    show_categories: Arc<AtomicBool>,
-    show_sort_options: Arc<AtomicBool>,
     can_install_latest: bool,
     specific_installed_content_by_project: enum_map::EnumMap<ContentFolder, FxHashMap<Arc<str>, Vec<InstalledContent>>>,
     all_installed_content_by_project: FxHashMap<Arc<str>, Vec<InstalledContent>>,
@@ -118,13 +115,7 @@ pub fn env_display(client_side: ModrinthSideRequirement, server_side: ModrinthSi
 }
 
 impl ModrinthSearchPage {
-    pub fn new(install_for: Option<InstanceID>, data: &DataEntities, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search_state = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder(t::instance::content::search::mod_())
-                .clean_on_escape()
-        });
-
+    pub fn new(kind: StoreKind, install_for: Option<InstanceID>, data: &DataEntities, cx: &mut Context<Self>) -> Self {
         let mut can_install_latest = false;
         let mut specific_installed_content_by_project: enum_map::EnumMap<ContentFolder, FxHashMap<Arc<str>, Vec<InstalledContent>>> = Default::default();
         let mut all_installed_content_by_project: FxHashMap<Arc<str>, Vec<InstalledContent>> = FxHashMap::default();
@@ -138,7 +129,7 @@ impl ModrinthSearchPage {
                 let instance_content = instance.content.clone();
                 let loader = instance.configuration.loader;
                 let minecraft_version = instance.configuration.minecraft_version;
-                can_install_latest = loader != Loader::Vanilla;
+                can_install_latest = kind.can_install_latest() && loader != Loader::Vanilla;
                 filter_version = Some(minecraft_version);
 
                 for content_folder in ContentFolder::iter() {
@@ -197,9 +188,8 @@ impl ModrinthSearchPage {
             }
         }
 
-        let _search_input_subscription = cx.subscribe_in(&search_state, window, Self::on_search_input_event);
-
         let mut page = Self {
+            kind,
             data: data.clone(),
             hits: Vec::new(),
             install_for,
@@ -208,15 +198,11 @@ impl ModrinthSearchPage {
             pending_reload: false,
             pending_clear: false,
             total_hits: 1,
-            search_state,
-            _search_input_subscription,
             _delayed_clear_task: Task::ready(()),
             _meta_reload_task: Task::ready(()),
             filter_loaders: Default::default(),
             filter_categories: Default::default(),
             sort_option: ModrinthSearchIndex::default(),
-            show_categories: Arc::new(AtomicBool::new(false)),
-            show_sort_options: Arc::new(AtomicBool::new(false)),
             can_install_latest,
             specific_installed_content_by_project,
             all_installed_content_by_project,
@@ -230,49 +216,16 @@ impl ModrinthSearchPage {
         page
     }
 
-    fn on_search_input_event(
-        &mut self,
-        state: &Entity<InputState>,
-        event: &InputEvent,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let InputEvent::Change = event else {
-            return;
-        };
-
-        let search = state.read(cx).text().to_string();
-        let search = search.trim();
-
-        if &*self.last_search == search {
+    pub(crate) fn set_search(&mut self, search: Arc<str>, cx: &mut Context<Self>) {
+        if self.last_search == search {
             return;
         }
-
-        let search: Arc<str> = Arc::from(search);
-        self.last_search = search.clone();
+        self.last_search = search;
         self.reload(cx);
+        cx.notify();
     }
 
-    fn set_project_type(&mut self, project_type: ModrinthProjectType, window: &mut Window, cx: &mut Context<Self>) {
-        if InterfaceConfig::get(cx).modrinth_page_project_type == project_type {
-            return;
-        }
-        InterfaceConfig::get_mut(cx).modrinth_page_project_type = project_type;
-        self.filter_categories.clear();
-        self.search_state.update(cx, |state, cx| {
-            let placeholder = match project_type {
-                ModrinthProjectType::Mod => t::instance::content::search::mod_(),
-                ModrinthProjectType::Modpack => t::instance::content::search::modpack(),
-                ModrinthProjectType::Resourcepack => t::instance::content::search::resourcepack(),
-                ModrinthProjectType::Shader => t::instance::content::search::shader(),
-                ModrinthProjectType::Other => t::common::search(),
-            };
-            state.set_placeholder(placeholder, window, cx)
-        });
-        self.reload(cx);
-    }
-
-    fn set_filter_loaders(&mut self, loaders: EnumSet<Loader>, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn set_filter_loaders(&mut self, loaders: EnumSet<Loader>, cx: &mut Context<Self>) {
         if self.filter_loaders == loaders {
             return;
         }
@@ -280,7 +233,8 @@ impl ModrinthSearchPage {
         self.reload(cx);
     }
 
-    fn set_filter_categories(&mut self, categories: BTreeSet<&'static str>, _window: &mut Window, cx: &mut Context<Self>) {
+    /// Only projects with all of the categories are listed
+    pub(crate) fn set_filter_categories(&mut self, categories: Vec<&'static str>, cx: &mut Context<Self>) {
         if self.filter_categories == categories {
             return;
         }
@@ -288,7 +242,7 @@ impl ModrinthSearchPage {
         self.reload(cx);
     }
 
-    fn set_sort_option(&mut self, sort_option: ModrinthSearchIndex, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn set_sort_option(&mut self, sort_option: ModrinthSearchIndex, cx: &mut Context<Self>) {
         if self.sort_option == sort_option {
             return;
         }
@@ -296,7 +250,7 @@ impl ModrinthSearchPage {
         self.reload(cx);
     }
 
-    fn reload(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn reload(&mut self, cx: &mut Context<Self>) {
         if self.loading.is_some() {
             self.pending_reload = true;
             return;
@@ -335,28 +289,20 @@ impl ModrinthSearchPage {
         };
 
         let config = InterfaceConfig::get(cx);
-        let filter_project_type = config.modrinth_page_project_type;
-        let modrinth_filter_version = config.content_filter_version;
-
-        let project_type = match filter_project_type {
-            ModrinthProjectType::Mod | ModrinthProjectType::Other => "mod",
-            ModrinthProjectType::Modpack => "modpack",
-            ModrinthProjectType::Resourcepack => "resourcepack",
-            ModrinthProjectType::Shader => "shader",
-        };
+        let filter_by_version = config.content_filter_version && self.kind.needs_matching_version();
+        let project_type = self.kind.modrinth_project_type().as_str();
 
         let offset = if self.pending_clear { 0 } else { self.hits.len() };
 
         let mut facets = format!("[[\"project_type={}\"]", project_type);
 
-        let is_mod = filter_project_type == ModrinthProjectType::Mod || filter_project_type == ModrinthProjectType::Modpack;
-        if is_mod && let Some(filter_version) = self.filter_version && modrinth_filter_version {
+        if let Some(filter_version) = self.filter_version && filter_by_version {
             facets.push_str(",[\"versions=");
             facets.push_str(&filter_version);
             facets.push_str("\"]");
         }
 
-        if !self.filter_loaders.is_empty() && is_mod {
+        if !self.filter_loaders.is_empty() && self.kind.has_loaders() {
             facets.push_str(",[");
 
             let mut first = true;
@@ -373,21 +319,10 @@ impl ModrinthSearchPage {
             facets.push(']');
         }
 
-        if !self.filter_categories.is_empty() {
-            facets.push_str(",[");
-
-            let mut first = true;
-            for category in &self.filter_categories {
-                if first {
-                    first = false;
-                } else {
-                    facets.push(',');
-                }
-                facets.push_str("\"categories:");
-                facets.push_str(*category);
-                facets.push('"');
-            }
-            facets.push(']');
+        for category in &self.filter_categories {
+            facets.push_str(",[\"categories:");
+            facets.push_str(category);
+            facets.push_str("\"]");
         }
 
         facets.push(']');
@@ -476,8 +411,18 @@ impl ModrinthSearchPage {
         self.total_hits = search_result.total_hits;
     }
 
+    /// The results, and one more place while there is something to load or an error to show
+    fn item_count(&self) -> usize {
+        let can_load_more = self.total_hits > self.hits.len();
+        self.hits.len() + if can_load_more || self.search_error.is_some() { 1 } else { 0 }
+    }
+
+    fn render_rows(&mut self, rows: Range<usize>, window: &mut Window, cx: &mut Context<Self>) -> Vec<Div> {
+        let items = rows.start * 2..(rows.end * 2).min(self.item_count());
+        card_rows(self.render_items(items, window, cx))
+    }
+
     fn render_items(&mut self, visible_range: Range<usize>, _window: &mut Window, cx: &mut Context<Self>) -> Vec<Div> {
-        let theme = cx.theme();
         let mut should_load_more = false;
         let items = visible_range
             .map(|index| {
@@ -489,10 +434,7 @@ impl ModrinthSearchPage {
                             .child(ErrorAlert::new(t::instance::content::requesting_from_error("Modrinth").into(), search_error));
                     } else {
                         should_load_more = true;
-                        return div()
-                            .pr_3()
-                            .pt_3()
-                            .child(crate::component::skeleton::result_card(index, cx));
+                        return loading_card(index, cx);
                     }
                 };
 
@@ -521,39 +463,14 @@ impl ModrinthSearchPage {
                     .map(SharedString::new)
                     .unwrap_or(t::instance::content::no_description().into());
 
-                let author_line = div().text_color(theme.muted_foreground).text_sm().pb_px().child(author);
-
-                let client_side = hit.client_side.unwrap_or(ModrinthSideRequirement::Unknown);
-                let server_side = hit.server_side.unwrap_or(ModrinthSideRequirement::Unknown);
-
-                let (env_icon, env_name) = env_display(client_side, server_side);
-
-                let environment = h_flex().gap_1().child(env_icon).child(env_name);
-
-                let categories = hit.display_categories.iter().flat_map(|categories| {
-                    categories.iter().filter_map(|category| {
-                        if category == "minecraft" {
-                            return None;
-                        }
-
-                        let icon = icon_for(category).unwrap_or("icons/diamond.svg");
-                        let icon = Icon::empty().path(icon);
-                        let translated_category = t::modrinth::category::get(category, false)
-                            .unwrap_or("missing_translation");
-                        Some(h_flex().gap_1().child(icon).child(translated_category))
-                    })
-                });
-
-                let downloads = h_flex()
-                    .gap_1()
-                    .child(UnluckyIcon::Download)
-                    .child(format_downloads(hit.downloads));
+                let author = SharedString::from(author);
 
                 let open_project_page = {
                     let project_id = hit.project_id.clone();
                     let project_title = name.clone();
                     let data = self.data.clone();
                     let install_for = self.install_for;
+                    let datapack = self.kind == StoreKind::Datapack;
                     move |window: &mut Window, cx: &mut App| {
                         let install_for_name = install_for.and_then(|id| {
                             crate::entity::instance::InstanceEntries::find_name_by_id(
@@ -570,6 +487,7 @@ impl ModrinthSearchPage {
                                 project_id: SharedString::new(project_id.clone()),
                                 project_title: project_title.clone(),
                                 install_for: install_for_name,
+                                datapack,
                             },
                             &new_path,
                             window,
@@ -580,16 +498,21 @@ impl ModrinthSearchPage {
 
                 let primary_action = self.get_primary_action(&hit.project_id, cx);
 
+                let action_variant = primary_action.button_variant();
                 let install_button = Button::new(("install", index))
                     .label(primary_action.text())
                     .icon(primary_action.icon())
-                    .with_variant(primary_action.button_variant())
+                    .with_variant(action_variant)
                     .on_click({
                         let data = self.data.clone();
                         let name = name.clone();
                         let project_id = hit.project_id.clone();
                         let install_for = self.install_for.clone();
-                        let project_type = hit.project_type;
+                        // Modrinth reports datapacks as mods.
+                        let project_type = match self.kind {
+                            StoreKind::Datapack => ModrinthProjectType::Datapack,
+                            _ => hit.project_type,
+                        };
 
                         move |_, window, cx| {
                             cx.stop_propagation();
@@ -602,64 +525,33 @@ impl ModrinthSearchPage {
                         }
                     });
 
-                let item = h_flex()
-                    .id(("project-card", index))
-                    .rounded(cx.theme().radius_lg)
-                    .px_4()
-                    .py_2()
-                    .gap_4()
-                    .h_32()
-                    .bg(theme.popover)
-                    .border_color(theme.border)
-                    .border_1()
-                    .hover(|style| style.border_color(theme.primary.opacity(0.6)))
-                    .size_full()
-                    .child(image.rounded_lg().size_20().min_w_20().min_h_20())
-                    .child(
-                        v_flex()
-                            .id(("open-project", index))
-                            .h(px(104.0))
-                            .flex_grow(1.0)
-                            .gap_1()
-                            .overflow_hidden()
-                            .cursor_pointer()
-                            .on_click({
-                                let open_project_page = open_project_page.clone();
-                                move |_, window, cx| {
-                                    open_project_page(window, cx);
-                                }
-                            })
-                            .child(
-                                h_flex()
-                                    .gap_1()
-                                    .items_end()
-                                    .line_clamp(1)
-                                    .text_lg()
-                                    .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(name))
-                                    .child(author_line),
-                            )
-                            .child(
-                                div()
-                                    .text_decoration_0()
-                                    .flex_auto()
-                                    .line_height(px(20.0))
-                                    .line_clamp(2)
-                                    .child(description),
-                            )
-                            .child(
-                                h_flex()
-                                    .text_decoration_0()
-                                    .text_sm()
-                                    .text_color(theme.muted_foreground)
-                                    .gap_2p5()
-                                    .children(std::iter::once(environment).chain(categories)),
-                            ),
-                    )
-                    .child(v_flex().h_full().justify_between().items_end().py_1()
-                        .child(downloads.text_sm().text_color(theme.muted_foreground))
-                        .child(install_button));
+                let versions = hit.versions.iter().flat_map(|versions| versions.iter()).map(|version| version.as_str());
+                let badges = if self.kind.has_loaders() {
+                    let loaders = hit.categories.iter().flat_map(|categories| categories.iter())
+                        .map(|category| CurseforgeModLoaderType::from_name(category));
+                    loader_badges(loaders, versions)
+                } else {
+                    // Besides what the project is about there are also the loaders of its files
+                    let categories = hit.display_categories.iter().flat_map(|categories| categories.iter())
+                        .filter(|category| !matches!(category.as_str(), "minecraft" | "datapack" | "fabric" | "forge" | "neoforge" | "quilt"
+                            | "bukkit" | "spigot" | "paper" | "purpur" | "folia" | "sponge"))
+                        .filter_map(|category| t::modrinth::category::get(category, false))
+                        .map(SharedString::new_static);
+                    category_badges(categories, versions)
+                };
 
-                div().pr_3().pt_3().child(item)
+                div().child(ProjectCard {
+                    index,
+                    image,
+                    name,
+                    author,
+                    description,
+                    downloads: format_downloads(hit.downloads),
+                    badges,
+                    action: install_button,
+                    action_variant,
+                    on_open: Some(Box::new(open_project_page)),
+                })
             })
             .collect();
 
@@ -671,6 +563,10 @@ impl ModrinthSearchPage {
     }
 
     pub fn get_primary_action(&self, project_id: &str, cx: &App) -> PrimaryAction {
+        // The same project can be installed as a mod, which says nothing about the datapack
+        if self.kind == StoreKind::Datapack {
+            return PrimaryAction::Install;
+        }
         let installed_content = self.all_installed_content_by_project.get(project_id);
         get_primary_action(self.can_install_latest, installed_content, cx)
     }
@@ -800,22 +696,10 @@ impl PrimaryAction {
     }
 }
 
-impl Page for ModrinthSearchPage {
-    fn controls(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        gpui::Empty
-    }
-
-    fn scrollable(&self, _cx: &App) -> bool {
-        false
-    }
-}
-
 impl Render for ModrinthSearchPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let can_load_more = self.total_hits > self.hits.len();
         let scroll_handle = self.scroll_handle.clone();
-
-        let item_count = self.hits.len() + if can_load_more || self.search_error.is_some() { 1 } else { 0 };
+        let item_count = self.item_count();
 
         if let Some(content_states) = &self.content_states {
             content_states.observe_all();
@@ -826,11 +710,7 @@ impl Render for ModrinthSearchPage {
             .size_full()
             .overflow_y_hidden()
             .child(
-                uniform_list(
-                    "uniform-list",
-                    item_count,
-                    cx.processor(Self::render_items),
-                )
+                uniform_list("uniform-list", item_count.div_ceil(2), cx.processor(Self::render_rows))
                 .size_full()
                 .track_scroll(&scroll_handle),
             )
@@ -842,216 +722,18 @@ impl Render for ModrinthSearchPage {
                     .child(Scrollbar::vertical(&scroll_handle)),
             );
 
-        let mut top_bar = h_flex()
-            .w_full()
-            .gap_3()
-            .child(Input::new(&self.search_state).prefix(Icon::new(UnluckyIcon::Search).small()).large().bg(cx.theme().popover));
+        let no_results = self.total_hits == 0 && self.hits.is_empty() && self.search_error.is_none();
 
-
-        if self.can_install_latest {
-            let install_latest = InterfaceConfig::get(cx).content_install_latest;
-            top_bar = top_bar.child(Checkbox::new("install-latest")
-                .label(t::instance::content::install::latest())
-                .tooltip(t::instance::content::install::always_latest())
-                .checked(install_latest)
-                .on_click({
-                    move |value, _, cx| {
-                        InterfaceConfig::get_mut(cx).content_install_latest = *value;
-                    }
-                })
-            );
-        }
-
-        let theme = cx.theme();
-        let type_title = match InterfaceConfig::get(cx).modrinth_page_project_type {
-            ModrinthProjectType::Modpack => t::instance::content::modpacks(),
-            ModrinthProjectType::Resourcepack => t::instance::content::resourcepacks(),
-            ModrinthProjectType::Shader => t::instance::content::shaders(),
-            _ => t::instance::content::mods(),
-        };
-        let results_header = section_header(UnluckyIcon::Compass, type_title, (self.total_hits > 0).then_some(self.total_hits), theme);
-        let content = v_flex()
-            .size_full()
-            .gap_3()
-            .p_3()
-            .pr_0()
-            .pl_0()
-            .child(div().pr_3().child(top_bar))
-            .child(div().pt_1().child(results_header))
-            .child(div().size_full().min_h_0().map(|this| {
-                if self.total_hits == 0 && self.hits.is_empty() && self.search_error.is_none() {
-                    this.pr_3().pt_3().child(
-                        crate::component::empty_state::EmptyState::new(UnluckyIcon::Search, t::common::no_results())
-                            .hint(t::empty::search_hint()),
-                    )
-                } else {
-                    this.child(list)
-                }
-            }));
-
-        let disabled_color = cx.theme().button_foreground.opacity(0.5);
-        let selection_button = |id: &'static str, selected: bool| -> Button {
-            Button::new(id).selected(selected).when(!selected, |b| b.text_color(disabled_color))
-        };
-
-        let config = InterfaceConfig::get(cx);
-        let filter_project_type = config.modrinth_page_project_type;
-
-        let type_button_group = ButtonGroup::new("type")
-            .layout(Axis::Vertical)
-            .outline()
-            .child(selection_button("mods", filter_project_type == ModrinthProjectType::Mod)
-                .label(t::instance::content::mods())
-            )
-            .child(selection_button("modpacks", filter_project_type == ModrinthProjectType::Modpack)
-                .label(t::instance::content::modpacks())
-            )
-            .child(selection_button("resourcepacks", filter_project_type == ModrinthProjectType::Resourcepack)
-                .label(t::instance::content::resourcepacks())
-            )
-            .child(selection_button("shaders", filter_project_type == ModrinthProjectType::Shader)
-                .label(t::instance::content::shaders())
-            )
-            .on_click(cx.listener(|page, clicked: &Vec<usize>, window, cx| match clicked[0] {
-                0 => page.set_project_type(ModrinthProjectType::Mod, window, cx),
-                1 => page.set_project_type(ModrinthProjectType::Modpack, window, cx),
-                2 => page.set_project_type(ModrinthProjectType::Resourcepack, window, cx),
-                3 => page.set_project_type(ModrinthProjectType::Shader, window, cx),
-                _ => {},
-            }));
-
-        let loader_button_group = if filter_project_type == ModrinthProjectType::Mod || filter_project_type == ModrinthProjectType::Modpack {
-            Some(ButtonGroup::new("loader_group")
-                .layout(Axis::Vertical)
-                .outline()
-                .multiple(true)
-                .child(selection_button("fabric", self.filter_loaders.contains(Loader::Fabric)).label(t::modrinth::category::fabric()))
-                .child(selection_button("forge", self.filter_loaders.contains(Loader::Forge)).label(t::modrinth::category::forge()))
-                .child(selection_button("neoforge", self.filter_loaders.contains(Loader::NeoForge)).label(t::modrinth::category::neoforge()))
-                .on_click(cx.listener(|page, clicked: &Vec<usize>, window, cx| {
-                    page.set_filter_loaders(clicked.iter().filter_map(|index| match index {
-                        0 => Some(Loader::Fabric),
-                        1 => Some(Loader::Forge),
-                        2 => Some(Loader::NeoForge),
-                        _ => None
-                    }).collect(), window, cx);
-                })))
-        } else {
-            None
-        };
-
-        let categories = match filter_project_type {
-            ModrinthProjectType::Mod => FILTER_MOD_CATEGORIES,
-            ModrinthProjectType::Modpack => FILTER_MODPACK_CATEGORIES,
-            ModrinthProjectType::Resourcepack => FILTER_RESOURCEPACK_CATEGORIES,
-            ModrinthProjectType::Shader => FILTER_SHADERPACK_CATEGORIES,
-            ModrinthProjectType::Other => &[],
-        };
-
-        let is_category_shown = self.show_categories.load(std::sync::atomic::Ordering::Relaxed);
-        let show_categories = self.show_categories.clone();
-
-        let category = v_flex()
-            .gap_1()
-            .child(
-                Button::new("toggle-categories")
-                    .label(t::instance::content::categories())
-                    .icon(if is_category_shown { UnluckyIcon::ChevronDown } else { UnluckyIcon::ChevronRight })
-                    .when(!is_category_shown, |this| this.outline())
-                    .on_click(move |_, _, _| {
-                        show_categories.store(!is_category_shown, std::sync::atomic::Ordering::Relaxed);
-                    })
-            )
-            .when(is_category_shown, |this| this.child(ButtonGroup::new("category_group")
-                .layout(Axis::Vertical)
-                .outline()
-                .multiple(true)
-                .children(categories.iter().map(|id| {
-                    selection_button(*id, self.filter_categories.contains(id))
-                        .child(
-                            h_flex().w_full().justify_start().gap_2()
-                            .when_some(icon_for(id), |this, icon| {
-                                this.child(Icon::empty().path(icon))
-                            })
-                            .child(t::modrinth::category::get(id, true).unwrap_or("missing_translation")))
-                }))
-                .on_click(cx.listener(|page, clicked: &Vec<usize>, window, cx| {
-                    page.set_filter_categories(clicked.iter()
-                        .filter_map(|index| categories.get(*index).map(|s| *s))
-                        .collect(), window, cx);
-                }))))
-            .into_any_element();
-
-        let is_sort_shown = self.show_sort_options.load(std::sync::atomic::Ordering::Relaxed);
-        let show_sort_options = self.show_sort_options.clone();
-
-        let sort = v_flex()
-            .gap_1()
-            .child(
-                Button::new("toggle-sort")
-                    .label(t::instance::content::sort())
-                    .icon(if is_sort_shown { UnluckyIcon::ChevronDown } else { UnluckyIcon::ChevronRight })
-                    .when(!is_sort_shown, |this| this.outline())
-                    .on_click(move |_, _, _| {
-                        show_sort_options.store(!is_sort_shown, std::sync::atomic::Ordering::Relaxed);
-                    })
-            )
-            .when(is_sort_shown, |this| this.child(ButtonGroup::new("sort_group")
-                .layout(Axis::Vertical)
-                .outline()
-                .children(ModrinthSearchIndex::iter().map(|search_index| {
-                    selection_button(search_index.as_str(), search_index == self.sort_option)
-                        .child(h_flex().w_full().justify_start().gap_2()
-                            .child(t::modrinth::sort::get(search_index.as_str()).unwrap_or("missing_translation")))
-                }))
-                .on_click(cx.listener(move |page, clicked: &Vec<usize>, window, cx| {
-                    let sort_option = ModrinthSearchIndex::iter().nth(clicked[0]).unwrap_or_default();
-                    page.set_sort_option(sort_option, window, cx);
-                }))))
-            .into_any_element();
-
-
-        let is_mod = filter_project_type == ModrinthProjectType::Mod || filter_project_type == ModrinthProjectType::Modpack;
-        let filter_version_toggle = if is_mod && let Some(filter_version) = self.filter_version {
-            let title = format!("{}: {}", t::instance::version(), filter_version);
-            Some(selection_button("filter_version", InterfaceConfig::get(cx).content_filter_version)
-                .label(title)
-                .outline()
-                .on_click(cx.listener(|page, _, _, cx| {
-                    let cfg = InterfaceConfig::get_mut(cx);
-                    cfg.content_filter_version = !cfg.content_filter_version;
-                    page.reload(cx);
-                })))
-        } else {
-            None
-        };
-
-        let theme = cx.theme();
-        let parameters = v_flex()
-            .h_full()
-            .overflow_y_scrollbar()
-            .w_auto()
-            .min_w(px(200.0))
-            .p_3()
-            .gap_3()
-            .rounded(cx.theme().radius_lg)
-            .bg(theme.popover.opacity(0.85))
-            .border_1()
-            .border_color(theme.border)
-            .child(type_button_group)
-            .when_some(loader_button_group, |this, group| this.child(group))
-            .when_some(filter_version_toggle, |this, button| this.child(button))
-            .child(category)
-            .child(sort);
-
-        h_flex()
-            .flex_1()
-            .min_h_0()
-            .size_full()
-            .gap_3()
-            .pl_3()
-            .child(div().h_full().py_3().child(parameters))
-            .child(content)
+        div().size_full().map(|this| {
+            if no_results {
+                this.pr_3().pt_3().child(
+                    crate::component::empty_state::EmptyState::new(UnluckyIcon::Search, t::common::no_results())
+                        .hint(t::empty::search_hint()),
+                )
+            } else {
+                this.child(list)
+            }
+        })
     }
 }
 
@@ -1110,59 +792,3 @@ pub fn icon_for(str: &str) -> Option<&'static str> {
         _ => None,
     }
 }
-
-const FILTER_MOD_CATEGORIES: &[&'static str] = &[
-    "adventure",
-    "cursed",
-    "decoration",
-    "economy",
-    "equipment",
-    "food",
-    "library",
-    "magic",
-    "management",
-    "minigame",
-    "mobs",
-    "optimization",
-    "social",
-    "storage",
-    "technology",
-    "transportation",
-    "utility",
-    "worldgen"
-];
-
-const FILTER_MODPACK_CATEGORIES: &[&'static str] = &[
-    "adventure",
-    "challenging",
-    "combat",
-    "kitchen-sink",
-    "lightweight",
-    "magic",
-    "multiplayer",
-    "optimization",
-    "quests",
-    "technology",
-];
-
-const FILTER_RESOURCEPACK_CATEGORIES: &[&'static str] = &[
-    "combat",
-    "cursed",
-    "decoration",
-    "modded",
-    "realistic",
-    "simplistic",
-    "themed",
-    "tweaks",
-    "utility",
-    "vanilla-like",
-];
-
-const FILTER_SHADERPACK_CATEGORIES: &[&'static str] = &[
-    "cartoon",
-    "cursed",
-    "fantasy",
-    "realistic",
-    "semi-realistic",
-    "vanilla-like",
-];

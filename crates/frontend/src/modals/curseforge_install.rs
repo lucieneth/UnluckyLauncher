@@ -3,8 +3,9 @@ use std::{cmp::Ordering, sync::Arc};
 use bridge::{install::{ContentDownload, ContentInstall, ContentInstallFile, InstallTarget}, instance::{InstanceID, InstancePath}, meta::MetadataRequest, safe_path::SafePath};
 use enumset::EnumSet;
 use gpui::{prelude::*, *};
+use crate::component::select::{SearchableVec, Select, SelectItem, SelectState};
 use gpui_component::{
-    button::{Button, ButtonVariants}, checkbox::Checkbox, dialog::Dialog, h_flex, notification::NotificationType, select::{SearchableVec, Select, SelectItem, SelectState}, v_flex, IndexPath, WindowExt
+    button::{Button, ButtonVariants}, checkbox::Checkbox, dialog::Dialog, h_flex, ActiveTheme, Disableable, notification::NotificationType, v_flex, IndexPath, WindowExt
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 use schema::{
@@ -14,11 +15,12 @@ use strum::IntoEnumIterator;
 use ustr::Ustr;
 
 use crate::{
+    modals::datapack_world::{self, DatapackWorld},
     component::instance_dropdown::InstanceDropdown,
     entity::{
         DataEntities, instance::InstanceEntry, metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult}
     },
-    root,
+    pages::store_page::newest_release, root,
 };
 
 struct VersionMatrixLoaders {
@@ -51,6 +53,7 @@ struct InstallDialog {
     loader_select_state: Option<Entity<SelectState<Vec<SharedString>>>>,
     single_loader_set: Option<EnumSet<CurseforgeModLoaderType>>,
     install_dependencies: bool,
+    datapack_world: DatapackWorld,
 
     mod_version_select_state: Option<Entity<SelectState<SearchableVec<ModVersionItem>>>>,
     mod_versions_retry_task: Task<()>,
@@ -146,6 +149,7 @@ pub fn open(
             last_selected_minecraft_version: None,
             single_loader_set: None,
             install_dependencies: true,
+            datapack_world: DatapackWorld::default(),
             mod_version_select_state: None,
             last_selected_loader: None,
             mod_versions_retry_task: Task::ready(()),
@@ -199,7 +203,8 @@ pub fn open(
             version_matrix,
             instances,
             unsupported_instances,
-            target: None,
+            // A modpack is a whole game, so there is no instance to choose
+            target: (project_type == CurseforgeClassId::Modpack).then_some(InstallTarget::NewInstance { name: None }),
             fixed_minecraft_version: None,
             minecraft_version_select_state: None,
             force_target_loader: false,
@@ -208,6 +213,7 @@ pub fn open(
             last_selected_minecraft_version: None,
             single_loader_set: None,
             install_dependencies: true,
+            datapack_world: DatapackWorld::default(),
             mod_version_select_state: None,
             last_selected_loader: None,
             mod_versions_retry_task: Task::ready(()),
@@ -287,6 +293,10 @@ impl InstallDialog {
         };
         let selected_file = selected_file.file;
 
+        let target_instance = match &install_target {
+            InstallTarget::Instance(id) => Some(*id),
+            _ => None,
+        };
         let mut required_dependencies = selected_file.dependencies
             .iter()
             .filter(|dep| {
@@ -316,6 +326,22 @@ impl InstallDialog {
             required_dependencies.retain(|dep| !existing_projects.contains(&dep.mod_id));
         }
 
+        let datapack = self.project_type == CurseforgeClassId::Datapack;
+        // Dependencies would have to go into the same world, which the automatic install can't do
+        let datapack_dependencies = datapack && !required_dependencies.is_empty();
+        if datapack {
+            required_dependencies.clear();
+        }
+
+        let mut world_select = None;
+        if datapack && let Some(instance_id) = target_instance
+            && let Some(instance) = self.data.instances.read(cx).entries.get(&instance_id).cloned()
+        {
+            let instance = instance.read(cx).clone();
+            world_select = Some(self.datapack_world.render(&instance, &self.data.backend_handle, window, cx));
+        }
+        let world = self.datapack_world.selected(cx);
+
         content = content
             .when(!required_dependencies.is_empty(), |modal| {
                 modal.child(Checkbox::new("install_deps").checked(self.install_dependencies).label(if required_dependencies.len() == 1 {
@@ -326,26 +352,31 @@ impl InstallDialog {
                     dialog.install_dependencies = *value;
                 })))
             })
-            .child(Button::new("install").primary().label(t::instance::content::install::label()).on_click(cx.listener(
+            .when(datapack_dependencies, |modal| {
+                modal.child(div().text_sm().text_color(cx.theme().muted_foreground).child(t::datapack::dependencies()))
+            })
+            .when_some(world_select, |modal, world_select| modal.child(world_select))
+            .child(Button::new("install").primary().disabled(datapack && world.is_none()).label(t::instance::content::install::label()).on_click(cx.listener(
                 move |this, _, window, cx| {
                     let content_folder = match this.project_type {
-                        CurseforgeClassId::Mod => bridge::instance::ContentFolder::Mods,
-                        CurseforgeClassId::Modpack => bridge::instance::ContentFolder::Mods,
-                        CurseforgeClassId::Resourcepack => bridge::instance::ContentFolder::ResourcePacks,
-                        CurseforgeClassId::Shader => bridge::instance::ContentFolder::Shaders,
+                        CurseforgeClassId::Datapack => None,
+                        CurseforgeClassId::Mod => Some(bridge::instance::ContentFolder::Mods),
+                        CurseforgeClassId::Modpack => Some(bridge::instance::ContentFolder::Mods),
+                        CurseforgeClassId::Resourcepack => Some(bridge::instance::ContentFolder::ResourcePacks),
+                        CurseforgeClassId::Shader => Some(bridge::instance::ContentFolder::Shaders),
                         _ => {
                             crate::notifications::notify(window, NotificationType::Error, t::instance::content::install::unable_install_other(), cx);
                             return;
                         },
                     };
 
-                    let Some(relative_path_in_content_folder) = SafePath::new(&*selected_file.file_name) else {
+                    let path = match content_folder {
+                        Some(folder) => SafePath::new(&*selected_file.file_name).map(|path| InstancePath::InContentFolder { folder, path }),
+                        None => world.as_ref().and_then(|world| datapack_world::install_path(world, &selected_file.file_name)),
+                    };
+                    let Some(path) = path else {
                         crate::notifications::notify(window, NotificationType::Error, t::instance::content::install::invalid_filename(), cx);
                         return;
-                    };
-                    let path = InstancePath::InContentFolder {
-                        folder: content_folder,
-                        path: relative_path_in_content_folder
                     };
 
                     let loader = if let Some(loader) = this.target_loader {
@@ -439,9 +470,21 @@ impl InstallDialog {
             _ => t::instance::content::install::new_instance_with::file(),
         };
 
+        // A new instance has no world to put a datapack into
+        let datapack = self.project_type == CurseforgeClassId::Datapack;
+
         v_flex()
             .gap_2()
             .text_center()
+            .when(datapack && self.instances.is_none(), |content| {
+                let newest = newest_release(self.version_matrix.keys().copied());
+                content.child(match newest {
+                    Some(newest) if self.unsupported_instances > 0 => {
+                        SharedString::from(t::datapack::no_compatible_instance(newest))
+                    },
+                    _ => t::datapack::no_instances().into(),
+                })
+            })
             .when_some(self.instances.as_ref(), |content, instances| {
                 let read_instances = instances.read(cx);
                 let selected_instance: Option<InstanceEntry> = read_instances.selected_value().cloned();
@@ -472,9 +515,10 @@ impl InstallDialog {
                         ))
                     });
 
-                content.child(button_and_dropdown).child(format!("— {} —", t::common::or_upper()))
+                content.child(button_and_dropdown)
+                    .when(!datapack, |content| content.child(format!("— {} —", t::common::or_upper())))
             })
-            .child(Button::new("create").primary().label(create_instance_label).on_click(cx.listener(
+            .when(!datapack, |content| content.child(Button::new("create").primary().label(create_instance_label).on_click(cx.listener(
                 |this, _, _, _| {
                     this.target = Some(InstallTarget::NewInstance {
                         name: None,
@@ -483,7 +527,7 @@ impl InstallDialog {
                     this.force_target_loader = false;
                     this.target_loader = None;
                 },
-            )))
+            ))))
             .into_any_element()
     }
 

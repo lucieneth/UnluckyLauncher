@@ -1,3 +1,4 @@
+use crate::component::fluid_menu::{Align, FluidPopover, MenuRow, Placement, menu_rows};
 use crate::component::motion::stagger_in;
 use crate::component::section::{lavender_button, section_header};
 use std::{ffi::OsString, time::Duration};
@@ -10,14 +11,13 @@ use bridge::{
     serial::AtomicOptionSerial,
 };
 use gpui::{prelude::*, *};
+use crate::component::select::{Select, SelectEvent, SelectState};
 use gpui_component::{
     ActiveTheme as _, Colorize, Disableable, Icon, Sizable, StyledExt, Theme,
     button::{Button, ButtonCustomVariant, ButtonVariants},
     checkbox::Checkbox,
     h_flex,
     hover_card::HoverCard,
-    menu::{DropdownMenu, PopupMenuItem},
-    select::{Select, SelectEvent, SelectState},
     spinner::Spinner,
     v_flex,
 };
@@ -32,7 +32,7 @@ use crate::{
     },
     icon::UnluckyIcon,
     interface_config::InterfaceConfig,
-    pages::{instances_page::VersionList, page::Page},
+    pages::{instances_page::VersionList, page::Page, store_page::StoreKind},
     png_render_cache, root, ui,
 };
 
@@ -303,8 +303,7 @@ impl QuickplayPage {
                     .outline()
                     .icon(UnluckyIcon::Compass)
                     .label(t::quickplay::welcome::bring::browse())
-                    .on_click(|_, window, cx| root::switch_page(ui::PageType::Modrinth { installing_for: None },
-                        &[ui::PageType::Quickplay], window, cx))));
+                    .on_click(|_, window, cx| root::switch_page(ui::PageType::Store { kind: StoreKind::Modpack, installing_for: None }, &[ui::PageType::Modpacks], window, cx))));
 
         v_flex()
             .w_full()
@@ -332,28 +331,35 @@ impl QuickplayPage {
         let names: Vec<SharedString> = instances.iter().map(|i| i.read(cx).name.clone()).collect();
         let selected_name = entry.name.clone();
         let page = cx.weak_entity();
-        let instance_selector = Button::new("quickplay-instance-selector")
-            .small()
-            .custom(ButtonCustomVariant::new(cx)
-                .color(gpui::black().opacity(0.35))
-                .hover(gpui::black().opacity(0.5))
-                .active(gpui::black().opacity(0.6))
-                .foreground(gpui::white()))
-            .child(h_flex().gap_2().child(icon).child(t::quickplay::instance()))
-            .dropdown_caret(true)
-            .dropdown_menu_with_anchor(Anchor::TopLeft, move |mut menu, _window, _cx| {
-                for name in &names {
-                    let name = name.clone();
+        let instance_selector = FluidPopover::new(
+            "quickplay-instance-menu",
+            Placement::new(Align::Start).max_height(px(320.)),
+            move |menu, _, cx| {
+                // While it is open the menu draws the surface around the button.
+                let shade = |opacity: f32| gpui::black().opacity(if menu.is_open() { 0. } else { opacity });
+                Button::new("quickplay-instance-selector")
+                    .small()
+                    .custom(ButtonCustomVariant::new(cx)
+                        .color(shade(0.35))
+                        .hover(shade(0.5))
+                        .active(shade(0.6))
+                        .foreground(if menu.is_open() { cx.theme().popover_foreground } else { gpui::white() }))
+                    .child(h_flex().gap_2().child(icon).child(t::quickplay::instance()))
+                    .dropdown_caret(true)
+                    .on_click(menu.on_click())
+            },
+            move |menu, _, cx| {
+                let rows = names.into_iter().map(|name| {
                     let page = page.clone();
-                    menu = menu.item(PopupMenuItem::new(name.clone())
-                        .checked(name == selected_name)
-                        .on_click(move |_, _, cx| {
-                            InterfaceConfig::get_mut(cx).quickplay_instance = Some(name.clone());
-                            _ = page.update(cx, |_, cx| cx.notify());
-                        }));
-                }
-                menu.max_h(px(320.)).scrollable(true)
-            });
+                    let selected = name == selected_name;
+                    MenuRow::new(name.clone(), move |_, _, cx| {
+                        InterfaceConfig::get_mut(cx).quickplay_instance = Some(name.clone());
+                        _ = page.update(cx, |_, cx| cx.notify());
+                    }).checked(selected)
+                });
+                menu_rows(menu, rows.collect(), cx)
+            },
+        );
 
         let play_button = if let Some(launch) = entry.launch.clone() {
             render_launch_progress(launch, cx)

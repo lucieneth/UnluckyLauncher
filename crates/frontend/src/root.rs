@@ -92,10 +92,14 @@ impl Render for LauncherRoot {
             self.ui.clone().into_any_element()
         };
 
+        let snow = self.snow.clone();
+        let backdrop = self.ui.update(cx, |ui, cx| ui.backdrop(snow, cx));
+
         v_flex()
             .size_full()
+            .child(backdrop)
             .child(ui)
-            .child(self.snow.clone())
+            .child(crate::component::window_area::keep_window_areas(window, cx))
             .children(sheet_layer)
             .children(dialog_layer)
             .children(notification_layer)
@@ -116,11 +120,8 @@ impl Render for LauncherRoot {
                     ui.update(cx, |ui, cx| ui.toggle_sidebar(cx));
                 }
             })
-            .on_action({
-                let ui = self.ui.clone();
-                move |_: &Dismiss, _, cx| {
-                    ui.update(cx, |ui, cx| ui.dismiss(cx));
-                }
+            .on_action(|_: &Dismiss, window, cx| {
+                crate::component::fluid_menu::dismiss_top(window, cx);
             })
             .on_action({
                 let ui = self.ui.clone();
@@ -131,9 +132,9 @@ impl Render for LauncherRoot {
                 }
             })
             .on_action({
-                let data = self.data.clone();
+                let ui = self.ui.clone();
                 move |_: &OpenSettings, window, cx| {
-                    crate::settings::open_settings_window(window, &data, cx);
+                    ui.update(cx, |ui, cx| ui.title_menu.open_settings(window, cx));
                 }
             })
             .on_action({
@@ -505,4 +506,9 @@ pub fn switch_page(
             });
         });
     });
+}
+
+pub fn open_settings(window: &mut Window, cx: &mut App) {
+    let ui = cx.global::<LauncherRootGlobal>().root.read(cx).ui.clone();
+    ui.update(cx, |ui, cx| ui.title_menu.open_settings(window, cx));
 }

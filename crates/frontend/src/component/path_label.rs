@@ -1,4 +1,4 @@
-use std::{cell::RefCell, ops::Range, path::{Component, Path}, rc::Rc, sync::{Arc, atomic::AtomicU32}};
+use std::{borrow::Cow, cell::RefCell, ops::Range, path::{Component, Path}, rc::Rc, sync::{Arc, atomic::AtomicU32}};
 
 use gpui::{AvailableSpace, Element, ElementId, IntoElement, ParentElement, ShapedLine, SharedString, Size, Style, Styled, TextStyle, px};
 use gpui_component::button::Button;
@@ -66,9 +66,18 @@ struct PathLabelState {
     last_truncation_info: Option<(f32, TruncationInfo)>
 }
 
+/// Windows starts canonical paths with `\\?\`, which means nothing to the user.
+fn displayed_path(path: &Path) -> Cow<'_, Path> {
+    match path.to_str().and_then(|path| path.strip_prefix(r"\\?\")) {
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => Cow::Owned(rest.into()),
+        _ => Cow::Borrowed(path),
+    }
+}
+
 impl PathLabelState {
     fn new(path: Arc<Path>, is_folder: bool) -> Self {
-        let mut fragments: Vec<PathFragment> = path.components().map(|comp| {
+        let displayed = displayed_path(&path);
+        let mut fragments: Vec<PathFragment> = displayed.components().map(|comp| {
             if let Component::RootDir = comp {
                 PathFragment {
                     text: SharedString::new_static("/"),
@@ -92,7 +101,7 @@ impl PathLabelState {
         }
 
         Self {
-            lossy_path_name: SharedString::new(path.to_string_lossy()),
+            lossy_path_name: SharedString::new(displayed.to_string_lossy()),
             path,
             is_folder,
             fragments,

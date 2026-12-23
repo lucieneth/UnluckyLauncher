@@ -4,8 +4,9 @@ use bridge::{
     handle::BackendHandle, instance::InstanceID, message::{EmbeddedOrRaw, MessageToBackend}, meta::MetadataRequest
 };
 use gpui::{prelude::*, *};
+use crate::component::select::{SearchableVec, Select, SelectEvent, SelectState};
 use gpui_component::{
-    ActiveTheme as _, Disableable, Icon, IndexPath, StyledExt, Theme, button::{Button, ButtonVariants}, h_flex, input::{Input, InputEvent, InputState, NumberInput, NumberInputEvent, Textarea, TextareaState}, notification::NotificationType, scroll::ScrollableElement, select::{SearchableVec, Select, SelectEvent, SelectState}, skeleton::Skeleton, switch::Switch, tooltip::Tooltip, v_flex
+    ActiveTheme as _, Disableable, Icon, IndexPath, StyledExt, Theme, button::{Button, ButtonVariants}, h_flex, input::{Input, InputEvent, InputState, NumberInput, NumberInputEvent, Textarea, TextareaState}, notification::NotificationType, scroll::ScrollableElement, skeleton::Skeleton, switch::Switch, tooltip::Tooltip, v_flex
 };
 use schema::{fabric_loader_manifest::FabricLoaderManifest, forge::{ForgeMavenManifest, NeoforgeMavenManifest}, instance::{AUTO_LIBRARY_PATH_GLFW, AUTO_LIBRARY_PATH_OPENAL, InstanceJvmBinaryConfiguration, InstanceJvmFlagsConfiguration, InstanceMemoryConfiguration, InstanceSystemLibrariesConfiguration, InstanceWrapperCommandConfiguration, LwjglLibraryPath, UpdateChannel}, loader::Loader, version_manifest::MinecraftVersionManifest};
 #[cfg(target_os = "linux")]
@@ -43,6 +44,7 @@ pub struct InstanceSettingsSubpage {
     disable_file_syncing: bool,
     sandbox_available: bool,
     sandbox: bool,
+    is_modpack: bool,
 
     memory_override_enabled: bool,
     memory_min_input_state: Entity<InputState>,
@@ -101,6 +103,7 @@ impl InstanceSettingsSubpage {
         let account = entry.configuration.preferred_account;
         let disable_file_syncing = entry.configuration.disable_file_syncing;
         let sandbox = entry.configuration.sandbox;
+        let is_modpack = entry.configuration.is_modpack;
 
         let sandbox_available = if cfg!(target_os = "linux") {
             command::is_command_available("bwrap") && command::is_command_available("xdg-dbus-proxy")
@@ -240,6 +243,7 @@ impl InstanceSettingsSubpage {
             disable_file_syncing,
             sandbox_available,
             sandbox,
+            is_modpack,
             memory_override_enabled: memory.enabled,
             memory_min_input_state,
             memory_max_input_state,
@@ -1009,6 +1013,20 @@ impl InstanceSettingsSubpage {
                     .search_placeholder(t::common::search())
                     .cleanable(true)
                     .w_full()),
+                theme,
+            ))
+            .child(setting_toggle(
+                t::instance::settings_page::modpack(),
+                t::instance::settings_page::modpack_desc(),
+                Switch::new("is-modpack").checked(self.is_modpack).on_click(cx.listener(|page, value: &bool, _, cx| {
+                    page.is_modpack = *value;
+                    page.backend_handle.send(MessageToBackend::SetInstanceIsModpack {
+                        id: page.instance_id,
+                        is_modpack: page.is_modpack,
+                    });
+                    cx.notify();
+                })),
+                None,
                 theme,
             ))
             .child(setting_toggle(

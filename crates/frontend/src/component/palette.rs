@@ -8,7 +8,7 @@ use gpui_component::{
     v_flex,
 };
 
-use crate::{Confirm, entity::DataEntities, icon::UnluckyIcon, root, ui::PageType};
+use crate::{Confirm, entity::DataEntities, icon::UnluckyIcon, pages::store_page::StoreKind, root, ui::PageType};
 
 /// How many rows the palette shows before it scrolls.
 const VISIBLE_ROWS: usize = 8;
@@ -97,12 +97,12 @@ impl Palette {
             (UnluckyIcon::Box, t::java::title(), PageType::Instances),
             (UnluckyIcon::Mountain, t::bedrock::title(), PageType::Bedrock),
             (UnluckyIcon::Shirt, t::skins::title(), PageType::Skins),
-            (UnluckyIcon::CircleCheck, t::modrinth::name(), PageType::Modrinth { installing_for: None }),
-            (UnluckyIcon::Anvil, t::curseforge::name(), PageType::Curseforge { installing_for: None }),
+            (UnluckyIcon::Archive, t::sidebar::modded(), PageType::Modpacks),
             (UnluckyIcon::Download, t::import::label(), PageType::Import),
             (UnluckyIcon::RefreshCcw, t::instance::sync::label(), PageType::Syncing),
         ];
-        for (icon, label, page) in pages {
+        let stores = StoreKind::DISCOVER.map(|kind| (kind.icon(), kind.title(), PageType::Store { kind, installing_for: None }));
+        for (icon, label, page) in pages.into_iter().chain(stores) {
             if page == PageType::Bedrock && !cfg!(windows) {
                 continue;
             }
@@ -163,8 +163,10 @@ impl Palette {
         window.close_dialog(cx);
         let data = self.data.clone();
         match item.command {
+            // These two are reached from the list of instances, so that is where they lead back to
+            Command::Page(page @ (PageType::Import | PageType::Syncing)) => root::switch_page(page, &[PageType::Instances], window, cx),
             Command::Page(page) => root::switch_page(page, &[], window, cx),
-            Command::Settings => crate::settings::open_settings_window(window, &data, cx),
+            Command::Settings => root::open_settings(window, cx),
             Command::NewInstance => crate::modals::create_instance::open_create_instance(
                 data.metadata.clone(), data.instances.clone(), data.backend_handle.clone(), window, cx),
             Command::OpenInstance(name) => root::switch_page(PageType::InstancePage { name }, &[PageType::Instances], window, cx),

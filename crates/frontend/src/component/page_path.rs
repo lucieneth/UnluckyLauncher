@@ -21,12 +21,15 @@ impl PagePath {
 impl RenderOnce for PagePath {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         h_flex()
+            .min_w_0()
             .gap_1p5()
             .text_lg()
             .text_color(cx.theme().muted_foreground)
             .children(self.breadcrumb.iter().enumerate().flat_map(|(i, page)| {
                 let item = div()
                     .id(i)
+                    .flex_none()
+                    .whitespace_nowrap()
                     .child(page.title(&self.data, cx))
                     .cursor_pointer()
                     .on_mouse_down(MouseButton::Left, move |_, window, _| {
@@ -42,9 +45,14 @@ impl RenderOnce for PagePath {
                     }).into_any_element();
                 [
                     item,
-                    Icon::new(UnluckyIcon::ChevronRight).size_4().top_px().into_any_element()
+                    Icon::new(UnluckyIcon::ChevronRight).flex_none().size_4().top_px().into_any_element()
                 ]
             }))
-            .child(div().font_family(crate::interface_config::HEADING_FONT).text_color(cx.theme().foreground).child(self.main_page.title(&self.data, cx)))
+            .child(div()
+                .min_w_0()
+                .truncate()
+                .font_family(crate::interface_config::HEADING_FONT)
+                .text_color(cx.theme().foreground)
+                .child(self.main_page.title(&self.data, cx)))
     }
 }

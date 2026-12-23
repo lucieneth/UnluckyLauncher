@@ -167,13 +167,7 @@ pub fn start(runtime: tokio::runtime::Runtime, launcher_dir: Arc<Path>, send: Fr
         instances_generation: 0,
     };
 
-    let mut state_file_watching = BackendStateFileWatching {
-        watcher,
-        watching: HashMap::new(),
-        watch_target_to_path: HashMap::new(),
-        symlink_src_to_links: Default::default(),
-        symlink_link_to_src: Default::default(),
-    };
+    let mut state_file_watching = BackendStateFileWatching::new(watcher);
 
     // Create initial directories
     let _ = std::fs::create_dir_all(&directories.instances_dir);
@@ -1471,6 +1465,10 @@ impl BackendState {
     }
 
     pub fn create_instance_sanitized(&self, name: &str, version: &str, loader: Loader, icon: Option<EmbeddedOrRaw>) -> Option<PathBuf> {
+        self.create_instance_sanitized_with(name, InstanceConfiguration::new(version.into(), loader), icon)
+    }
+
+    pub fn create_instance_sanitized_with(&self, name: &str, configuration: InstanceConfiguration, icon: Option<EmbeddedOrRaw>) -> Option<PathBuf> {
         let mut name = sanitize_filename::sanitize_with_options(name, sanitize_filename::Options { windows: true, ..Default::default() });
 
         if self.instance_state.read().instances.iter().any(|i| i.name == name) {
@@ -1484,10 +1482,14 @@ impl BackendState {
             }
         }
 
-        return self.create_instance(&name, version, loader, icon);
+        return self.create_instance_with(&name, configuration, icon);
     }
 
     pub fn create_instance(&self, name: &str, version: &str, loader: Loader, icon: Option<EmbeddedOrRaw>) -> Option<PathBuf> {
+        self.create_instance_with(name, InstanceConfiguration::new(version.into(), loader), icon)
+    }
+
+    pub fn create_instance_with(&self, name: &str, mut instance_info: InstanceConfiguration, icon: Option<EmbeddedOrRaw>) -> Option<PathBuf> {
         log::info!("Creating instance {name}");
         if !crate::fs::is_single_component_path_str(&name) {
             self.send.send_warning(format!("Unable to create instance, name must not be a path: {}", name));
@@ -1507,8 +1509,6 @@ impl BackendState {
         let instance_dir = self.directories.instances_dir.join(name);
 
         _ = std::fs::create_dir_all(&instance_dir);
-
-        let mut instance_info = InstanceConfiguration::new(version.into(), loader);
 
         match icon {
             Some(EmbeddedOrRaw::Embedded(e)) => {
@@ -1732,6 +1732,16 @@ impl <'a> Drop for WatchDisableState<'a> {
 }
 
 impl BackendStateFileWatching {
+    pub fn new(watcher: notify_debouncer_full::Debouncer<notify::RecommendedWatcher, notify_debouncer_full::RecommendedCache>) -> Self {
+        Self {
+            watcher,
+            watching: HashMap::new(),
+            watch_target_to_path: HashMap::new(),
+            symlink_src_to_links: Default::default(),
+            symlink_link_to_src: Default::default(),
+        }
+    }
+
     pub fn watch_filesystem(&mut self, path: Arc<Path>, target: WatchTarget) {
         let Ok(canonical) = path.canonicalize() else {
             return;

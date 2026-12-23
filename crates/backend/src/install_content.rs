@@ -59,11 +59,11 @@ pub enum ContentInstallError {
     UnluckyClientNeedsFabric(&'static str),
 }
 
-struct InstallFromContentLibrary {
+pub(crate) struct InstallFromContentLibrary {
     from: Arc<Path>,
     replace: Option<InstancePath>,
     install_path: InstancePath,
-    mod_summary: Arc<ContentSummary>,
+    pub(crate) mod_summary: Arc<ContentSummary>,
     dependencies: Vec<ContentInstallFile>,
 }
 
@@ -212,9 +212,28 @@ impl BackendState {
         let loader = content.loader;
         let minecraft_version = content.minecraft_version;
 
+        // A modpack decides what its instance looks like, and gets unpacked so that its content can be changed
+        let is_new_modpack = matches!(content.target, InstallTarget::NewInstance { .. })
+            && files.iter().any(|file| file.mod_summary.extra.modpack_files().is_some());
+        let modpack_directories = if is_new_modpack && let InstallTarget::NewInstance { name } = &content.target {
+            let source = content.files.iter()
+                .find(|file| matches!(file.reason, ContentInstallReason::Standalone))
+                .map(|file| file.content_source.clone())
+                .unwrap_or_default();
+            let directories = self.create_instance_from_modpack(name.clone(), &source, &mut files, &modal_action).await;
+            if directories.is_none() {
+                return;
+            }
+            directories
+        } else {
+            None
+        };
+
         let mut instance_lock_guard = None;
 
-        let content_directories = if let bridge::install::InstallTarget::Instance(instance_id) = content.target {
+        let content_directories = if modpack_directories.is_some() {
+            modpack_directories
+        } else if let bridge::install::InstallTarget::Instance(instance_id) = content.target {
             let mut instance_state = self.instance_state.write();
             if let Some(instance) = instance_state.instances.get_mut(instance_id) {
                 if instance.configuration.get().loader == Loader::Vanilla {
@@ -479,7 +498,8 @@ impl BackendState {
                                 ModrinthLoader::Minecraft => Some(ContentFolder::ResourcePacks),
                                 ModrinthLoader::Iris | ModrinthLoader::Optifine => Some(ContentFolder::Shaders),
                                 ModrinthLoader::Canvas => Some(ContentFolder::ResourcePacks),
-                                ModrinthLoader::Unknown => None,
+                                // Belongs into a world, not into a content folder
+                                ModrinthLoader::Datapack | ModrinthLoader::Unknown => None,
                             };
 
                             if let Some(folder_from_loader) = folder_from_loader {
@@ -753,6 +773,9 @@ impl BackendState {
                 };
 
                 tracker.set_count(3);
+                tracker.set_finished(ProgressTrackerFinishType::Normal);
+
+                let (path, mod_summary) = self.download_modpack_files_into_library(modal_action, (path, mod_summary), download_meta).await;
 
                 let install_path = resolve_install_path(content_file.path.clone(), &mod_summary, || {
                     let Some(file_name) = copy_path.file_name() else {
@@ -956,8 +979,17 @@ impl BackendState {
         source: Option<ContentSource>,
         download_meta: ModrinthDownloadMeta
     ) -> Result<(Arc<Path>, Arc<ContentSummary>), ContentInstallError> {
-        let mut result = self.download_file_into_library_inner(modal_action, name, url.clone(), sha1, size, source, download_meta.clone()).await?;
+        let result = self.download_file_into_library_inner(modal_action, name, url.clone(), sha1, size, source, download_meta.clone()).await?;
+        Ok(self.download_modpack_files_into_library(modal_action, result, download_meta).await)
+    }
 
+    /// Download the files of a modpack that is in the content library. Does nothing for other content.
+    async fn download_modpack_files_into_library(
+        &self,
+        modal_action: &ModalAction,
+        mut result: (Arc<Path>, Arc<ContentSummary>),
+        download_meta: ModrinthDownloadMeta
+    ) -> (Arc<Path>, Arc<ContentSummary>) {
         let mut curseforge_file_ids = Vec::new();
         let mut failed = 0;
 
@@ -970,7 +1002,7 @@ impl BackendState {
 
             Some(files)
         } else {
-            return Ok(result);
+            return result;
         };
 
         let mut tasks = Vec::new();
@@ -1109,7 +1141,7 @@ impl BackendState {
 
         result.1 = self.mod_metadata_manager.get_path(&result.0);
 
-        Ok(result)
+        result
     }
 
     async fn download_file_into_library_inner(

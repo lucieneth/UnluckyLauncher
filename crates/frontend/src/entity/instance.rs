@@ -4,7 +4,7 @@ use bridge::{
     handle::BackendHandle, instance::{ContentFolder, InstanceContentSummary, InstanceID, InstancePlaytime, InstanceServerSummary, InstanceStatus, InstanceWorldSummary}, message::{BridgeDataLoadState, MessageToBackend}, serial::AtomicOptionSerial
 };
 use gpui::{prelude::*, *};
-use gpui_component::select::SelectItem;
+use crate::component::select::SelectItem;
 use indexmap::IndexMap;
 use schema::{instance::InstanceConfiguration, unique_bytes::UniqueBytes};
 
