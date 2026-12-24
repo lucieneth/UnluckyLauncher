@@ -1584,111 +1584,6 @@ impl BackendState {
         }
     }
 
-    pub fn relocate_folder(&self, from: &Path, to: &Path) {
-        let Ok(canonical_from) = from.canonicalize() else {
-            return;
-        };
-
-        if canonical_from == to {
-            return;
-        }
-        if to.starts_with(&canonical_from) {
-            self.send.send_warning("Unable to relocate to child of source folder");
-            return;
-        }
-
-        let instance_state = self.instance_state.write();
-        if instance_state.instances.iter().any(|instance| {
-            instance.root_path.starts_with(from) && !instance.processes.is_empty()
-        }) {
-            self.send.send_warning("Cannot relocate folder while instance is running");
-            return;
-        }
-
-        if let Err(err) = std::fs::remove_dir(&to) && err.kind() != std::io::ErrorKind::NotFound {
-            self.send.send_warning(format!("Cannot relocate folder: {err}"));
-            return;
-        }
-
-        let mut file_watching = self.file_watching.write();
-        let watch_guard = file_watching.disable_watching(from);
-
-        #[cfg(windows)]
-        if let Ok(target) = junction::get_target(from) {
-            if let Err(err) = crate::fs::rename_with_fallback_across_devices(&target, to) {
-                log::error!("Unable to move files from {target:?} to {to:?}: {err:?}");
-                self.send.send_error(format!("Unable to move files: {err}"));
-                return;
-            }
-
-            if to != from {
-                _ = junction::delete(from);
-                if let Err(err) = junction::create(to, from) {
-                    log::error!("Error while creating junction to moved folder: {err:?}");
-                    self.send.send_error(format!("Error while creating junction to moved folder: {err}"));
-                    return;
-                }
-            }
-        };
-
-        if let Ok(target) = std::fs::read_link(from) {
-            if let Err(err) = crate::fs::rename_with_fallback_across_devices(&target, to) {
-                log::error!("Unable to move folder from {target:?} to {to:?}: {err:?}");
-                self.send.send_error(format!("Unable to move folder: {err}"));
-                return;
-            }
-
-            if to != from {
-                _ = std::fs::remove_file(from);
-
-                #[cfg(unix)]
-                if let Err(err) = std::os::unix::fs::symlink(to, from) {
-                    log::error!("Error while linking to moved folder: {err:?}");
-                    self.send.send_error(format!("Error while linking to moved folder: {err}"));
-                    return;
-                }
-                #[cfg(windows)]
-                if let Err(err) = std::os::windows::fs::symlink_dir(to, from) {
-                    log::error!("Error while linking to moved folder: {err:?}");
-                    if let Err(err) = junction::create(to, from) {
-                        log::error!("Error while creating junction to moved folder: {err:?}");
-                        self.send.send_error(format!("Error while creating junction to moved folder: {err}"));
-                        return;
-                    }
-                }
-                #[cfg(not(any(unix, windows)))]
-                compile_error!("Unsupported platform");
-            }
-
-            return;
-        }
-
-        if to != from {
-            if let Err(err) = crate::fs::rename_with_fallback_across_devices(from, to) {
-                log::error!("Unable to move folder: {err:?}");
-                self.send.send_error(format!("Unable to move folder: {err}"));
-                return;
-            }
-
-            #[cfg(unix)]
-            if let Err(err) = std::os::unix::fs::symlink(to, from) {
-                log::error!("Error while linking to moved folder: {err:?}");
-                self.send.send_error(format!("Error while linking to moved folder: {err}"));
-                return;
-            }
-            #[cfg(windows)]
-            if let Err(err) = junction::create(to, from) {
-                log::error!("Error while creating junction to moved folder: {err:?}");
-                self.send.send_error(format!("Error while creating junction to moved folder: {err}"));
-                return;
-            }
-            #[cfg(not(any(unix, windows)))]
-            compile_error!("Unsupported platform");
-        }
-
-        drop(watch_guard);
-    }
-
     pub async fn get_login_info(&self, modal_action: &ModalAction, instance_account: Option<Uuid>) -> Result<MinecraftLoginInfo, &'static str> {
         let selected_account_with_name = {
             let mut account_info = self.account_info.write();
@@ -1970,6 +1865,7 @@ fn is_long_running(message: &MessageToBackend) -> bool {
             | MessageToBackend::ImportFromOtherLauncher { .. }
             | MessageToBackend::CheckForUpdates { .. }
             | MessageToBackend::InstallUpdate { .. }
+            | MessageToBackend::PrepareRootMove { .. }
             | MessageToBackend::SetInstanceDisableFileSyncing { .. }
             | MessageToBackend::SetInstanceIsModpack { .. }
             | MessageToBackend::SetSyncing { .. }

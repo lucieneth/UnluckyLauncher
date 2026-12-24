@@ -13,6 +13,7 @@ pub mod install_pack;
 pub mod manual_curseforge_downloads;
 pub mod modrinth_install;
 pub mod move_instance_to_group;
+pub mod move_root_folder;
 pub mod select_icon;
 pub mod share_instance;
 pub mod unzip_modpack;

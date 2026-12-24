@@ -4704,8 +4704,8 @@ en = "Root Folder"
 cs = "Kořenová složka"
 
 [settings.files.root_folder_desc]
-en = "The folder where the launcher stores all its files.\nChanging this may take a long time if there are many files to copy over"
-cs = "Složka, kam launcher ukládá všechny soubory.\nZměna může trvat dlouho, pokud je potřeba přesunout hodně souborů"
+en = "The folder where the launcher stores all its files.\nMoving it to another drive may take a long time if there are many files"
+cs = "Složka, kam launcher ukládá všechny soubory.\nPřesun na jiný disk může trvat dlouho, pokud je v ní hodně souborů"
 
 [settings.appearance]
 en = "Appearance"
@@ -7061,3 +7061,151 @@ cs = "Tvoje soubory zůstanou"
 [share.install.kept.hint]
 en = "You sync these between instances, so the pack doesn't replace them."
 cs = "Synchronizuješ je mezi instancemi, takže je pack nepřepíše."
+
+[root_move.title]
+en = "Move the root folder"
+cs = "Přesunout kořenovou složku"
+
+[root_move.button]
+en = "Move…"
+cs = "Přesunout…"
+
+[root_move.pick]
+en = "Move here"
+cs = "Přesunout sem"
+
+[root_move.checking]
+en = "Checking the folder…"
+cs = "Kontroluju složku…"
+
+[root_move.from]
+en = "From"
+cs = "Odkud"
+
+[root_move.to]
+en = "To"
+cs = "Kam"
+
+[root_move.restart_note]
+en = "The launcher closes, moves the folder and opens again. Synced folders keep working."
+cs = "Launcher se zavře, přesune složku a znovu se otevře. Synchronizované složky budou fungovat dál."
+
+[root_move.copy_note]
+en = "The new folder is on another drive, so ${size: &str} has to be copied. The old folder is deleted once everything is copied and checked."
+cs = "Nová složka je na jiném disku, takže se musí zkopírovat ${size: &str}. Stará složka se smaže, až bude všechno zkopírované a zkontrolované."
+
+[root_move.confirm]
+en = "Move and restart"
+cs = "Přesunout a restartovat"
+
+[root_move.update_first]
+en = "Restart the launcher first to finish the update, then move the folder"
+cs = "Nejdřív restartuj launcher, aby se dokončila aktualizace, a pak složku přesuň"
+
+[root_move.failed]
+en = "The root folder wasn't moved"
+cs = "Kořenová složka se nepřesunula"
+
+[root_move.moved_with_warnings]
+en = "The root folder was moved, but something needs your attention"
+cs = "Kořenová složka je přesunutá, ale něco vyžaduje tvou pozornost"
+
+[root_move.open_launcher]
+en = "Open the launcher"
+cs = "Otevřít launcher"
+
+[root_move.stage.waiting]
+en = "Waiting for the launcher to close…"
+cs = "Čekám, až se launcher zavře…"
+
+[root_move.stage.moving]
+en = "Moving the folder…"
+cs = "Přesouvám složku…"
+
+[root_move.stage.copying]
+en = "Copying files: ${done: &str} of ${total: &str}"
+cs = "Kopíruju soubory: ${done: &str} z ${total: &str}"
+
+[root_move.stage.checking]
+en = "Checking the copied files…"
+cs = "Kontroluju zkopírované soubory…"
+
+[root_move.stage.updating]
+en = "Updating synced folders…"
+cs = "Aktualizuju synchronizované složky…"
+
+[root_move.stage.removing_old]
+en = "Deleting the old folder…"
+cs = "Mažu starou složku…"
+
+[root_move.error.same_folder]
+en = "The root folder is already there."
+cs = "Kořenová složka už tam je."
+
+[root_move.error.inside_current]
+en = "The new folder can't be inside the current root folder."
+cs = "Nová složka nemůže být uvnitř té současné."
+
+[root_move.error.inside_program]
+en = "The new folder can't be inside the folder where the launcher is installed."
+cs = "Nová složka nemůže být uvnitř složky, kde je launcher nainstalovaný."
+
+[root_move.error.not_empty]
+en = "This folder already exists and isn't empty: ${path: &str}"
+cs = "Tahle složka už existuje a není prázdná: ${path: &str}"
+
+[root_move.error.not_writable]
+en = "The launcher can't write to this folder: ${error: &str}"
+cs = "Do téhle složky launcher nemůže zapisovat: ${error: &str}"
+
+[root_move.error.links_unsupported]
+en = "This drive doesn't support links between folders, which synced folders need. Pick a drive with NTFS or a similar file system."
+cs = "Tenhle disk nepodporuje odkazy mezi složkami, které potřebují synchronizované složky. Vyber disk s NTFS nebo podobným systémem souborů."
+
+[root_move.error.not_enough_space]
+en = "There isn't enough free space: ${needed: &str} needed, ${free: &str} free."
+cs = "Není dost volného místa: potřeba ${needed: &str}, volno ${free: &str}."
+
+[root_move.error.instance_running]
+en = "Close the running game first."
+cs = "Nejdřív zavři spuštěnou hru."
+
+[root_move.error.in_use]
+en = "Another program has something in the folder open. Close it and try again: ${path: &str}"
+cs = "Jiný program má něco ve složce otevřené. Zavři ho a zkus to znovu: ${path: &str}"
+
+[root_move.error.launcher_still_running]
+en = "The previous launcher didn't close in time. Close it and try again."
+cs = "Předchozí launcher se nezavřel včas. Zavři ho a zkus to znovu."
+
+[root_move.error.cancelled]
+en = "The move was cancelled."
+cs = "Přesun byl zrušen."
+
+[root_move.warning.old_folder_left]
+en = "The old folder couldn't be deleted completely, you can delete it yourself: ${path: &str} (${error: &str})"
+cs = "Starou složku se nepodařilo úplně smazat, můžeš ji smazat ručně: ${path: &str} (${error: &str})"
+
+[root_move.warning.link_not_updated]
+en = "This link still leads to the old folder: ${path: &str} (${error: &str})"
+cs = "Tenhle odkaz pořád vede do staré složky: ${path: &str} (${error: &str})"
+
+[root_move.warning.file_not_updated]
+en = "Paths in this file couldn't be updated: ${path: &str} (${error: &str})"
+cs = "Cesty v tomhle souboru se nepodařilo aktualizovat: ${path: &str} (${error: &str})"
+
+[root_move.startup.unreadable]
+en = "The launcher can't read where its root folder is.\n\n${path: &str}\n${error: &str}"
+cs = "Launcher nemůže přečíst, kde má kořenovou složku.\n\n${path: &str}\n${error: &str}"
+
+[root_move.startup.in_progress]
+en = "The root folder is being moved right now. Open the launcher again once it's done."
+cs = "Kořenová složka se právě přesouvá. Otevři launcher znovu, až to skončí."
+
+[root_move.startup.missing]
+en = "The root folder isn't available:\n${path: &str}\n\nIf it's on another drive, connect it. Try again?"
+cs = "Kořenová složka není dostupná:\n${path: &str}\n\nPokud je na jiném disku, připoj ho. Zkusit to znovu?"
+
+[root_move.startup.start_empty]
+en = "Start with an empty root folder in the default place instead?\n${path: &str}\n\nThe launcher will stop using the unavailable folder, but nothing in it is deleted."
+cs = "Začít místo toho s prázdnou kořenovou složkou na výchozím místě?\n${path: &str}\n\nLauncher přestane nedostupnou složku používat, nic v ní ale nesmaže."

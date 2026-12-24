@@ -11,6 +11,7 @@ pub mod modal_action;
 pub mod manual_download;
 pub mod notify_signal;
 pub mod quit;
+pub mod root_move;
 pub mod safe_path;
 pub mod serial;
 pub mod share;

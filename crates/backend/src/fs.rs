@@ -544,6 +544,12 @@ pub fn rename_with_fallback_across_devices(from: &Path, to: &Path) -> std::io::R
     }
 }
 
+/// Identifies a file with more than one hard link
+#[cfg(unix)]
+pub type HardLinkId = (u64, u64);
+#[cfg(windows)]
+pub type HardLinkId = ((u32, u32, u32), Option<(u64, [u8; 16])>);
+
 #[cfg(unix)]
 pub struct FileMetadata(std::fs::Metadata);
 
@@ -572,6 +578,11 @@ impl FileMetadata {
     pub fn number_of_links(&self) -> u64 {
         use std::os::unix::fs::MetadataExt;
         self.0.nlink()
+    }
+
+    pub fn hard_link_id(&self) -> Option<HardLinkId> {
+        use std::os::unix::fs::MetadataExt;
+        (self.0.nlink() > 1).then(|| (self.0.dev(), self.0.ino()))
     }
 }
 
@@ -622,6 +633,10 @@ impl FileMetadata {
 
     pub fn number_of_links(&self) -> u64 {
         self.number_of_links as u64
+    }
+
+    pub fn hard_link_id(&self) -> Option<HardLinkId> {
+        (self.number_of_links > 1).then_some((self.low_precision_id, self.high_precision_id))
     }
 }
 

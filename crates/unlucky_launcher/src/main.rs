@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::fmt::Write;
 use std::time::SystemTime;
 
+use backend::root_folder::Location;
 use bridge::handle::{BackendHandle, FrontendHandle};
 use bridge::message::{MessageToBackend, MessageToFrontend};
 use bridge::quit::QuitCoordinator;
@@ -29,6 +30,7 @@ struct Cli {
 }
 
 pub mod panic;
+mod root_folder;
 
 fn main() {
     let cli = Cli::parse();
@@ -43,20 +45,19 @@ fn main() {
         }
     }
 
-    let data_dir = if let Some(portable_dir) = get_portable_dir() {
-        portable_dir
+    let location = if let Some(portable_dir) = get_portable_dir() {
+        // The default root folder is next to the program here, so it can't be kept away from it
+        Location::new(&portable_dir, None)
     } else {
         let base_dirs = directories::BaseDirs::new().unwrap();
-        base_dirs.data_dir().into()
+        let program_dir = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.to_path_buf()));
+        Location::new(base_dirs.data_dir(), program_dir.as_deref())
     };
 
-    let launcher_dir: Arc<Path> = data_dir.join("UnluckyLauncher").into();
-    _ = std::fs::create_dir_all(&launcher_dir);
-
-    if !launcher_dir.is_dir() {
-        show_error("Launcher root folder doesn't exist and couldn't be created".into());
+    // The lock is held until this process ends, so that the folder isn't moved while it's used
+    let Some((launcher_dir, _use_lock)) = root_folder::prepare(&location) else {
         return;
-    }
+    };
 
     _ = std::env::set_current_dir(&launcher_dir);
 
@@ -191,6 +192,8 @@ fn main() {
             QuitCoordinator::new(Box::new(move || {
                 listen_cancel.cancel();
                 backend_handle.send(MessageToBackend::Quit);
+                // The new process waits until this one has ended
+                root_folder::start_requested_move(&location);
                 // backend will send Quit to frontend when done
                 // when frontend is done, frontend::start will be unblocked and program will exit
             }))

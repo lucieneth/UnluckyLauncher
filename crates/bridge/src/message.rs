@@ -12,6 +12,7 @@ use ustr::Ustr;
 use uuid::Uuid;
 
 use crate::{
+    root_move::{RootMoveError, RootMovePlan},
     account::Account, game_output::GameOutputLogLevel, import::{ImportFromOtherLauncherJob, OtherLauncher}, install::ContentInstall, instance::{
         ContentFolder, InstanceContentID, InstanceContentSummary, InstanceID, InstancePlaytime, InstanceServerSummary, InstanceStatus, InstanceWorldSummary
     }, manual_download::{ManualCurseforgeDownloadRequest}, meta::{MetadataRequest, MetadataResult}, modal_action::ModalAction, notify_signal::KeepAliveNotifySignalHandle, share::{PackPreview, SharePreview, ShareRequest},
@@ -386,7 +387,16 @@ pub enum MessageToBackend {
         instance_id: InstanceID,
         group: Arc<str>
     },
-    SetLauncherRootFolder(std::path::PathBuf),
+    /// Check if the launcher's root folder can be moved to the folder the user picked
+    PrepareRootMove {
+        path: std::path::PathBuf,
+        channel: tokio::sync::oneshot::Sender<Result<RootMovePlan, RootMoveError>>,
+    },
+    /// Write the move down. It happens after a restart, so the frontend has to quit if this worked
+    RequestRootMove {
+        plan: RootMovePlan,
+        channel: tokio::sync::oneshot::Sender<Result<(), RootMoveError>>,
+    },
 }
 
 #[derive(Debug)]
@@ -478,9 +488,6 @@ pub enum MessageToFrontend {
     ManualCurseforgeDownloadsRequired {
         request: ManualCurseforgeDownloadRequest,
     },
-    RootFolderChanged {
-        new_path: Arc<Path>,
-    }
 }
 
 #[derive(Debug, Default)]

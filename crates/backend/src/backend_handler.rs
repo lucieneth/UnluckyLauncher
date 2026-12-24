@@ -2,7 +2,7 @@ use std::{borrow::Cow, io::{BufRead, Read}, sync::{Arc, atomic::Ordering}, time:
 
 use auth::{credentials::AccountCredentials, models::MinecraftAccessToken, secret::PlatformSecretStorage};
 use bridge::{
-    install::{ContentDownload, ContentInstall, ContentInstallFile, ContentInstallPath, InstallTarget}, instance::{ContentFolder, ContentSummary, ContentType, InstanceID, InstanceStatus}, keep_alive::KeepAlive, message::{AccountCapesResult, AccountSkinResult, EmbeddedOrRaw, GameOutputMsg, LogFiles, MessageToBackend, MessageToFrontend, QuickPlayLaunch}, meta::MetadataResult, modal_action::{ModalAction, ModalActionVisitUrl, ProgressTrackerFinishType}, serial::AtomicOptionSerial
+    install::{ContentDownload, ContentInstall, ContentInstallFile, ContentInstallPath, InstallTarget}, instance::{ContentFolder, ContentSummary, ContentType, InstanceID, InstanceStatus}, keep_alive::KeepAlive, message::{AccountCapesResult, AccountSkinResult, EmbeddedOrRaw, GameOutputMsg, LogFiles, MessageToBackend, MessageToFrontend, QuickPlayLaunch}, meta::MetadataResult, root_move::RootMoveError, modal_action::{ModalAction, ModalActionVisitUrl, ProgressTrackerFinishType}, serial::AtomicOptionSerial
 };
 use futures::TryFutureExt;
 use schema::{auxiliary::AuxiliaryContentMeta, content::{ContentInstallReason, ContentSource}, curseforge::CurseforgeGetModFilesRequest, instance::InstanceConfiguration, loader::Loader, minecraft_profile::{MinecraftProfileResponse, SkinVariant}, modrinth::ModrinthLoader, quickplay::QuickplayPreset, unlucky_client::{UNLUCKY_CLIENT_MOD_ID, UnluckyClientCheck}, version::{LaunchArgument, LaunchArgumentValue}};
@@ -2024,13 +2024,33 @@ impl BackendState {
                     self.send.send(instance.create_modify_message());
                 }
             },
-            MessageToBackend::SetLauncherRootFolder(folder) => {
-                self.relocate_folder(&*self.directories.root_launcher_dir, &folder);
-                self.send.send(MessageToFrontend::RootFolderChanged {
-                    new_path: self.directories.root_launcher_dir.clone()
-                });
-            }
+            MessageToBackend::PrepareRootMove { path, channel } => {
+                let result = if self.is_any_instance_running() {
+                    Err(RootMoveError::InstanceRunning)
+                } else {
+                    tokio::task::spawn_blocking(move || crate::root_folder::location()?.plan(&path)).await
+                        .unwrap_or_else(|error| Err(RootMoveError::Other(error.to_string())))
+                };
+                if let Err(error) = &result {
+                    log::warn!("Unable to move the root folder: {error:?}");
+                }
+                _ = channel.send(result);
+            },
+            MessageToBackend::RequestRootMove { plan, channel } => {
+                let result = if self.is_any_instance_running() {
+                    Err(RootMoveError::InstanceRunning)
+                } else {
+                    log::info!("The root folder will be moved from {:?} to {:?}", plan.from, plan.to);
+                    crate::root_folder::location().and_then(|location| location.request(&plan))
+                };
+                _ = channel.send(result);
+            },
         }
+    }
+
+    fn is_any_instance_running(&self) -> bool {
+        self.instance_state.read().instances.iter()
+            .any(|instance| !matches!(instance.status(), InstanceStatus::NotRunning))
     }
 
     fn delete_instance(self: &Arc<Self>, id: InstanceID) {

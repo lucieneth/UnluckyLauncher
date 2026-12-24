@@ -34,6 +34,7 @@ pub mod notifications;
 pub mod png_render_cache;
 pub mod processor;
 pub mod root;
+pub mod root_move;
 pub mod settings;
 pub mod skin_renderer;
 pub mod skin_thumbnail_cache;
@@ -93,6 +94,37 @@ impl gpui::Global for FrontendDirectories {}
 /// Set once an update is downloaded, it is applied when the launcher quits
 pub(crate) static UPDATE_INSTALLED: AtomicBool = AtomicBool::new(false);
 
+/// What every window needs: fonts, components, the language and the theme
+fn init_appearance(launcher_dir: Arc<Path>, cx: &mut App) {
+    let _ = cx.text_system().add_fonts(vec![
+        Assets.load("fonts/minecraft.ttf").unwrap().unwrap(),
+        Assets.load("fonts/monocraft/Monocraft.ttf").unwrap().unwrap(),
+        Assets.load("fonts/monocraft/Monocraft-Bold.ttf").unwrap().unwrap(),
+        Assets.load("fonts/inter/Inter-Regular.ttf").unwrap().unwrap(),
+        Assets.load("fonts/roboto-mono/RobotoMono-Regular.ttf").unwrap().unwrap(),
+    ]);
+
+    gpui_component::init(cx);
+    gpui_component::Theme::change(gpui_component::ThemeMode::Dark, None, cx);
+
+    init_launcher_dir(cx, launcher_dir);
+
+    t::set_lang(&InterfaceConfig::get(cx).language);
+    InterfaceConfig::register_bundled_themes(cx);
+    InterfaceConfig::apply_theme(cx, false);
+
+    cx.set_quit_mode(QuitMode::Explicit);
+}
+
+/// The launcher quits once nothing else keeps it running
+fn close_all_windows(cx: &mut App) {
+    for window in cx.windows() {
+        _ = window.update(cx, |_, window, _| {
+            window.remove_window();
+        });
+    }
+}
+
 pub fn start(
     launcher_dir: Arc<Path>,
     panic_message: Arc<RwLock<Option<String>>>,
@@ -104,24 +136,7 @@ pub fn start(
     let http_client = Arc::new(reqwest_client::ReqwestClient::user_agent(&*schema::USER_AGENT).unwrap());
 
     gpui_platform::application().with_http_client(http_client).with_assets(Assets).run(move |cx: &mut App| {
-        let _ = cx.text_system().add_fonts(vec![
-            Assets.load("fonts/minecraft.ttf").unwrap().unwrap(),
-            Assets.load("fonts/monocraft/Monocraft.ttf").unwrap().unwrap(),
-            Assets.load("fonts/monocraft/Monocraft-Bold.ttf").unwrap().unwrap(),
-            Assets.load("fonts/inter/Inter-Regular.ttf").unwrap().unwrap(),
-            Assets.load("fonts/roboto-mono/RobotoMono-Regular.ttf").unwrap().unwrap(),
-        ]);
-
-        gpui_component::init(cx);
-        gpui_component::Theme::change(gpui_component::ThemeMode::Dark, None, cx);
-
-        init_launcher_dir(cx, launcher_dir);
-
-        t::set_lang(&InterfaceConfig::get(cx).language);
-        InterfaceConfig::register_bundled_themes(cx);
-        InterfaceConfig::apply_theme(cx, false);
-
-        cx.set_quit_mode(QuitMode::Explicit);
+        init_appearance(launcher_dir, cx);
 
         cx.on_app_quit(|cx| {
             InterfaceConfig::force_save(cx);
@@ -176,13 +191,7 @@ pub fn start(
             KeyBinding::new("escape", Dismiss, Some("LauncherRoot")),
         ]);
 
-        cx.on_action(|_: &Quit, cx| {
-            for window in cx.windows() {
-                _ = window.update(cx, |_, window, _| {
-                    window.remove_window();
-                });
-            }
-        });
+        cx.on_action(|_: &Quit, cx| close_all_windows(cx));
 
         let instances = cx.new(|_| InstanceEntries {
             entries: IndexMap::new(),

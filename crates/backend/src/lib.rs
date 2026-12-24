@@ -31,6 +31,7 @@ mod pack_filter;
 mod id_slab;
 mod persistent;
 mod quickplay_presets;
+pub mod root_folder;
 mod server_list_pinger;
 mod share;
 mod shortcut;
