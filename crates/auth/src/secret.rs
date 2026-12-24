@@ -140,6 +140,24 @@ mod inner {
             let attributes = &[("service", "unlucky-launcher"), ("type", "proxy-password")];
             delete(self, attributes).await
         }
+
+        pub async fn read_hosting_token(&self, address: &str) -> Result<Option<String>, SecretStorageError> {
+            let attributes = &[("service", "unlucky-launcher"), ("type", "hosting-token"), ("address", address)];
+            let Some(secret) = read(self, attributes).await? else {
+                return Ok(None);
+            };
+            Ok(Some(String::from_utf8(secret.to_vec()).map_err(|_| SecretStorageError::SerializationError)?))
+        }
+
+        pub async fn write_hosting_token(&self, address: &str, token: &str) -> Result<(), SecretStorageError> {
+            let attributes = &[("service", "unlucky-launcher"), ("type", "hosting-token"), ("address", address)];
+            write(self, "Unlucky Launcher Hosting Token", attributes, token.as_bytes()).await
+        }
+
+        pub async fn delete_hosting_token(&self, address: &str) -> Result<(), SecretStorageError> {
+            let attributes = &[("service", "unlucky-launcher"), ("type", "hosting-token"), ("address", address)];
+            delete(self, attributes).await
+        }
     }
 }
 
@@ -245,6 +263,11 @@ mod inner {
         }
     }
 
+    /// Each hosting has its own entry, so that a token is never sent to a different one
+    fn hosting_target(address: &str) -> String {
+        format!("UnluckyLauncher_HostingToken_{address}")
+    }
+
     impl PlatformSecretStorage {
         pub async fn new() -> Result<Self, SecretStorageError> {
             Ok(Self)
@@ -309,6 +332,21 @@ mod inner {
 
         pub async fn delete_proxy_password(&self) -> Result<(), SecretStorageError> {
             delete("UnluckyLauncher_ProxyPassword")
+        }
+
+        pub async fn read_hosting_token(&self, address: &str) -> Result<Option<String>, SecretStorageError> {
+            let Some(bytes) = read(&hosting_target(address))? else {
+                return Ok(None);
+            };
+            Ok(Some(String::from_utf8(bytes).map_err(|_| SecretStorageError::SerializationError)?))
+        }
+
+        pub async fn write_hosting_token(&self, address: &str, token: &str) -> Result<(), SecretStorageError> {
+            write(&hosting_target(address), Some(token.as_bytes().to_vec()))
+        }
+
+        pub async fn delete_hosting_token(&self, address: &str) -> Result<(), SecretStorageError> {
+            delete(&hosting_target(address))
         }
     }
 }
@@ -408,6 +446,21 @@ mod inner {
 
         pub async fn delete_proxy_password(&self) -> Result<(), SecretStorageError> {
             delete(self, "proxy-password")
+        }
+
+        pub async fn read_hosting_token(&self, address: &str) -> Result<Option<String>, SecretStorageError> {
+            let Some(bytes) = read(self, &format!("hosting-token {address}"))? else {
+                return Ok(None);
+            };
+            Ok(Some(String::from_utf8(bytes.to_vec()).map_err(|_| SecretStorageError::SerializationError)?))
+        }
+
+        pub async fn write_hosting_token(&self, address: &str, token: &str) -> Result<(), SecretStorageError> {
+            write(self, &format!("hosting-token {address}"), token.as_bytes())
+        }
+
+        pub async fn delete_hosting_token(&self, address: &str) -> Result<(), SecretStorageError> {
+            delete(self, &format!("hosting-token {address}"))
         }
     }
 }

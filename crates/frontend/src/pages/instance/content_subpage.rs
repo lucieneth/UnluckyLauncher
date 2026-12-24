@@ -257,11 +257,11 @@ impl InstanceContentSubpage {
 }
 
 #[derive(Clone, Copy, Default)]
-struct UpdateSummary {
-    unchecked: usize,
-    updates: usize,
-    up_to_date: usize,
-    problems: usize,
+pub(crate) struct UpdateSummary {
+    pub(crate) unchecked: usize,
+    pub(crate) updates: usize,
+    pub(crate) up_to_date: usize,
+    pub(crate) problems: usize,
 }
 
 impl UpdateSummary {
@@ -279,7 +279,7 @@ impl UpdateSummary {
         summary
     }
 
-    fn render(self, compact: bool, theme: &Theme) -> impl IntoElement {
+    pub(crate) fn render(self, compact: bool, theme: &Theme) -> impl IntoElement + use<> {
         let part = |icon, color: Hsla, count: usize, text: String| h_flex()
             .gap_1p5()
             .flex_none()

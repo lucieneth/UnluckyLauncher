@@ -5,10 +5,11 @@ use gpui::{App, Entity, Global};
 use parking_lot::RwLock;
 
 use crate::entity::{
-    account::AccountEntries, instance::InstanceEntries, metadata::FrontendMetadata
+    account::AccountEntries, hosting::HostingEntity, instance::InstanceEntries, metadata::FrontendMetadata
 };
 
 pub mod account;
+pub mod hosting;
 pub mod instance;
 pub mod metadata;
 
@@ -17,6 +18,7 @@ pub struct DataEntities {
     pub instances: Entity<InstanceEntries>,
     pub metadata: Entity<FrontendMetadata>,
     pub accounts: Entity<AccountEntries>,
+    pub hosting: Entity<HostingEntity>,
     pub backend_handle: BackendHandle,
     pub panic_messages: Arc<PanicMessages>,
 }

@@ -28,6 +28,7 @@ pub struct LauncherDirectories {
 
     pub root_launcher_dir: Arc<Path>,
     pub config_json: Arc<Path>,
+    pub hosting_json: Arc<Path>,
     pub accounts_json: Arc<Path>,
 }
 
@@ -61,6 +62,7 @@ impl LauncherDirectories {
         let temp_natives_base_dir = temp_dir.join("natives");
 
         let config_json = launcher_dir.join("config.json");
+        let hosting_json = launcher_dir.join("hosting.json");
         let accounts_json = launcher_dir.join("accounts.json");
 
         Self {
@@ -91,6 +93,7 @@ impl LauncherDirectories {
 
             root_launcher_dir: launcher_dir.into(),
             config_json: config_json.into(),
+            hosting_json: hosting_json.into(),
             accounts_json: accounts_json.into(),
         }
     }

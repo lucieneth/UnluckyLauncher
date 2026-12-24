@@ -92,7 +92,7 @@ fn main() {
         #[cfg(unix)]
         let bind = PlatformListener::bind(&socket);
         #[cfg(windows)]
-        let bind = PlatformListener::bind(std::ffi::OsStr::new("unlucky-launcher-socket"));
+        let bind = PlatformListener::bind(&pipe_name());
 
         let mut listener = match bind {
             Ok(listener) => listener,
@@ -217,7 +217,7 @@ fn main() {
             #[cfg(unix)]
             let connect = PlatformClientStream::connect(&socket).await;
             #[cfg(windows)]
-            let connect = PlatformClientStream::connect(std::ffi::OsStr::new("unlucky-launcher-socket")).await;
+            let connect = PlatformClientStream::connect(&pipe_name()).await;
 
             let mut conn = match connect {
                 Ok(conn) => conn,
@@ -512,6 +512,20 @@ fn init_logging(level: log::LevelFilter, log_file: &Path) -> Result<(), fern::In
         .apply()?;
 
     Ok(())
+}
+
+/// Pipes are shared by the whole computer, so a portable copy needs its own name to run beside
+/// the installed launcher
+#[cfg(windows)]
+fn pipe_name() -> std::ffi::OsString {
+    use std::hash::{Hash, Hasher};
+
+    let Some(portable_dir) = get_portable_dir() else {
+        return "unlucky-launcher-socket".into();
+    };
+    let mut hasher = std::hash::DefaultHasher::new();
+    portable_dir.hash(&mut hasher);
+    format!("unlucky-launcher-socket-{:x}", hasher.finish()).into()
 }
 
 fn get_portable_dir() -> Option<PathBuf> {

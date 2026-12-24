@@ -6,7 +6,7 @@ use schema::{
     backend_config::{BackendConfig, ProxyConfig}, instance::{
         InstanceConfiguration, InstanceJvmBinaryConfiguration, InstanceJvmFlagsConfiguration,
         InstanceLinuxWrapperConfiguration, InstanceMemoryConfiguration, InstanceSystemLibrariesConfiguration, InstanceWrapperCommandConfiguration, UpdateChannel,
-    }, loader::Loader, minecraft_profile::{MinecraftProfileCape, SkinVariant}, unlucky_update::{UpdateCheckResult, UpdatePrompt}, quickplay::QuickplayPreset, unique_bytes::UniqueBytes
+    }, hosting::{HostingAccount, HostingError, HostingEvent, HostingMethod, ModSide}, loader::Loader, minecraft_profile::{MinecraftProfileCape, SkinVariant}, unlucky_update::{UpdateCheckResult, UpdatePrompt}, quickplay::QuickplayPreset, unique_bytes::UniqueBytes
 };
 use ustr::Ustr;
 use uuid::Uuid;
@@ -397,10 +397,89 @@ pub enum MessageToBackend {
         plan: RootMovePlan,
         channel: tokio::sync::oneshot::Sender<Result<(), RootMoveError>>,
     },
+    /// Use the saved sign-in to Unlucky Hosting. The answer comes as `MessageToFrontend::Hosting`
+    HostingConnect,
+    HostingSignIn {
+        address: Arc<str>,
+        name: Arc<str>,
+        password: SecretText,
+        channel: tokio::sync::oneshot::Sender<Result<(), HostingError>>,
+    },
+    HostingSignOut,
+    HostingCall {
+        method: HostingMethod,
+        /// After `/api/v1`, with the query
+        path: Arc<str>,
+        /// JSON
+        body: Option<String>,
+        channel: tokio::sync::oneshot::Sender<Result<Vec<u8>, HostingError>>,
+    },
+    HostingUpload {
+        method: HostingMethod,
+        path: Arc<str>,
+        file: PathBuf,
+        channel: tokio::sync::oneshot::Sender<Result<Vec<u8>, HostingError>>,
+    },
+    HostingDownload {
+        path: Arc<str>,
+        to: PathBuf,
+        channel: tokio::sync::oneshot::Sender<Result<(), HostingError>>,
+    },
+    /// The hosting sends the console of one server at a time
+    HostingWatchConsole {
+        server: Option<Arc<str>>,
+    },
+    HostingGetAccount {
+        channel: tokio::sync::oneshot::Sender<HostingAccount>,
+    },
+    /// Remember which instance is used to play on a server
+    HostingRememberInstance {
+        server: Arc<str>,
+        instance: Option<Arc<str>>,
+        played: bool,
+        /// Files that came from the server. None keeps what is saved.
+        mods: Option<Vec<Arc<str>>>,
+    },
+    /// Which of these mods belong on a server. One answer for every file, in the same order.
+    /// No path means that the file isn't on this computer yet.
+    HostingSortMods {
+        files: Vec<HostingModFile>,
+        channel: tokio::sync::oneshot::Sender<Vec<(Option<PathBuf>, ModSide)>>,
+    },
+}
+
+/// Where a mod of an instance lies
+#[derive(Debug, Clone)]
+pub enum HostingModFile {
+    Path(PathBuf),
+    /// Downloaded for a modpack
+    Library { hash: [u8; 20], extension: Option<Arc<str>> },
+    /// Packed inside of a modpack
+    Bytes { hash: [u8; 20], extension: Option<Arc<str>>, bytes: Arc<[u8]> },
+}
+
+/// Text that never gets into a log
+pub struct SecretText(String);
+
+impl SecretText {
+    pub fn new(text: String) -> Self {
+        Self(text)
+    }
+
+    pub fn reveal(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for SecretText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("<redacted>")
+    }
 }
 
 #[derive(Debug)]
 pub enum MessageToFrontend {
+    Hosting(HostingEvent),
     InstanceAdded {
         id: InstanceID,
         name: Ustr,

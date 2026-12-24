@@ -1,4 +1,5 @@
 pub mod bedrock_page;
+pub mod hosting;
 pub mod instance;
 pub mod import;
 pub mod instances_page;

@@ -86,7 +86,8 @@ impl Render for LauncherRoot {
 
         // Dialogs and sheets can change what the page shows without notifying it, so it is not reused under them.
         let snow_moved = self.snow.update(cx, |snow, _| snow.take_moved());
-        let ui = if snow_moved && !window.has_active_dialog(cx) && !window.has_active_sheet(cx) {
+        // A reused page would also drop out of what screen readers see.
+        let ui = if snow_moved && !window.is_a11y_active() && !window.has_active_dialog(cx) && !window.has_active_sheet(cx) {
             self.ui.clone().cached(StyleRefinement::default().size_full()).into_any_element()
         } else {
             self.ui.clone().into_any_element()
@@ -126,8 +127,9 @@ impl Render for LauncherRoot {
             .on_action({
                 let ui = self.ui.clone();
                 move |_: &Confirm, window, cx| {
-                    if !window.has_active_dialog(cx) {
-                        ui.update(cx, |ui, cx| ui.confirm(window, cx));
+                    // Text fields and buttons only see Enter if it goes on from here.
+                    if !window.has_active_dialog(cx) && !ui.update(cx, |ui, cx| ui.confirm(window, cx)) {
+                        cx.propagate();
                     }
                 }
             })

@@ -57,6 +57,9 @@ impl Processor {
             } => {
                 AccountEntries::set(&self.data.accounts, accounts, selected_account, owns_minecraft, cx);
             },
+            MessageToFrontend::Hosting(event) => {
+                self.data.hosting.update(cx, |hosting, cx| hosting.apply(event, cx));
+            },
             MessageToFrontend::InstanceAdded {
                 id,
                 name,

@@ -43,6 +43,7 @@ pub(crate) fn lavender_button(
 ) -> Stateful<Div> {
     let button = div()
         .id(id)
+        .role(gpui::Role::Button)
         .flex()
         .items_center()
         .justify_center()

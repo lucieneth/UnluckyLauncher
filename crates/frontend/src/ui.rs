@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     component::{generic_title_bar::TitleBarState, main_title_bar::MainTitleBar, menu::{MenuGroup, MenuGroupItem}, page_path::PagePath, side_panel::side_panel, shrinking_text::ShrinkingText}, entity::{
         DataEntities, account::AccountExt, instance::{InstanceEntries, InstanceModifiedEvent, InstanceRemovedEvent}
-    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{bedrock_page::BedrockPage, import::ImportPage, instance::instance_page::InstancePage, instances_page::InstancesPage, modpacks_page::ModpacksPage, modrinth_project_page::ModrinthProjectPage, page::Page, quickplay::QuickplayPage, skins_page::SkinsPage, store_page::{StoreGroup, StoreKind, StorePage}, syncing_page::SyncingPage}, png_render_cache,
+    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{bedrock_page::BedrockPage, hosting::{account::AccountPage, addresses::AddressesPage, application::ApplicationPage, import::ImportServerPage, new_server::NewServerPage, ports::PortsPage, send::SendPage, server_page::ServerPage, servers_page::ServersPage, users::UsersPage}, import::ImportPage, instance::instance_page::InstancePage, instances_page::InstancesPage, modpacks_page::ModpacksPage, modrinth_project_page::ModrinthProjectPage, page::Page, quickplay::QuickplayPage, skins_page::SkinsPage, store_page::{StoreGroup, StoreKind, StorePage}, syncing_page::SyncingPage}, png_render_cache,
 };
 
 pub struct LauncherUI {
@@ -46,6 +46,20 @@ pub enum PageType {
     Quickplay,
     Instances,
     Bedrock,
+    /// The servers of the user's Unlucky Hosting
+    Servers,
+    Server {
+        id: SharedString,
+    },
+    NewServer,
+    /// Mods of an instance go to a server
+    SendInstance,
+    HostingUsers,
+    HostingPorts,
+    HostingAddresses,
+    HostingApplication,
+    HostingAccount,
+    ImportServer,
     Skins,
     /// Browse Modrinth and CurseForge
     Store {
@@ -75,6 +89,16 @@ impl PageType {
             PageType::Quickplay => t::quickplay::title().into(),
             PageType::Instances => t::java::title().into(),
             PageType::Bedrock => t::bedrock::title().into(),
+            PageType::Servers => t::sidebar::servers().into(),
+            PageType::Server { id } => data.hosting.read(cx).server(id).map_or_else(|| t::sidebar::servers().into(), |server| SharedString::new(server.name.clone())),
+            PageType::NewServer => t::hosting::create::title().into(),
+            PageType::SendInstance => t::hosting::send::title().into(),
+            PageType::HostingUsers => t::hosting::users::title().into(),
+            PageType::HostingPorts => t::hosting::ports::title().into(),
+            PageType::HostingAddresses => t::hosting::addresses::title().into(),
+            PageType::HostingApplication => t::hosting::application::title().into(),
+            PageType::HostingAccount => t::hosting::account::title().into(),
+            PageType::ImportServer => t::hosting::import::title().into(),
             PageType::Skins => t::sidebar::wardrobe().into(),
             PageType::Store { kind, .. } => kind.group().map_or(kind.title(), StoreGroup::title).into(),
             PageType::Modpacks => t::sidebar::modded().into(),
@@ -94,6 +118,16 @@ pub enum LauncherPage {
     Quickplay(Entity<QuickplayPage>),
     Instances(Entity<InstancesPage>),
     Bedrock(Entity<BedrockPage>),
+    Servers(Entity<ServersPage>),
+    Server(Entity<ServerPage>),
+    NewServer(Entity<NewServerPage>),
+    SendInstance(Entity<SendPage>),
+    HostingUsers(Entity<UsersPage>),
+    HostingPorts(Entity<PortsPage>),
+    HostingAddresses(Entity<AddressesPage>),
+    HostingApplication(Entity<ApplicationPage>),
+    HostingAccount(Entity<AccountPage>),
+    ImportServer(Entity<ImportServerPage>),
     Skins(Entity<SkinsPage>),
     Modpacks(Entity<ModpacksPage>),
     Store(Entity<StorePage>),
@@ -106,7 +140,10 @@ pub enum LauncherPage {
 impl LauncherPage {
     fn has_backdrop(&self) -> bool {
         matches!(self, LauncherPage::Quickplay(_) | LauncherPage::Store(_) | LauncherPage::Import(_) | LauncherPage::Syncing(_) | LauncherPage::Bedrock(_)
-            | LauncherPage::InstancePage(_))
+            | LauncherPage::InstancePage(_) | LauncherPage::Servers(_) | LauncherPage::Server(_)
+            | LauncherPage::NewServer(_) | LauncherPage::SendInstance(_) | LauncherPage::HostingUsers(_)
+            | LauncherPage::HostingPorts(_) | LauncherPage::HostingAddresses(_) | LauncherPage::HostingApplication(_) | LauncherPage::HostingAccount(_)
+            | LauncherPage::ImportServer(_))
     }
 
     fn render(self, ui: &LauncherUI, window: &mut Window, cx: &mut Context<LauncherUI>) -> impl IntoElement {
@@ -121,6 +158,16 @@ impl LauncherPage {
             LauncherPage::Quickplay(entity) => process(entity, window, cx),
             LauncherPage::Instances(entity) => process(entity, window, cx),
             LauncherPage::Bedrock(entity) => process(entity, window, cx),
+            LauncherPage::Servers(entity) => process(entity, window, cx),
+            LauncherPage::Server(entity) => process(entity, window, cx),
+            LauncherPage::NewServer(entity) => process(entity, window, cx),
+            LauncherPage::SendInstance(entity) => process(entity, window, cx),
+            LauncherPage::HostingUsers(entity) => process(entity, window, cx),
+            LauncherPage::HostingPorts(entity) => process(entity, window, cx),
+            LauncherPage::HostingAddresses(entity) => process(entity, window, cx),
+            LauncherPage::HostingApplication(entity) => process(entity, window, cx),
+            LauncherPage::HostingAccount(entity) => process(entity, window, cx),
+            LauncherPage::ImportServer(entity) => process(entity, window, cx),
             LauncherPage::Skins(entity) => process(entity, window, cx),
             LauncherPage::Modpacks(entity) => process(entity, window, cx),
             LauncherPage::Store(entity) => process(entity, window, cx),
@@ -192,13 +239,16 @@ impl LauncherUI {
     }
 
     /// Enter with nothing focused: on Quickplay, launch the instance in the hero.
-    pub fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Whether the page had a use for Enter.
+    pub fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.account_menu.is_open() {
-            return;
+            return true;
         }
-        if let LauncherPage::Quickplay(page) = &self.page {
-            page.update(cx, |page, cx| page.play_selected(window, cx));
-        }
+        let LauncherPage::Quickplay(page) = &self.page else {
+            return false;
+        };
+        page.update(cx, |page, cx| page.play_selected(window, cx));
+        true
     }
 
     pub fn new(data: &DataEntities, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -279,6 +329,64 @@ impl LauncherUI {
             },
             PageType::Bedrock => {
                 Ok(LauncherPage::Bedrock(cx.new(|cx| BedrockPage::new(data, window, cx))))
+            },
+            PageType::Servers => {
+                Ok(LauncherPage::Servers(cx.new(|cx| ServersPage::new(data, window, cx))))
+            },
+            PageType::Server { ref id } => {
+                if data.hosting.read(cx).server(id).is_none() {
+                    return Err(PageType::Servers);
+                }
+                let id = id.clone();
+                Ok(LauncherPage::Server(cx.new(|cx| ServerPage::new(id, data, window, cx))))
+            },
+            PageType::NewServer => {
+                if !data.hosting.read(cx).is_admin() {
+                    return Err(PageType::Servers);
+                }
+                Ok(LauncherPage::NewServer(cx.new(|cx| NewServerPage::new(data, window, cx))))
+            },
+            PageType::SendInstance => {
+                if data.hosting.read(cx).servers.is_none() {
+                    return Err(PageType::Servers);
+                }
+                Ok(LauncherPage::SendInstance(cx.new(|cx| SendPage::new(data, window, cx))))
+            },
+            PageType::HostingPorts => {
+                if !data.hosting.read(cx).is_admin() {
+                    return Err(PageType::Servers);
+                }
+                Ok(LauncherPage::HostingPorts(cx.new(|cx| PortsPage::new(data, window, cx))))
+            },
+            PageType::HostingAddresses => {
+                if !data.hosting.read(cx).is_admin() {
+                    return Err(PageType::Servers);
+                }
+                Ok(LauncherPage::HostingAddresses(cx.new(|cx| AddressesPage::new(data, window, cx))))
+            },
+            PageType::HostingApplication => {
+                if !data.hosting.read(cx).is_admin() {
+                    return Err(PageType::Servers);
+                }
+                Ok(LauncherPage::HostingApplication(cx.new(|cx| ApplicationPage::new(data, window, cx))))
+            },
+            PageType::ImportServer => {
+                if !data.hosting.read(cx).is_admin() {
+                    return Err(PageType::Servers);
+                }
+                Ok(LauncherPage::ImportServer(cx.new(|cx| ImportServerPage::new(data, window, cx))))
+            },
+            PageType::HostingAccount => {
+                if data.hosting.read(cx).servers.is_none() {
+                    return Err(PageType::Servers);
+                }
+                Ok(LauncherPage::HostingAccount(cx.new(|cx| AccountPage::new(data, window, cx))))
+            },
+            PageType::HostingUsers => {
+                if !data.hosting.read(cx).is_admin() {
+                    return Err(PageType::Servers);
+                }
+                Ok(LauncherPage::HostingUsers(cx.new(|cx| UsersPage::new(data, window, cx))))
             },
             PageType::Skins => {
                 Ok(LauncherPage::Skins(cx.new(|cx| SkinsPage::new(data, window, cx))))
@@ -506,7 +614,8 @@ impl Render for LauncherUI {
                 (true, group.title(), group.icon(), Some(page), open_store.and_then(StoreKind::group) == Some(group))
             }).collect()),
             (t::sidebar::manage(), vec![
-                (true, t::sidebar::servers(), UnluckyIcon::Server, None, false),
+                (true, t::sidebar::servers(), UnluckyIcon::Server, Some(PageType::Servers), matches!(page_type, PageType::Servers | PageType::Server { .. } | PageType::NewServer | PageType::SendInstance | PageType::HostingUsers
+                    | PageType::HostingPorts | PageType::HostingAddresses | PageType::HostingApplication | PageType::HostingAccount | PageType::ImportServer)),
                 (true, t::instance::sync::label(), UnluckyIcon::RefreshCcw, Some(PageType::Syncing), page_type == PageType::Syncing),
             ]),
         ];

@@ -198,11 +198,13 @@ pub fn start(
         });
         let metadata = cx.new(|_| FrontendMetadata::new(backend_handle.clone()));
         let accounts = cx.new(|_| AccountEntries::default());
+        let hosting = cx.new(|_| entity::hosting::HostingEntity::new(backend_handle.clone()));
         let data = DataEntities {
             instances,
             metadata,
             backend_handle,
             accounts,
+            hosting,
             panic_messages: Arc::new(PanicMessages {
                 panic_message,
                 deadlock_message,

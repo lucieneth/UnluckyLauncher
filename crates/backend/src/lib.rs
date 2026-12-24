@@ -15,6 +15,7 @@ mod directories;
 mod duplicate;
 mod export;
 mod fs;
+mod hosting;
 mod verify_cache;
 mod install_content;
 mod instance;
@@ -25,6 +26,7 @@ mod launcher_import;
 mod log_reader;
 mod metadata;
 mod mod_metadata;
+mod mod_sides;
 mod modpack_import;
 mod mods_session;
 mod pack_filter;
@@ -39,6 +41,7 @@ mod skin_manager;
 mod sync_backup;
 mod syncing;
 mod update;
+mod websocket;
 
 pub const KNOWN_SHADER_MODS: &[&'static str] = &["iris", "oculus", "optifine"];
 

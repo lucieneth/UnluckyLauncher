@@ -7209,3 +7209,2911 @@ cs = "Kořenová složka není dostupná:\n${path: &str}\n\nPokud je na jiném d
 [root_move.startup.start_empty]
 en = "Start with an empty root folder in the default place instead?\n${path: &str}\n\nThe launcher will stop using the unavailable folder, but nothing in it is deleted."
 cs = "Začít místo toho s prázdnou kořenovou složkou na výchozím místě?\n${path: &str}\n\nLauncher přestane nedostupnou složku používat, nic v ní ale nesmaže."
+
+[hosting.state.stopped]
+en = "Stopped"
+cs = "Zastavený"
+
+[hosting.state.starting]
+en = "Starting"
+cs = "Spouští se"
+
+[hosting.state.running]
+en = "Running"
+cs = "Běží"
+
+[hosting.state.paused]
+en = "Paused"
+cs = "Pozastavený"
+
+[hosting.state.sleeping]
+en = "Sleeping"
+cs = "Spí"
+
+[hosting.state.stopping]
+en = "Stopping"
+cs = "Vypíná se"
+
+[hosting.state.crashed]
+en = "Crashed"
+cs = "Spadl"
+
+[hosting.state.working]
+en = "Working"
+cs = "Pracuje"
+
+[hosting.action.memory_title]
+en = "Not enough memory"
+cs = "Málo paměti"
+
+[hosting.action.memory_text]
+en = "If you start it anyway, the system can run out of memory and end a running server without saving."
+cs = "Když ho přesto spustíš, může systému dojít paměť a běžící server se ukončí bez uložení."
+
+[hosting.action.start_anyway]
+en = "Start anyway"
+cs = "Přesto spustit"
+
+[hosting.action.eula_title]
+en = "Accept the Minecraft EULA"
+cs = "Souhlas s Minecraft EULA"
+
+[hosting.action.eula_text]
+en = "Mojang allows running a server only to people who agree to its terms."
+cs = "Mojang dovoluje provozovat server jen lidem, kteří souhlasí s jeho podmínkami."
+
+[hosting.action.eula_agree]
+en = "I agree to the Minecraft EULA"
+cs = "Souhlasím s Minecraft EULA"
+
+[hosting.action.eula_accept]
+en = "Accept and start"
+cs = "Souhlasit a spustit"
+
+[hosting.action.wake]
+en = "Wake up"
+cs = "Probudit"
+
+[hosting.action.start]
+en = "Start"
+cs = "Spustit"
+
+[hosting.action.restart]
+en = "Restart"
+cs = "Restartovat"
+
+[hosting.action.sleep]
+en = "Put to sleep"
+cs = "Uspat"
+
+[hosting.action.stop]
+en = "Stop"
+cs = "Zastavit"
+
+[hosting.action.force_stop]
+en = "Force stop"
+cs = "Vynutit ukončení"
+
+[hosting.action.force_title]
+en = "Force ${name: &str} to stop?"
+cs = "Vynutit ukončení serveru ${name: &str}?"
+
+[hosting.action.force_text]
+en = "The server ends right away without saving. Everything since the last save is lost."
+cs = "Server skončí hned a nic neuloží. O všechno od posledního uložení přijdeš."
+
+[hosting.sign_in.title]
+en = "Connect to your hosting"
+cs = "Připoj se ke svému hostingu"
+
+[hosting.sign_in.hint]
+en = "Use the same account as on the hosting website."
+cs = "Použij stejný účet jako na webu hostingu."
+
+[hosting.sign_in.address]
+en = "Hosting address"
+cs = "Adresa hostingu"
+
+[hosting.sign_in.name]
+en = "Account name"
+cs = "Jméno účtu"
+
+[hosting.sign_in.password]
+en = "Password"
+cs = "Heslo"
+
+[hosting.sign_in.connect]
+en = "Connect"
+cs = "Připojit"
+
+[hosting.sign_in.connecting]
+en = "Connecting…"
+cs = "Připojuji…"
+
+[hosting.sign_in.note]
+en = "Your password is not saved. You can sign this computer out on the website too."
+cs = "Heslo se neukládá. Tenhle počítač můžeš odhlásit i na webu."
+
+[hosting.sign_in.failed]
+en = "Couldn't connect"
+cs = "Připojení se nepovedlo"
+
+[hosting.view]
+en = "View"
+cs = "Zobrazit"
+
+[hosting.sleeps_until_play]
+en = "Sleeping, wakes when you play"
+cs = "Spí, probudí se, až budeš hrát"
+
+[hosting.players_online]
+en = "${count: usize} online"
+cs = "Ve hře: ${count: usize}"
+
+[hosting.last_played]
+en = "Last played"
+cs = "Naposledy hráno"
+
+[hosting.start_and_play]
+en = "Start and play"
+cs = "Spustit a hrát"
+
+[hosting.plugin_updates]
+en = "Plugin updates: ${count: usize}"
+cs = "Aktualizace pluginů: ${count: usize}"
+
+[hosting.mod_updates]
+en = "Mod updates: ${count: usize}"
+cs = "Aktualizace modů: ${count: usize}"
+
+[hosting.lost]
+en = "Connection lost, trying again. ${problem: &str}"
+cs = "Spojení vypadlo, zkouším to znovu. ${problem: &str}"
+
+[hosting.your_servers]
+en = "Your servers"
+cs = "Tvoje servery"
+
+[hosting.no_servers]
+en = "No servers yet"
+cs = "Zatím žádné servery"
+
+[hosting.no_servers_hint]
+en = "Ask an admin to give you access to a server."
+cs = "Požádej správce o přístup k serveru."
+
+[hosting.disconnect]
+en = "Disconnect"
+cs = "Odpojit"
+
+[hosting.memory_used]
+en = "${used: &str} used, up to ${limit: &str} for Java"
+cs = "Využito ${used: &str}, pro Javu až ${limit: &str}"
+
+[hosting.memory_limit]
+en = "${limit: &str} for Java"
+cs = "${limit: &str} pro Javu"
+
+[hosting.address_copied]
+en = "Address copied"
+cs = "Adresa zkopírovaná"
+
+[hosting.up_for]
+en = "Up for ${time: &str}"
+cs = "Běží ${time: &str}"
+
+[hosting.open_log]
+en = "Open the log"
+cs = "Otevřít log"
+
+[hosting.needs_restart]
+en = "Changes apply after a restart."
+cs = "Změny se projeví po restartu."
+
+[hosting.restart_now]
+en = "Restart now"
+cs = "Restartovat teď"
+
+[hosting.saved]
+en = "${name: &str} was saved"
+cs = "Soubor ${name: &str} je uložený"
+
+[hosting.download]
+en = "Download"
+cs = "Stáhnout"
+
+[hosting.remove]
+en = "Remove"
+cs = "Odebrat"
+
+[hosting.tab.console]
+en = "Console"
+cs = "Konzole"
+
+[hosting.tab.players]
+en = "Players"
+cs = "Hráči"
+
+[hosting.tab.resources]
+en = "Resources"
+cs = "Prostředky"
+
+[hosting.tab.plugins]
+en = "Plugins"
+cs = "Pluginy"
+
+[hosting.tab.mods]
+en = "Mods"
+cs = "Mody"
+
+[hosting.tab.files]
+en = "Files"
+cs = "Soubory"
+
+[hosting.tab.backups]
+en = "Backups"
+cs = "Zálohy"
+
+[hosting.tab.schedules]
+en = "Schedules"
+cs = "Plány"
+
+[hosting.console.type_command]
+en = "Type a command"
+cs = "Napiš příkaz"
+
+[hosting.console.start_first]
+en = "Start the server to send commands."
+cs = "Příkazy jde posílat, až když server běží."
+
+[hosting.console.search]
+en = "Search the log"
+cs = "Hledat v logu"
+
+[hosting.console.live]
+en = "Live console"
+cs = "Živá konzole"
+
+[hosting.console.too_long]
+en = "The command is too long."
+cs = "Příkaz je moc dlouhý."
+
+[hosting.console.copy]
+en = "Copy the shown lines"
+cs = "Zkopírovat zobrazené řádky"
+
+[hosting.console.copied]
+en = "Lines copied"
+cs = "Řádky zkopírované"
+
+[hosting.console.no_match]
+en = "Nothing matches your search."
+cs = "Hledání nic neodpovídá."
+
+[hosting.console.empty_file]
+en = "The file is empty."
+cs = "Soubor je prázdný."
+
+[hosting.console.empty]
+en = "Nothing here yet. The output appears after the server starts."
+cs = "Zatím tu nic není. Výpis se objeví po spuštění serveru."
+
+[hosting.console.truncated]
+en = "Only the end is shown. Download the file to read all of it."
+cs = "Zobrazuje se jen konec. Celý soubor si přečteš po stažení."
+
+[hosting.console.latest]
+en = "Latest"
+cs = "Na konec"
+
+[hosting.console.send]
+en = "Send"
+cs = "Odeslat"
+
+[hosting.players.name]
+en = "Player name"
+cs = "Jméno hráče"
+
+[hosting.players.bad_name]
+en = "This isn't a valid player name."
+cs = "Tohle není platné jméno hráče."
+
+[hosting.players.kick_title]
+en = "Kick ${name: &str}?"
+cs = "Vyhodit hráče ${name: &str}?"
+
+[hosting.players.kick_text]
+en = "They are disconnected, but can join again."
+cs = "Hra se odpojí, připojit se ale může znovu."
+
+[hosting.players.kick]
+en = "Kick"
+cs = "Vyhodit"
+
+[hosting.players.ban_title]
+en = "Ban ${name: &str}?"
+cs = "Zabanovat hráče ${name: &str}?"
+
+[hosting.players.ban_text]
+en = "They are disconnected and cannot come back until you remove the ban."
+cs = "Hra se odpojí a návrat nebude možný, dokud ban nezrušíš."
+
+[hosting.players.ban]
+en = "Ban"
+cs = "Zabanovat"
+
+[hosting.players.unban]
+en = "Unban"
+cs = "Zrušit ban"
+
+[hosting.players.reason]
+en = "Reason (optional)"
+cs = "Důvod (nepovinný)"
+
+[hosting.players.reason_hint]
+en = "The player sees it."
+cs = "Hráč ho uvidí."
+
+[hosting.players.online]
+en = "Online"
+cs = "Ve hře"
+
+[hosting.players.nobody_online]
+en = "Nobody is playing right now."
+cs = "Teď nikdo nehraje."
+
+[hosting.players.not_running]
+en = "The server is not running."
+cs = "Server neběží."
+
+[hosting.players.to_whitelist]
+en = "Add to whitelist"
+cs = "Přidat na whitelist"
+
+[hosting.players.remove_op]
+en = "Remove OP"
+cs = "Odebrat OP"
+
+[hosting.players.make_op]
+en = "Make OP"
+cs = "Dát OP"
+
+[hosting.players.hidden]
+en = "${count: usize} more, the server does not say who."
+cs = "A další (${count: usize}), server neprozradí kdo."
+
+[hosting.players.whitelist]
+en = "Whitelist"
+cs = "Whitelist"
+
+[hosting.players.whitelist_only]
+en = "Only players on the whitelist can join"
+cs = "Připojit se můžou jen hráči z whitelistu"
+
+[hosting.players.add_to_whitelist]
+en = "Add"
+cs = "Přidat"
+
+[hosting.players.whitelist_empty]
+en = "Nobody is on the whitelist."
+cs = "Na whitelistu nikdo není."
+
+[hosting.players.operators]
+en = "Operators"
+cs = "Operátoři"
+
+[hosting.players.operators_hint]
+en = "They can use every command in the game."
+cs = "Ve hře můžou používat všechny příkazy."
+
+[hosting.players.operators_empty]
+en = "There are no operators."
+cs = "Žádní operátoři tu nejsou."
+
+[hosting.players.banned]
+en = "Banned"
+cs = "Zabanovaní"
+
+[hosting.players.banned_empty]
+en = "Nobody is banned."
+cs = "Nikdo není zabanovaný."
+
+[hosting.resources.waiting]
+en = "Waiting for process samples. Charts require a Linux host."
+cs = "Čekám na měření. Grafy fungují jen na linuxovém hostingu."
+
+[hosting.resources.begins]
+en = "History begins when the server starts."
+cs = "Historie začne po spuštění serveru."
+
+[hosting.resources.peak]
+en = "Peak ${value: &str}"
+cs = "Maximum ${value: &str}"
+
+[hosting.resources.without_backups]
+en = "Excludes backups"
+cs = "Bez záloh"
+
+[hosting.resources.measured]
+en = "Measured ${time: &str}"
+cs = "Změřeno ${time: &str}"
+
+[hosting.resources.files]
+en = "Server files"
+cs = "Soubory serveru"
+
+[hosting.resources.heap]
+en = "Java heap limit"
+cs = "Limit paměti Javy"
+
+[hosting.resources.configured]
+en = "Configured maximum"
+cs = "Nastavené maximum"
+
+[hosting.resources.threads]
+en = "${count: usize} process threads"
+cs = "Vláken procesu: ${count: usize}"
+
+[hosting.resources.uptime]
+en = "Uptime"
+cs = "Doba běhu"
+
+[hosting.resources.offline]
+en = "Server is offline"
+cs = "Server je vypnutý"
+
+[hosting.resources.started]
+en = "Started at ${time: &str}"
+cs = "Spuštěný ${time: &str}"
+
+[hosting.resources.online_of_max]
+en = "Online / maximum"
+cs = "Ve hře / maximum"
+
+[hosting.resources.updated]
+en = "Last 15 minutes · Updated ${time: &str}"
+cs = "Posledních 15 minut · Aktualizováno ${time: &str}"
+
+[hosting.resources.collecting]
+en = "Collecting samples"
+cs = "Sbírám měření"
+
+[hosting.resources.no_process]
+en = "No running process"
+cs = "Server neběží"
+
+[hosting.resources.cpu]
+en = "CPU usage"
+cs = "Procesor"
+
+[hosting.resources.cpu_hint]
+en = "100% equals one full CPU core."
+cs = "100 % je jedno plně vytížené jádro."
+
+[hosting.resources.memory]
+en = "Resident memory"
+cs = "Obsazená paměť"
+
+[hosting.resources.memory_hint]
+en = "Includes the Java heap and native memory."
+cs = "Včetně haldy Javy a nativní paměti."
+
+[hosting.mods.add]
+en = "Add"
+cs = "Přidat"
+
+[hosting.mods.upload]
+en = "Upload"
+cs = "Nahrát"
+
+[hosting.mods.plugins]
+en = "Plugins"
+cs = "Pluginy"
+
+[hosting.mods.no_plugins]
+en = "No plugins yet"
+cs = "Zatím žádné pluginy"
+
+[hosting.mods.empty_hint]
+en = "Pick them from a catalogue, or drop .jar files here."
+cs = "Vyber je z katalogu, nebo sem přetáhni soubory .jar."
+
+[hosting.mods.delete_title]
+en = "Delete ${name: &str}?"
+cs = "Smazat ${name: &str}?"
+
+[hosting.mods.delete_text]
+en = "The file ${file: &str} will be deleted. To keep it for later, turn it off instead."
+cs = "Soubor ${file: &str} se smaže. Jestli ho chceš na později, radši ho jen vypni."
+
+[hosting.mods.delete_world]
+en = "If it added blocks or items, they disappear from the world the next time the server starts."
+cs = "Pokud přidával bloky nebo předměty, při příštím startu serveru zmizí ze světa."
+
+[hosting.mods.only_jar]
+en = "Only .jar files can be added here"
+cs = "Přidat sem jde jen soubory .jar"
+
+[hosting.mods.uploaded]
+en = "Uploaded files: ${count: usize}"
+cs = "Nahráno souborů: ${count: usize}"
+
+[hosting.mods.uploading]
+en = "Uploading ${name: &str}"
+cs = "Nahrává se ${name: &str}"
+
+[hosting.mods.replace_title]
+en = "Replace files?"
+cs = "Nahradit soubory?"
+
+[hosting.mods.replace_text]
+en = "These files are already there: ${names: &str}"
+cs = "Tyhle soubory už tam jsou: ${names: &str}"
+
+[hosting.mods.replace]
+en = "Replace"
+cs = "Nahradit"
+
+[hosting.mods.install_title]
+en = "Install ${name: &str}"
+cs = "Nainstalovat ${name: &str}"
+
+[hosting.mods.install]
+en = "Install"
+cs = "Nainstalovat"
+
+[hosting.mods.installed]
+en = "Installed"
+cs = "Nainstalováno"
+
+[hosting.mods.works_with]
+en = "Only what works with ${software: &str}"
+cs = "Jen to, co funguje s ${software: &str}"
+
+[hosting.mods.back]
+en = "Back to the list"
+cs = "Zpátky na seznam"
+
+[hosting.mods.search_failed]
+en = "The catalogue could not be searched"
+cs = "V katalogu se nepodařilo hledat"
+
+[hosting.mods.load_failed]
+en = "The mods could not be loaded"
+cs = "Mody se nepodařilo načíst"
+
+[hosting.mods.nothing_found]
+en = "Nothing found for this server"
+cs = "Pro tenhle server se nic nenašlo"
+
+[hosting.mods.more]
+en = "Show more"
+cs = "Zobrazit další"
+
+[hosting.mods.version]
+en = "Version ${version: &str}"
+cs = "Verze ${version: &str}"
+
+[hosting.mods.not_release]
+en = "This is not a finished version. The author marked it as ${channel: &str}."
+cs = "Tohle není hotová verze. Autor ji označil jako ${channel: &str}."
+
+[hosting.mods.needs]
+en = "It does not work without:"
+cs = "Bez tohohle nefunguje:"
+
+[hosting.mods.missing]
+en = "It also needs ${names: &str}, which has no version for this server. It may not work."
+cs = "Potřebuje i ${names: &str}, ale verze pro tenhle server není. Nemusí fungovat."
+
+[hosting.mods.checked]
+en = "Checked for updates on ${time: &str}"
+cs = "Aktualizace zkontrolovány ${time: &str}"
+
+[hosting.mods.never_checked]
+en = "Not checked for updates yet"
+cs = "Aktualizace se zatím nekontrolovaly"
+
+[hosting.mods.updated]
+en = "Updated files: ${count: usize} (${time: &str}). The old ones are kept."
+cs = "Aktualizováno souborů: ${count: usize} (${time: &str}). Původní zůstaly uložené."
+
+[hosting.mods.undo]
+en = "Undo update"
+cs = "Vrátit aktualizaci"
+
+[hosting.mods.update_to]
+en = "Update to ${version: &str}"
+cs = "Aktualizovat na ${version: &str}"
+
+[hosting.mods.manual_hint]
+en = "No catalogue knows this file, so it is not updated"
+cs = "Tenhle soubor žádný katalog nezná, proto se neaktualizuje"
+
+[hosting.mods.client_only]
+en = "Made for the computers of players, not for a server"
+cs = "Je pro počítače hráčů, ne pro server"
+
+[hosting.files.find]
+en = "Find in this folder"
+cs = "Hledat v téhle složce"
+
+[hosting.files.items]
+en = "${count: usize} items"
+cs = "Položek: ${count: usize}"
+
+[hosting.files.new_file]
+en = "New file"
+cs = "Nový soubor"
+
+[hosting.files.new_file_hint]
+en = "With its ending, for example notes.txt or config.json."
+cs = "I s příponou, třeba poznamky.txt nebo config.json."
+
+[hosting.files.new_folder]
+en = "New folder"
+cs = "Nová složka"
+
+[hosting.files.create]
+en = "Create"
+cs = "Vytvořit"
+
+[hosting.files.rename]
+en = "Rename"
+cs = "Přejmenovat"
+
+[hosting.files.rename_title]
+en = "Rename ${name: &str}"
+cs = "Přejmenovat ${name: &str}"
+
+[hosting.files.zip]
+en = "Pack into a ZIP"
+cs = "Zabalit do ZIP"
+
+[hosting.files.zip_title]
+en = "Pack ${name: &str} into a ZIP"
+cs = "Zabalit do ZIP: ${name: &str}"
+
+[hosting.files.zip_hint]
+en = "The ZIP is saved in this folder. The originals stay."
+cs = "ZIP se uloží do téhle složky. Původní soubory zůstanou."
+
+[hosting.files.pack]
+en = "Pack"
+cs = "Zabalit"
+
+[hosting.files.move_to]
+en = "Move"
+cs = "Přesunout"
+
+[hosting.files.copy]
+en = "Copy"
+cs = "Kopírovat"
+
+[hosting.files.move_title]
+en = "Move ${name: &str}"
+cs = "Přesunout ${name: &str}"
+
+[hosting.files.copy_title]
+en = "Copy ${name: &str}"
+cs = "Kopírovat ${name: &str}"
+
+[hosting.files.move_here]
+en = "Move here"
+cs = "Přesunout sem"
+
+[hosting.files.copy_here]
+en = "Copy here"
+cs = "Zkopírovat sem"
+
+[hosting.files.no_folders_here]
+en = "No more folders here."
+cs = "Žádné další složky tu nejsou."
+
+[hosting.files.unpack]
+en = "Unpack"
+cs = "Rozbalit"
+
+[hosting.files.unpack_title]
+en = "Unpack ${name: &str}"
+cs = "Rozbalit ${name: &str}"
+
+[hosting.files.unpack_folder]
+en = "Into a new folder"
+cs = "Do nové složky"
+
+[hosting.files.unpack_here]
+en = "Right here, next to the archive"
+cs = "Přímo sem, vedle archivu"
+
+[hosting.files.unpack_overwrite]
+en = "Replace files that already exist"
+cs = "Nahradit soubory, které už existují"
+
+[hosting.files.unpack_nothing]
+en = "If a file is already here, nothing is unpacked."
+cs = "Když tu některý soubor už je, nerozbalí se nic."
+
+[hosting.files.replace_lost]
+en = "The old versions will be lost."
+cs = "O původní verze přijdeš."
+
+[hosting.files.delete_text]
+en = "Folders are deleted with everything in them. Only a backup can bring them back."
+cs = "Složky se smažou se vším, co v nich je. Vrátit je jde jen ze zálohy."
+
+[hosting.files.download_zip]
+en = "Download as ZIP"
+cs = "Stáhnout jako ZIP"
+
+[hosting.files.busy]
+en = "Wait until the current work is finished."
+cs = "Počkej, až se dokončí to, co právě běží."
+
+[hosting.files.no_folders]
+en = "Folders cannot be uploaded. Pack them into a ZIP, upload it and unpack it here."
+cs = "Složky nahrát nejde. Zabal je do ZIP, nahraj ho a tady ho rozbal."
+
+[hosting.files.link]
+en = "Link, can't be opened here"
+cs = "Odkaz, tady otevřít nejde"
+
+[hosting.files.select_all]
+en = "Select all"
+cs = "Vybrat vše"
+
+[hosting.files.selected]
+en = "${count: usize} selected"
+cs = "Vybráno: ${count: usize}"
+
+[hosting.files.load_failed]
+en = "The folder could not be loaded"
+cs = "Složku se nepodařilo načíst"
+
+[hosting.files.empty]
+en = "This folder is empty"
+cs = "Tahle složka je prázdná"
+
+[hosting.files.empty_hint]
+en = "Create something, or drop files here to upload them."
+cs = "Něco vytvoř, nebo sem přetáhni soubory a nahrají se."
+
+[hosting.files.no_match]
+en = "Nothing here has that name."
+cs = "Nic s takovým názvem tu není."
+
+[hosting.files.running]
+en = "The server is running. It may write its own version over your changes, so stop it before you edit the world or settings."
+cs = "Server běží a může tvoje změny přepsat. Než budeš upravovat svět nebo nastavení, zastav ho."
+
+[hosting.files.not_saved]
+en = "Not saved yet"
+cs = "Zatím neuloženo"
+
+[hosting.files.saved]
+en = "Saved. Most changes need a restart of the server."
+cs = "Uloženo. Většina změn se projeví až po restartu serveru."
+
+[hosting.files.save]
+en = "Save"
+cs = "Uložit"
+
+[hosting.files.wrap]
+en = "Wrap lines"
+cs = "Zalamovat řádky"
+
+[hosting.files.close]
+en = "Close file"
+cs = "Zavřít soubor"
+
+[hosting.files.conflict]
+en = "Somebody else, or the server, changed this file since you opened it. Overwrite it with your text, or close it and open it again."
+cs = "Od otevření soubor změnil někdo jiný nebo sám server. Přepiš ho svým textem, nebo ho zavři a otevři znovu."
+
+[hosting.files.overwrite]
+en = "Overwrite"
+cs = "Přepsat"
+
+[hosting.files.leave_title]
+en = "Close without saving?"
+cs = "Zavřít bez uložení?"
+
+[hosting.files.leave_text]
+en = "Your changes in this file will be lost."
+cs = "O změny v tomhle souboru přijdeš."
+
+[hosting.files.leave]
+en = "Throw changes away"
+cs = "Zahodit změny"
+
+[hosting.backups.scheduled]
+en = "Scheduled"
+cs = "Podle plánu"
+
+[hosting.backups.manual]
+en = "Manual"
+cs = "Ruční"
+
+[hosting.backups.before_restore]
+en = "Before a restore"
+cs = "Před obnovou"
+
+[hosting.backups.before_delete]
+en = "Before deleting"
+cs = "Před smazáním"
+
+[hosting.backups.now]
+en = "Back up now"
+cs = "Zálohovat teď"
+
+[hosting.backups.start]
+en = "Back up"
+cs = "Zálohovat"
+
+[hosting.backups.now_running]
+en = "Players can keep playing. Waking up the backup disk can take about 10 seconds."
+cs = "Hráči můžou hrát dál. Probuzení disku se zálohami může trvat asi 10 sekund."
+
+[hosting.backups.now_stopped]
+en = "The server stays off. Waking up the backup disk can take about 10 seconds."
+cs = "Server zůstane vypnutý. Probuzení disku se zálohami může trvat asi 10 sekund."
+
+[hosting.backups.note]
+en = "Note (optional)"
+cs = "Poznámka (nepovinná)"
+
+[hosting.backups.note_example]
+en = "Before the new nether"
+cs = "Před novým netherem"
+
+[hosting.backups.restore]
+en = "Restore"
+cs = "Obnovit"
+
+[hosting.backups.restore_title]
+en = "Restore ${time: &str}?"
+cs = "Obnovit zálohu ${time: &str}?"
+
+[hosting.backups.only_world]
+en = "Only the world"
+cs = "Jen svět"
+
+[hosting.backups.whole_server]
+en = "The whole server, with mods and settings"
+cs = "Celý server i s mody a nastavením"
+
+[hosting.backups.restore_restarts]
+en = "The server stops and starts again when it is done."
+cs = "Server se zastaví a po dokončení zase spustí."
+
+[hosting.backups.restore_safe]
+en = "The current state is backed up first, so you can go back."
+cs = "Nejdřív se zazálohuje současný stav, takže se můžeš vrátit."
+
+[hosting.backups.last_success]
+en = "Last successful backup"
+cs = "Poslední úspěšná záloha"
+
+[hosting.backups.last_check]
+en = "Last check"
+cs = "Poslední kontrola"
+
+[hosting.backups.unchanged]
+en = "No changes since last backup"
+cs = "Od poslední zálohy beze změn"
+
+[hosting.backups.all_size]
+en = "All backups of all servers"
+cs = "Zálohy všech serverů"
+
+[hosting.backups.free]
+en = "Free on the backup disk"
+cs = "Volné místo na disku se zálohami"
+
+[hosting.backups.never]
+en = "None yet"
+cs = "Zatím žádná"
+
+[hosting.backups.unknown]
+en = "Not known yet"
+cs = "Zatím neznámé"
+
+[hosting.backups.hint]
+en = "Seven daily and four weekly backups are kept. Logs, crash reports and caches are left out."
+cs = "Uchovává se sedm denních a čtyři týdenní zálohy. Záznamy, hlášení o pádech a mezipaměť se nezálohují."
+
+[hosting.backups.empty]
+en = "There are no backups yet"
+cs = "Zatím tu nejsou žádné zálohy"
+
+[hosting.backups.size]
+en = "${total: &str}, ${added: &str} of it new"
+cs = "${total: &str}, z toho nové ${added: &str}"
+
+[hosting.backups.load_failed]
+en = "The backups could not be loaded"
+cs = "Zálohy se nepodařilo načíst"
+
+[hosting.schedules.restart]
+en = "Restart"
+cs = "Restartovat"
+
+[hosting.schedules.start]
+en = "Start"
+cs = "Spustit"
+
+[hosting.schedules.stop]
+en = "Stop"
+cs = "Zastavit"
+
+[hosting.schedules.backup]
+en = "Back up"
+cs = "Zálohovat"
+
+[hosting.schedules.command]
+en = "Run a command"
+cs = "Poslat příkaz"
+
+[hosting.schedules.check_updates]
+en = "Check for mod and plugin updates"
+cs = "Zkontrolovat aktualizace modů a pluginů"
+
+[hosting.schedules.mon]
+en = "Mon"
+cs = "Po"
+
+[hosting.schedules.tue]
+en = "Tue"
+cs = "Út"
+
+[hosting.schedules.wed]
+en = "Wed"
+cs = "St"
+
+[hosting.schedules.thu]
+en = "Thu"
+cs = "Čt"
+
+[hosting.schedules.fri]
+en = "Fri"
+cs = "Pá"
+
+[hosting.schedules.sat]
+en = "Sat"
+cs = "So"
+
+[hosting.schedules.sun]
+en = "Sun"
+cs = "Ne"
+
+[hosting.schedules.every_day_at]
+en = "every day at ${time: &str}"
+cs = "každý den v ${time: &str}"
+
+[hosting.schedules.days_at]
+en = "${days: &str} at ${time: &str}"
+cs = "${days: &str} v ${time: &str}"
+
+[hosting.schedules.every_hour]
+en = "every hour"
+cs = "každou hodinu"
+
+[hosting.schedules.every_hours]
+en = "every ${count: usize} hours"
+cs = "jednou za ${count: usize} h"
+
+[hosting.schedules.no_warning]
+en = "without a warning"
+cs = "bez upozornění"
+
+[hosting.schedules.warned]
+en = "players are warned this many minutes before: ${minutes: &str}"
+cs = "hráči dostanou upozornění předem, v minutách: ${minutes: &str}"
+
+[hosting.schedules.next]
+en = "Next: ${time: &str}"
+cs = "Příště: ${time: &str}"
+
+[hosting.schedules.last]
+en = "Last: ${time: &str}"
+cs = "Naposledy: ${time: &str}"
+
+[hosting.schedules.off]
+en = "off"
+cs = "vypnuto"
+
+[hosting.schedules.new]
+en = "New schedule"
+cs = "Nový plán"
+
+[hosting.schedules.edit]
+en = "Edit schedule"
+cs = "Upravit plán"
+
+[hosting.schedules.delete_title]
+en = "Delete this schedule?"
+cs = "Smazat tenhle plán?"
+
+[hosting.schedules.empty]
+en = "Nothing is scheduled"
+cs = "Nic není naplánováno"
+
+[hosting.schedules.empty_hint]
+en = "The server can restart, back up or run a command by itself."
+cs = "Server se může sám restartovat, zálohovat nebo spustit příkaz."
+
+[hosting.schedules.load_failed]
+en = "The schedules could not be loaded"
+cs = "Plány se nepodařilo načíst"
+
+[hosting.schedules.what]
+en = "What to do"
+cs = "Co udělat"
+
+[hosting.schedules.command_label]
+en = "Command"
+cs = "Příkaz"
+
+[hosting.schedules.how_often]
+en = "How often"
+cs = "Jak často"
+
+[hosting.schedules.daily]
+en = "Every day"
+cs = "Každý den"
+
+[hosting.schedules.weekly]
+en = "On chosen days"
+cs = "Ve vybrané dny"
+
+[hosting.schedules.hours]
+en = "Every few hours"
+cs = "Jednou za pár hodin"
+
+[hosting.schedules.hours_between]
+en = "Hours between runs"
+cs = "Kolik hodin mezi spuštěními"
+
+[hosting.schedules.time]
+en = "Time"
+cs = "Čas"
+
+[hosting.schedules.warn]
+en = "Warn players (minutes before)"
+cs = "Upozornit hráče (minuty předem)"
+
+[hosting.schedules.warn_hint]
+en = "Everybody sees the warning in chat. Leave it empty for no warning."
+cs = "Upozornění uvidí všichni v chatu. Když pole necháš prázdné, žádné nepřijde."
+
+[hosting.schedules.need_command]
+en = "Write the command to run."
+cs = "Napiš příkaz, který se má poslat."
+
+[hosting.schedules.need_time]
+en = "Write the time like 05:00."
+cs = "Napiš čas třeba jako 05:00."
+
+[hosting.schedules.need_day]
+en = "Pick at least one day."
+cs = "Vyber aspoň jeden den."
+
+[hosting.schedules.need_hours]
+en = "Write a whole number of hours from 1 to 168."
+cs = "Napiš celý počet hodin od 1 do 168."
+
+[hosting.schedules.need_warnings]
+en = "Write up to five whole minutes from 1 to 60, for example 5, 1."
+cs = "Napiš nejvýš pět celých čísel od 1 do 60, třeba 5, 1."
+
+[hosting.settings.general]
+en = "General"
+cs = "Obecné"
+
+[hosting.settings.performance]
+en = "Performance"
+cs = "Výkon"
+
+[hosting.settings.network]
+en = "Network"
+cs = "Síť"
+
+[hosting.settings.delete]
+en = "Delete server"
+cs = "Smazat server"
+
+[hosting.settings.save]
+en = "Save changes"
+cs = "Uložit změny"
+
+[hosting.settings.saved]
+en = "Saved."
+cs = "Uloženo."
+
+[hosting.settings.saved_restart]
+en = "Saved. It applies after a restart."
+cs = "Uloženo. Projeví se po restartu."
+
+[hosting.settings.delete_title]
+en = "Delete ${name: &str}?"
+cs = "Smazat ${name: &str}?"
+
+[hosting.settings.delete_text]
+en = "A final backup is saved first. If the backup fails, nothing is deleted."
+cs = "Nejdřív se uloží poslední záloha. Když se nepovede, nic se nesmaže."
+
+[hosting.settings.delete_type]
+en = "Type ${name: &str} to confirm"
+cs = "Pro potvrzení napiš ${name: &str}"
+
+[hosting.settings.delete_hint]
+en = "The server stops, a final backup is saved and then its folder is deleted. The backup can be brought back when creating a new server."
+cs = "Server se zastaví, uloží se poslední záloha a pak se smaže jeho složka. Ze zálohy ho jde vrátit při zakládání nového serveru."
+
+[hosting.settings.delete_button]
+en = "Delete ${name: &str}…"
+cs = "Smazat ${name: &str}…"
+
+[hosting.settings.java_recommended]
+en = "Java ${version: &str} (recommended)"
+cs = "Java ${version: &str} (doporučená)"
+
+[hosting.settings.sleep_off]
+en = "Off"
+cs = "Vypnuto"
+
+[hosting.settings.sleep_after]
+en = "After ${count: usize} minutes without players"
+cs = "Po ${count: usize} minutách bez hráčů"
+
+[hosting.settings.flags_title]
+en = "Use recommended flags?"
+cs = "Použít doporučené parametry?"
+
+[hosting.settings.flags_text]
+en = "With these, Java gives memory that an idle server does not need back to the system. Nothing changes until you save."
+cs = "Java pak vrací systému paměť, kterou nečinný server nepotřebuje. Dokud neuložíš, nic se nezmění."
+
+[hosting.settings.flags_use]
+en = "Use them"
+cs = "Použít"
+
+[hosting.settings.flags_button]
+en = "Use recommended flags"
+cs = "Doporučené parametry"
+
+[hosting.settings.sleep]
+en = "Sleep when empty"
+cs = "Uspávání bez hráčů"
+
+[hosting.settings.sleep_hint]
+en = "An empty server turns off and frees its memory. It still shows up in Minecraft and joining it turns it on again."
+cs = "Prázdný server se vypne a uvolní paměť. V Minecraftu je pořád vidět a připojením se zase zapne."
+
+[hosting.settings.fall_asleep]
+en = "Fall asleep"
+cs = "Usnout"
+
+[hosting.settings.sleep_transfers]
+en = "Since Minecraft 1.20.5 players only click Join once and wait. For that, accepts-transfers is turned on in server.properties at the next start."
+cs = "Od Minecraftu 1.20.5 stačí kliknout na připojení jednou a počkat. Kvůli tomu se při dalším startu zapne accepts-transfers v server.properties."
+
+[hosting.settings.wake]
+en = "Who can wake it up"
+cs = "Kdo ho může vzbudit"
+
+[hosting.settings.wake_known]
+en = "Players it knows"
+cs = "Hráči, které zná"
+
+[hosting.settings.wake_known_hint]
+en = "Players on the whitelist, or without a whitelist everybody who has played here before."
+cs = "Hráči z whitelistu, bez whitelistu všichni, kdo tu už hráli."
+
+[hosting.settings.wake_anyone]
+en = "Anyone"
+cs = "Kdokoli"
+
+[hosting.settings.wake_anyone_hint]
+en = "Everybody who is not banned. Strangers who scan the internet for servers can wake it up too."
+cs = "Každý, kdo nemá ban. Vzbudit ho můžou i cizí lidé, kteří na internetu hledají servery."
+
+[hosting.settings.wake_nobody]
+en = "Nobody, only from here"
+cs = "Nikdo, jen odsud"
+
+[hosting.settings.wake_nobody_hint]
+en = "Players see that the server is sleeping, but joining does nothing."
+cs = "Hráči vidí, že server spí, ale připojení nic neudělá."
+
+[hosting.settings.memory]
+en = "Memory for Java: ${size: &str}"
+cs = "Paměť pro Javu: ${size: &str}"
+
+[hosting.settings.memory_hint]
+en = "The server takes about 15 % more than this. Most servers with friends are fine with 4 to 8 GB."
+cs = "Server si vezme asi o 15 % víc. Většině serverů s kamarády stačí 4 až 8 GB."
+
+[hosting.settings.java]
+en = "Java version"
+cs = "Verze Javy"
+
+[hosting.settings.java_needs]
+en = "Minecraft ${version: &str} needs Java ${java: &str}."
+cs = "Minecraft ${version: &str} potřebuje Javu ${java: &str}."
+
+[hosting.settings.java_too_old]
+en = "Java ${version: &str} is too old for this server."
+cs = "Java ${version: &str} je na tenhle server moc stará."
+
+[hosting.settings.args]
+en = "Java arguments"
+cs = "Parametry Javy"
+
+[hosting.settings.args_hint]
+en = "Only if you know what they do. Memory is set above."
+cs = "Jen když víš, co dělají. Paměť se nastavuje nahoře."
+
+[hosting.settings.compact]
+en = "Compact memory layout"
+cs = "Úsporné uložení v paměti"
+
+[hosting.settings.compact_hint]
+en = "The world takes a little less memory. If a mod has trouble with it, turn it off again."
+cs = "Svět zabere o něco míň paměti. Kdyby s tím měl nějaký mod potíže, zase to vypni."
+
+[hosting.settings.search]
+en = "Search settings"
+cs = "Hledat v nastavení"
+
+[hosting.settings.peaceful]
+en = "Peaceful"
+cs = "Mírumilovná"
+
+[hosting.settings.easy]
+en = "Easy"
+cs = "Lehká"
+
+[hosting.settings.normal]
+en = "Normal"
+cs = "Normální"
+
+[hosting.settings.hard]
+en = "Hard"
+cs = "Těžká"
+
+[hosting.settings.name_wrong]
+en = "The name has to have 1 to 40 characters."
+cs = "Název musí mít 1 až 40 znaků."
+
+[hosting.settings.address_long]
+en = "The address is too long."
+cs = "Adresa je moc dlouhá."
+
+[hosting.settings.motd_wrong]
+en = "The description can have two lines and 400 characters at most."
+cs = "Popis může mít nejvýš dva řádky a 400 znaků."
+
+[hosting.settings.max_players_wrong]
+en = "Max players has to be a number from 1 to 10000."
+cs = "Počet hráčů musí být číslo od 1 do 10000."
+
+[hosting.settings.view_distance_wrong]
+en = "View distance has to be a number from 3 to 32."
+cs = "Dohlednost musí být číslo od 3 do 32."
+
+[hosting.settings.change_icon]
+en = "Change icon"
+cs = "Změnit ikonu"
+
+[hosting.settings.icon_changed]
+en = "Icon changed."
+cs = "Ikona změněna."
+
+[hosting.settings.icon_hint]
+en = "Players see it in their server list after a restart."
+cs = "Hráči ji uvidí v seznamu serverů po restartu."
+
+[hosting.settings.not_a_picture]
+en = "This file is not a picture the launcher can read."
+cs = "Tenhle soubor není obrázek, který by launcher uměl přečíst."
+
+[hosting.settings.bold]
+en = "Bold"
+cs = "Tučně"
+
+[hosting.settings.italic]
+en = "Italic"
+cs = "Kurzíva"
+
+[hosting.settings.underlined]
+en = "Underlined"
+cs = "Podtrženě"
+
+[hosting.settings.reset]
+en = "Reset"
+cs = "Bez stylu"
+
+[hosting.settings.motd]
+en = "Description"
+cs = "Popis"
+
+[hosting.settings.motd_hint]
+en = "Two lines at most. Players see it in their server list."
+cs = "Nejvýš dva řádky. Hráči ho vidí v seznamu serverů."
+
+[hosting.settings.all]
+en = "All settings"
+cs = "Všechna nastavení"
+
+[hosting.settings.all_hint]
+en = "Everything else from server.properties."
+cs = "Všechno ostatní ze server.properties."
+
+[hosting.settings.hide]
+en = "Hide"
+cs = "Skrýt"
+
+[hosting.settings.show]
+en = "Show"
+cs = "Zobrazit"
+
+[hosting.settings.no_match]
+en = "No setting matches your search."
+cs = "Hledání neodpovídá žádné nastavení."
+
+[hosting.settings.name]
+en = "Name"
+cs = "Název"
+
+[hosting.settings.address]
+en = "Address for players"
+cs = "Adresa pro hráče"
+
+[hosting.settings.address_hint]
+en = "What friends type into Minecraft. It is only shown here."
+cs = "To, co kamarádi píšou do Minecraftu. Tady se jen zobrazuje."
+
+[hosting.settings.game]
+en = "Game"
+cs = "Hra"
+
+[hosting.settings.difficulty]
+en = "Difficulty"
+cs = "Obtížnost"
+
+[hosting.settings.game_mode]
+en = "Game mode"
+cs = "Herní režim"
+
+[hosting.settings.max_players]
+en = "Max players"
+cs = "Nejvíc hráčů"
+
+[hosting.settings.view_distance]
+en = "View distance (chunks)"
+cs = "Dohlednost (chunky)"
+
+[hosting.settings.view_distance_hint]
+en = "A lower number helps a slow server the most."
+cs = "Pomalému serveru nejvíc pomůže nižší číslo."
+
+[hosting.settings.whitelist]
+en = "Only players on the whitelist can join"
+cs = "Připojit se můžou jen hráči z whitelistu"
+
+[hosting.settings.port_game]
+en = "Game"
+cs = "Hra"
+
+[hosting.settings.port_voice]
+en = "Voice chat"
+cs = "Hlasový chat"
+
+[hosting.settings.port_map]
+en = "Map"
+cs = "Mapa"
+
+[hosting.settings.port_other]
+en = "Other"
+cs = "Jiné"
+
+[hosting.settings.public]
+en = "Public"
+cs = "Veřejná"
+
+[hosting.settings.private]
+en = "Private"
+cs = "Domácí síť"
+
+[hosting.settings.public_hint]
+en = "For anyone on the internet. It shows the IP address of your home, and your router must forward the port."
+cs = "Pro kohokoli na internetu. Ukazuje IP adresu tvého domova a router musí port přesměrovat."
+
+[hosting.settings.private_hint]
+en = "Only for people in your home network."
+cs = "Jen pro lidi v domácí síti."
+
+[hosting.settings.tailscale_hint]
+en = "Only for people in your Tailscale network."
+cs = "Jen pro lidi v tvé síti Tailscale."
+
+[hosting.settings.port_current]
+en = "${port: &str} (current)"
+cs = "${port: &str} (teď)"
+
+[hosting.settings.add_port]
+en = "Add port"
+cs = "Přidat port"
+
+[hosting.settings.add_port_text]
+en = "For add-ons that need their own port. Set the same number in the settings of the add-on."
+cs = "Pro doplňky, které potřebují vlastní port. Stejné číslo nastav i v doplňku."
+
+[hosting.settings.used_for]
+en = "Used for"
+cs = "K čemu je"
+
+[hosting.settings.port_label]
+en = "Description (optional)"
+cs = "Popis (nepovinný)"
+
+[hosting.settings.port]
+en = "Port"
+cs = "Port"
+
+[hosting.settings.address_ready]
+en = "Saved. New addresses can take a few minutes to work everywhere."
+cs = "Uloženo. Než nová adresa začne všude fungovat, může to trvat pár minut."
+
+[hosting.settings.remove_port]
+en = "Remove port ${port: &str}?"
+cs = "Odebrat port ${port: &str}?"
+
+[hosting.settings.remove_port_text]
+en = "Another server can take it then. ${label: &str} stops working from outside if it still uses this port."
+cs = "Pak si ho může vzít jiný server. Pokud ho ${label: &str} ještě používá, přestane zvenku fungovat."
+
+[hosting.settings.remove]
+en = "Remove"
+cs = "Odebrat"
+
+[hosting.settings.main_port]
+en = "Main port"
+cs = "Hlavní port"
+
+[hosting.settings.main_port_hint]
+en = "Players connect to this one."
+cs = "Na tenhle se připojují hráči."
+
+[hosting.settings.port_warning_dns]
+en = "The record in Cloudflare changes by itself. If players come from the internet, forward the new port in your router."
+cs = "Záznam v Cloudflare se změní sám. Pokud se hráči připojují z internetu, přesměruj nový port v routeru."
+
+[hosting.settings.port_warning]
+en = "Players will need the new address. Change the DNS record or tell them the new port, and update the address in General."
+cs = "Hráči budou potřebovat novou adresu. Změň DNS záznam nebo jim řekni nový port a uprav adresu v části Obecné."
+
+[hosting.settings.change_port]
+en = "Change port"
+cs = "Změnit port"
+
+[hosting.settings.address_title]
+en = "Address"
+cs = "Adresa"
+
+[hosting.settings.no_cloudflare]
+en = "When Cloudflare is connected to the hosting, this server can get an address like smp.example.com."
+cs = "Když je k hostingu připojený Cloudflare, může mít server adresu jako smp.example.com."
+
+[hosting.settings.dns_waiting]
+en = "Waiting"
+cs = "Čeká se"
+
+[hosting.settings.dns_ready]
+en = "Ready"
+cs = "Funguje"
+
+[hosting.settings.dns_failed]
+en = "Problem"
+cs = "Potíž"
+
+[hosting.settings.keep_address]
+en = "Keep the address in Cloudflare"
+cs = "Spravovat adresu v Cloudflare"
+
+[hosting.settings.keep_address_hint]
+en = "The records are added, updated and removed by themselves. Players do not have to type the port."
+cs = "Záznamy se přidávají, mění a mažou samy. Hráči nemusí psát port."
+
+[hosting.settings.ip_address]
+en = "IP address"
+cs = "IP adresa"
+
+[hosting.settings.save_address]
+en = "Save address"
+cs = "Uložit adresu"
+
+[hosting.settings.unregistered]
+en = "Open, but not registered yet"
+cs = "Otevřený, ale ještě nezapsaný"
+
+[hosting.settings.register]
+en = "Register"
+cs = "Zapsat"
+
+[hosting.settings.other_ports]
+en = "Other ports"
+cs = "Další porty"
+
+[hosting.settings.no_ports]
+en = "Voice chat or a web map needs its own port. There are none yet."
+cs = "Vlastní port potřebuje hlasový chat nebo webová mapa. Zatím tu žádný není."
+
+[hosting.settings.load_failed]
+en = "The settings could not be loaded"
+cs = "Nastavení se nepodařilo načíst"
+
+[hosting.join.title]
+en = "Joining ${name: &str}"
+cs = "Připojení na ${name: &str}"
+
+[hosting.join.text]
+en = "The game opens by itself and joins the server."
+cs = "Hra se otevře sama a připojí se na server."
+
+[hosting.join.pick_title]
+en = "Which instance plays on ${name: &str}?"
+cs = "Ve které instanci hrát na ${name: &str}?"
+
+[hosting.join.pick_text]
+en = "The launcher remembers it and keeps its mods matched with the server."
+cs = "Launcher si ji zapamatuje a bude hlídat, aby její mody odpovídaly serveru."
+
+[hosting.join.pick_none]
+en = "You have no instance for ${software: &str} yet."
+cs = "Pro ${software: &str} zatím nemáš instanci."
+
+[hosting.join.create]
+en = "Create a new instance"
+cs = "Vytvořit novou instanci"
+
+[hosting.join.create_hint]
+en = "With everything the server needs"
+cs = "Se vším, co server potřebuje"
+
+[hosting.join.other]
+en = "Another instance"
+cs = "Jiná instance"
+
+[hosting.join.creating]
+en = "Creating an instance"
+cs = "Vytvářím instanci"
+
+[hosting.join.comparing]
+en = "Comparing mods"
+cs = "Porovnávám mody"
+
+[hosting.join.matches]
+en = "Instance matches the server"
+cs = "Instance odpovídá serveru"
+
+[hosting.join.not_compared]
+en = "Mods were not compared"
+cs = "Mody se neporovnaly"
+
+[hosting.join.not_compared_role]
+en = "Your role can't see the mods of this server."
+cs = "Tvoje role nevidí mody tohoto serveru."
+
+[hosting.join.not_compared_skipped]
+en = "You chose to join without updating."
+cs = "Připojuješ se bez aktualizace."
+
+[hosting.join.updating]
+en = "Updating mods"
+cs = "Aktualizuji mody"
+
+[hosting.join.waking]
+en = "Waking the server"
+cs = "Probouzím server"
+
+[hosting.join.waking_hint]
+en = "usually under 15 s"
+cs = "obvykle do 15 s"
+
+[hosting.join.starting]
+en = "Starting the server"
+cs = "Spouštím server"
+
+[hosting.join.starting_hint]
+en = "big modpacks can take a few minutes"
+cs = "velkým modpackům to může trvat pár minut"
+
+[hosting.join.running]
+en = "The server is running"
+cs = "Server běží"
+
+[hosting.join.start_server]
+en = "Start the server"
+cs = "Spustit server"
+
+[hosting.join.game]
+en = "Starting Minecraft"
+cs = "Spouštím Minecraft"
+
+[hosting.join.differ_title]
+en = "Mods on ${name: &str} have changed"
+cs = "Mody na ${name: &str} se změnily"
+
+[hosting.join.differ_text]
+en = "Update your instance to match the server before joining."
+cs = "Než se připojíš, srovnej instanci se serverem."
+
+[hosting.join.older]
+en = "different version"
+cs = "jiná verze"
+
+[hosting.join.new_on_server]
+en = "on the server, missing in your instance"
+cs = "na serveru je, v instanci chybí"
+
+[hosting.join.turned_off]
+en = "turned off in your instance"
+cs = "v instanci je vypnutý"
+
+[hosting.join.gone]
+en = "no longer on the server"
+cs = "na serveru už není"
+
+[hosting.join.update]
+en = "Update"
+cs = "Aktualizovat"
+
+[hosting.join.add]
+en = "Add"
+cs = "Přidat"
+
+[hosting.join.turn_on]
+en = "Turn on"
+cs = "Zapnout"
+
+[hosting.join.turn_off]
+en = "Turn off"
+cs = "Vypnout"
+
+[hosting.join.own_mods]
+en = "Mods you added yourself stay as they are."
+cs = "Mody, které máš v instanci navíc, zůstanou."
+
+[hosting.join.without]
+en = "Join without updating"
+cs = "Připojit bez aktualizace"
+
+[hosting.join.update_and_play]
+en = "Update and play"
+cs = "Aktualizovat a hrát"
+
+[hosting.join.no_address]
+en = "The hosting did not say how to reach this server."
+cs = "Hosting neřekl, na jaké adrese server je."
+
+[hosting.join.instance_busy]
+en = "This instance is already running. Close the game first."
+cs = "Tahle instance už běží. Nejdřív zavři hru."
+
+[hosting.join.instance_gone]
+en = "The instance no longer exists."
+cs = "Instance už neexistuje."
+
+[hosting.join.server_gone]
+en = "The server is no longer available."
+cs = "Server už není dostupný."
+
+[hosting.join.did_not_start]
+en = "The server did not start. Its console says why."
+cs = "Server nenaběhl. Proč, zjistíš v jeho konzoli."
+
+[hosting.join.failed]
+en = "Could not join"
+cs = "Připojení se nepovedlo"
+
+[hosting.join.bad_file]
+en = "The server has a file with a name that can't be used here: ${name: &str}"
+cs = "Server má soubor s názvem, který tu nejde použít: ${name: &str}"
+
+[hosting.create.title]
+en = "New server"
+cs = "Nový server"
+
+[hosting.create.plain]
+en = "Plain Minecraft"
+cs = "Čistý Minecraft"
+
+[hosting.create.plain_hint]
+en = "The game as it comes from Mojang."
+cs = "Hra tak, jak ji dělá Mojang."
+
+[hosting.create.vanilla]
+en = "No mods and no plugins."
+cs = "Bez modů a pluginů."
+
+[hosting.create.plugins]
+en = "Plugins"
+cs = "Pluginy"
+
+[hosting.create.plugins_hint]
+en = "Players join with normal Minecraft."
+cs = "Hráči se připojí s obyčejným Minecraftem."
+
+[hosting.create.paper]
+en = "The usual choice. Fast, and most plugins are made for it."
+cs = "Obvyklá volba. Rychlý a většina pluginů je dělaná pro něj."
+
+[hosting.create.purpur]
+en = "Paper with many more settings."
+cs = "Paper s mnohem víc nastaveními."
+
+[hosting.create.mods]
+en = "Mods"
+cs = "Mody"
+
+[hosting.create.mods_hint]
+en = "Players usually need the same mods."
+cs = "Hráči většinou potřebují stejné mody."
+
+[hosting.create.fabric]
+en = "Light, and quickly ready for new versions."
+cs = "Lehký a brzy připravený na nové verze."
+
+[hosting.create.neoforge]
+en = "For big mods, Minecraft 1.20.2 and newer."
+cs = "Pro velké mody, Minecraft 1.20.2 a novější."
+
+[hosting.create.forge]
+en = "For older mods, mostly up to Minecraft 1.20.1."
+cs = "Pro starší mody, hlavně do Minecraftu 1.20.1."
+
+[hosting.create.settings]
+en = "Settings"
+cs = "Nastavení"
+
+[hosting.create.settings_hint]
+en = "All of this can be changed later."
+cs = "Všechno se dá později změnit."
+
+[hosting.create.name_example]
+en = "Weekend SMP"
+cs = "Víkendový server"
+
+[hosting.create.version]
+en = "Minecraft version"
+cs = "Verze Minecraftu"
+
+[hosting.create.test_version]
+en = "${version: &str} (test version)"
+cs = "${version: &str} (zkušební verze)"
+
+[hosting.create.test_warning]
+en = "${software: &str} for ${version: &str} is still a test version and can damage worlds."
+cs = "${software: &str} pro ${version: &str} je zatím zkušební verze a může poškodit světy."
+
+[hosting.create.no_version]
+en = "${software: &str} has no server for Minecraft ${version: &str}."
+cs = "${software: &str} nemá server pro Minecraft ${version: &str}."
+
+[hosting.create.memory_hint]
+en = "${free: &str} is free right now. The server takes about 15 % more than you set."
+cs = "Teď je volných ${free: &str}. Server si vezme asi o 15 % víc, než nastavíš."
+
+[hosting.create.no_port]
+en = "Every port is taken. Free one on another server first."
+cs = "Všechny porty jsou obsazené. Nejdřív nějaký uvolni na jiném serveru."
+
+[hosting.create.install]
+en = "Install and start"
+cs = "Nainstalovat a spustit"
+
+[hosting.create.installing]
+en = "Installing the server"
+cs = "Instaluje se server"
+
+[hosting.create.preparing]
+en = "Getting ready…"
+cs = "Připravuje se…"
+
+[hosting.create.can_leave]
+en = "You can leave this page, the installation goes on."
+cs = "Stránku můžeš opustit, instalace poběží dál."
+
+[hosting.create.done]
+en = "${name: &str} is installed."
+cs = "${name: &str} je nainstalovaný."
+
+[hosting.send.back]
+en = "Back to servers"
+cs = "Zpět na servery"
+
+[hosting.send.title]
+en = "Send an instance"
+cs = "Odeslat instanci"
+
+[hosting.send.instance]
+en = "Instance:"
+cs = "Instance:"
+
+[hosting.send.other]
+en = "Pick another"
+cs = "Vybrat jinou"
+
+[hosting.send.which]
+en = "Which instance?"
+cs = "Kterou instanci?"
+
+[hosting.send.no_instances]
+en = "No instance with mods"
+cs = "Žádná instance s mody"
+
+[hosting.send.no_instances_hint]
+en = "Fabric, NeoForge and Forge instances can be sent to a server."
+cs = "Na server jde poslat instance s Fabricem, NeoForge a Forge."
+
+[hosting.send.no_target]
+en = "You manage no server with the same loader and Minecraft version."
+cs = "Nespravuješ žádný server se stejným loaderem a verzí Minecraftu."
+
+[hosting.send.new_hint]
+en = "Installs a server with these mods"
+cs = "Nainstaluje server s těmito mody"
+
+[hosting.send.update]
+en = "Update ${name: &str}"
+cs = "Aktualizovat ${name: &str}"
+
+[hosting.send.update_hint]
+en = "A backup is made first"
+cs = "Nejdřív se udělá záloha"
+
+[hosting.send.sorting]
+en = "Sorting the mods…"
+cs = "Třídí se mody…"
+
+[hosting.send.for_server]
+en = "For the server"
+cs = "Pro server"
+
+[hosting.send.for_server_hint]
+en = "Will be sent"
+cs = "Odešlou se"
+
+[hosting.send.not_sure]
+en = "Not sure"
+cs = "Nejisté"
+
+[hosting.send.not_sure_hint]
+en = "Decide for yourself"
+cs = "Rozhodnutí je na tobě"
+
+[hosting.send.for_players]
+en = "Only for players"
+cs = "Jen pro hráče"
+
+[hosting.send.for_players_hint]
+en = "Stays in the launcher"
+cs = "Zůstanou v launcheru"
+
+[hosting.send.side_server]
+en = "server"
+cs = "server"
+
+[hosting.send.side_both]
+en = "both sides"
+cs = "obě strany"
+
+[hosting.send.side_client]
+en = "client"
+cs = "klient"
+
+[hosting.send.side_unknown]
+en = "unknown"
+cs = "neznámé"
+
+[hosting.send.already_there]
+en = "already there"
+cs = "už tam je"
+
+[hosting.send.replaces]
+en = "replaces another version"
+cs = "nahradí jinou verzi"
+
+[hosting.send.not_downloaded]
+en = "not downloaded yet, start the instance once"
+cs = "ještě nestažené, spusť jednou instanci"
+
+[hosting.send.configs]
+en = "Config files"
+cs = "Soubory s nastavením"
+
+[hosting.send.configs_hint]
+en = "Nothing is sent unless you pick it"
+cs = "Odešle se jen to, co vybereš"
+
+[hosting.send.folder]
+en = "folder"
+cs = "složka"
+
+[hosting.send.file]
+en = "file"
+cs = "soubor"
+
+[hosting.send.summary]
+en = "To be sent: ${mods: usize} mods, ${configs: usize} from configs."
+cs = "K odeslání: mody ${mods: usize}, z nastavení ${configs: usize}."
+
+[hosting.send.restarts]
+en = "${name: &str} restarts afterwards."
+cs = "${name: &str} se potom restartuje."
+
+[hosting.send.players]
+en = "Players online: ${count: usize}."
+cs = "Hráčů online: ${count: usize}."
+
+[hosting.send.back_up_and_send]
+en = "Back up and send"
+cs = "Zálohovat a odeslat"
+
+[hosting.send.install_and_send]
+en = "Install and send"
+cs = "Nainstalovat a odeslat"
+
+[hosting.send.sending]
+en = "Sending the instance"
+cs = "Odesílá se instance"
+
+[hosting.send.backing_up]
+en = "Backing up the server…"
+cs = "Zálohuje se server…"
+
+[hosting.send.backup_note]
+en = "Before sending ${name: &str} from the launcher"
+cs = "Před odesláním ${name: &str} z launcheru"
+
+[hosting.send.sending_mod]
+en = "Sending mod ${index: usize} of ${count: usize}: ${name: &str}"
+cs = "Odesílá se mod ${index: usize} z ${count: usize}: ${name: &str}"
+
+[hosting.send.sending_config]
+en = "Sending config ${index: usize} of ${count: usize}: ${name: &str}"
+cs = "Odesílá se nastavení ${index: usize} z ${count: usize}: ${name: &str}"
+
+[hosting.send.can_leave]
+en = "You can leave this page, but keep the launcher open."
+cs = "Stránku můžeš opustit, ale launcher nech otevřený."
+
+[hosting.send.done]
+en = "${name: &str} is on the server."
+cs = "${name: &str} je na serveru."
+
+[hosting.send.clearing_world]
+en = "Preparing an empty server for the mods…"
+cs = "Připravuje se prázdný server pro mody…"
+
+[hosting.send.still_stopping]
+en = "The new server is still stopping. Try again in a moment."
+cs = "Nový server se ještě vypíná. Zkus to za chvíli znovu."
+
+[hosting.send.fresh_world]
+en = "The world made during the installation is replaced by a new one with the mods."
+cs = "Svět vytvořený při instalaci se nahradí novým, už s mody."
+
+[hosting.users.title]
+en = "Accounts"
+cs = "Účty"
+
+[hosting.users.invite]
+en = "Invite a user"
+cs = "Pozvat uživatele"
+
+[hosting.users.create_invite]
+en = "Create invite"
+cs = "Vytvořit pozvánku"
+
+[hosting.users.edit]
+en = "Edit"
+cs = "Upravit"
+
+[hosting.users.edit_title]
+en = "Edit ${name: &str}"
+cs = "Upravit ${name: &str}"
+
+[hosting.users.admin]
+en = "Admin"
+cs = "Správce hostingu"
+
+[hosting.users.admin_hint]
+en = "Can do everything, on every server."
+cs = "Může všechno, na každém serveru."
+
+[hosting.users.you]
+en = "You"
+cs = "Ty"
+
+[hosting.users.invited]
+en = "Invited"
+cs = "Pozvaný účet"
+
+[hosting.users.all_servers]
+en = "All servers"
+cs = "Všechny servery"
+
+[hosting.users.no_servers]
+en = "No servers"
+cs = "Žádné servery"
+
+[hosting.users.last_seen]
+en = "Last seen ${time: &str}"
+cs = "Naposledy ${time: &str}"
+
+[hosting.users.never_seen]
+en = "Has not signed in yet"
+cs = "Zatím bez přihlášení"
+
+[hosting.users.new_link]
+en = "New invite link"
+cs = "Nový odkaz"
+
+[hosting.users.create_link]
+en = "Create link"
+cs = "Vytvořit odkaz"
+
+[hosting.users.new_password_title]
+en = "New password for ${name: &str}?"
+cs = "Nové heslo pro ${name: &str}?"
+
+[hosting.users.new_password_text]
+en = "You get a link where ${name: &str} chooses a new password. The old password works until the link is used."
+cs = "Dostaneš odkaz, kde si ${name: &str} zvolí nové heslo. Staré heslo platí, dokud se odkaz nepoužije."
+
+[hosting.users.delete_title]
+en = "Delete ${name: &str}?"
+cs = "Smazat ${name: &str}?"
+
+[hosting.users.delete_text]
+en = "${name: &str} is signed out everywhere and loses access to all servers."
+cs = "Účet ${name: &str} se všude odhlásí a přijde o přístup ke všem serverům."
+
+[hosting.users.delete_account]
+en = "Delete account"
+cs = "Smazat účet"
+
+[hosting.users.link_title]
+en = "Invite link for ${name: &str}"
+cs = "Odkaz pro ${name: &str}"
+
+[hosting.users.link_text]
+en = "Send it only to ${name: &str}. It works once, until ${date: &str}. You will not see it again."
+cs = "Pošli ho jen tomu, komu patří účet ${name: &str}. Funguje jednou, do ${date: &str}. Znovu už ho neuvidíš."
+
+[hosting.users.copy_link]
+en = "Copy link"
+cs = "Zkopírovat odkaz"
+
+[hosting.users.copied]
+en = "Link copied"
+cs = "Odkaz zkopírován"
+
+[hosting.users.name]
+en = "Name"
+cs = "Jméno"
+
+[hosting.users.name_hint]
+en = "They sign in with it and choose their own password."
+cs = "Slouží k přihlášení, heslo si každý zvolí sám."
+
+[hosting.users.name_wrong]
+en = "Enter a name with at most 32 characters."
+cs = "Zadej jméno, nejvýš 32 znaků."
+
+[hosting.users.access]
+en = "Access to servers"
+cs = "Přístup k serverům"
+
+[hosting.users.access_hint]
+en = "Operator: start, stop, console and players. Manager: also files, backups, schedules and settings."
+cs = "Operátor: zapnutí, vypnutí, konzole a hráči. Manažer: navíc soubory, zálohy, plány a nastavení."
+
+[hosting.users.no_access]
+en = "No access"
+cs = "Bez přístupu"
+
+[hosting.users.operator]
+en = "Operator"
+cs = "Operátor"
+
+[hosting.users.manager]
+en = "Manager"
+cs = "Manažer"
+
+[hosting.users.manager_warning]
+en = "All servers share one container. Anyone who can add mods or plugins could reach the files of every server."
+cs = "Všechny servery sdílí jeden kontejner. Kdo může přidávat mody nebo pluginy, může se dostat k souborům všech serverů."
+
+[hosting.users.history]
+en = "History"
+cs = "Historie"
+
+[hosting.users.older]
+en = "Show older"
+cs = "Zobrazit starší"
+
+[hosting.schedules.result_missed]
+en = "skipped, Unlucky Hosting was not running"
+cs = "vynecháno, Unlucky Hosting neběžel"
+
+[hosting.schedules.result_off]
+en = "skipped, the server was off"
+cs = "vynecháno, server byl vypnutý"
+
+[hosting.schedules.result_asleep]
+en = "skipped, the server was sleeping"
+cs = "vynecháno, server spal"
+
+[hosting.schedules.result_restarted]
+en = "restarted"
+cs = "restartováno"
+
+[hosting.schedules.result_was_running]
+en = "it was already running"
+cs = "už běžel"
+
+[hosting.schedules.result_started]
+en = "started"
+cs = "spuštěno"
+
+[hosting.schedules.result_was_off]
+en = "it was already off"
+cs = "už byl vypnutý"
+
+[hosting.schedules.result_stopped]
+en = "stopped"
+cs = "zastaveno"
+
+[hosting.schedules.result_sent]
+en = "sent"
+cs = "odesláno"
+
+[hosting.job.waking_disk]
+en = "Waking up the backup disk…"
+cs = "Probouzím disk se zálohami…"
+
+[hosting.job.waiting_backups]
+en = "Waiting for other backup work to finish…"
+cs = "Čekám, až doběhne jiná práce se zálohami…"
+
+[hosting.job.backing_up]
+en = "Backing up…"
+cs = "Zálohuju…"
+
+[hosting.job.waiting_start]
+en = "Waiting until the server starts…"
+cs = "Čekám, až server naběhne…"
+
+[hosting.job.saving_world]
+en = "Saving the world…"
+cs = "Ukládám svět…"
+
+[hosting.job.removing_old]
+en = "Removing old backups…"
+cs = "Mažu staré zálohy…"
+
+[hosting.job.checking_backups]
+en = "Checking the backups…"
+cs = "Kontroluju zálohy…"
+
+[hosting.job.reading_files]
+en = "Reading the files…"
+cs = "Čtu soubory…"
+
+[hosting.job.packing]
+en = "Packing…"
+cs = "Balím…"
+
+[hosting.job.copying]
+en = "Copying…"
+cs = "Kopíruju…"
+
+[hosting.job.unpacking]
+en = "Unpacking…"
+cs = "Rozbaluju…"
+
+[hosting.job.placing_files]
+en = "Putting the files in place…"
+cs = "Dávám soubory na místo…"
+
+[hosting.job.first_start]
+en = "Starting the server for the first time…"
+cs = "Poprvé spouštím server…"
+
+[hosting.job.backup_tool]
+en = "Downloading the backup tool…"
+cs = "Stahuju nástroj na zálohy…"
+
+[hosting.job.stopping]
+en = "Stopping the server…"
+cs = "Zastavuju server…"
+
+[hosting.job.restoring]
+en = "Restoring…"
+cs = "Obnovuju…"
+
+[hosting.job.starting]
+en = "Starting the server…"
+cs = "Spouštím server…"
+
+[hosting.job.deleting]
+en = "Deleting the files…"
+cs = "Mažu soubory…"
+
+[hosting.job.preparing]
+en = "Getting ready…"
+cs = "Připravuju…"
+
+[hosting.job.downloading]
+en = "Downloading ${name: &str}…"
+cs = "Stahuju ${name: &str}…"
+
+[hosting.job.unpacking_named]
+en = "Unpacking ${name: &str}…"
+cs = "Rozbaluju ${name: &str}…"
+
+[hosting.job.installing]
+en = "Installing ${name: &str}…"
+cs = "Instaluju ${name: &str}…"
+
+[hosting.job.installing_long]
+en = "Installing ${name: &str}. This can take a few minutes…"
+cs = "Instaluju ${name: &str}. Může to trvat pár minut…"
+
+[hosting.error.unreachable]
+en = "Could not reach ${address: &str}. Check that the hosting is running and that you are on the same network."
+cs = "Hosting na adrese ${address: &str} neodpovídá. Zkontroluj, že běží a že jsi ve stejné síti."
+
+[hosting.error.only_encrypted]
+en = "Only HTTPS was tried, because this address is not on your network."
+cs = "Zkusilo se jen HTTPS, protože tahle adresa není ve tvojí síti."
+
+[hosting.error.connection]
+en = "The connection to ${address: &str} failed: ${cause: &str}"
+cs = "Spojení s ${address: &str} selhalo: ${cause: &str}"
+
+[hosting.error.other_app]
+en = "Something else than Unlucky Hosting runs on ${address: &str}."
+cs = "Na adrese ${address: &str} běží něco jiného než Unlucky Hosting."
+
+[hosting.error.redirects]
+en = "The address redirects to ${to: &str}. Use that one instead."
+cs = "Adresa přesměrovává na ${to: &str}. Použij rovnou tu."
+
+[hosting.error.bad_address]
+en = "That is not a valid address. Use something like 192.168.1.10:30253."
+cs = "Tohle není platná adresa. Zadej ji třeba jako 192.168.1.10:30253."
+
+[hosting.error.no_address]
+en = "Write the address of your hosting."
+cs = "Napiš adresu svého hostingu."
+
+[hosting.error.signed_out]
+en = "You are signed out of your hosting. Sign in again."
+cs = "Hosting tě odhlásil. Přihlas se znovu."
+
+[hosting.error.status]
+en = "The hosting answered with an error (${status: &str})."
+cs = "Hosting odpověděl chybou (${status: &str})."
+
+[hosting.error.unfinished]
+en = "The launcher could not finish this."
+cs = "Launcher tohle nedokončil."
+
+[hosting.error.not_understood]
+en = "The hosting answered in a way this launcher doesn't understand. Update both and try again."
+cs = "Hosting odpověděl způsobem, kterému launcher nerozumí. Aktualizuj oboje a zkus to znovu."
+
+[hosting.error.wrong_login]
+en = "The name or password is not right."
+cs = "Jméno nebo heslo nesouhlasí."
+
+[hosting.error.too_many_attempts]
+en = "Too many attempts. Try again in ${minutes: usize} min."
+cs = "Příliš mnoho pokusů. Zkus to znovu za ${minutes: usize} min."
+
+[hosting.error.mojang]
+en = "Mojang did not answer. Try again, or add the player while the server is running."
+cs = "Mojang neodpověděl. Zkus to znovu, nebo přidej hráče, když server běží."
+
+[hosting.error.no_player]
+en = "There is no Minecraft account named ${name: &str}."
+cs = "Minecraft účet ${name: &str} neexistuje."
+
+[hosting.error.source_down]
+en = "${source: &str} is not answering right now. Installed files keep working. Try again in a minute."
+cs = "${source: &str} teď neodpovídá. Nainstalované soubory fungují dál. Zkus to za minutu."
+
+[hosting.error.too_big]
+en = "That file is too big."
+cs = "Soubor je moc velký."
+
+[hosting.error.internal]
+en = "Something went wrong on the server. The container log has the details."
+cs = "Na hostingu se něco pokazilo. Podrobnosti jsou v logu kontejneru."
+
+[hosting.error.backup_disk_full]
+en = "The backup disk is full."
+cs = "Disk na zálohy je plný."
+
+[hosting.error.backup_folder]
+en = "The backup folder is missing or this application may not write to it."
+cs = "Složka na zálohy chybí, nebo do ní hosting nesmí zapisovat."
+
+[hosting.error.server_gone]
+en = "That server does not exist."
+cs = "Tenhle server neexistuje."
+
+[hosting.error.file_gone]
+en = "That file does not exist any more."
+cs = "Tenhle soubor už neexistuje."
+
+[hosting.error.folder_gone]
+en = "That folder does not exist any more."
+cs = "Tahle složka už neexistuje."
+
+[hosting.error.schedule_gone]
+en = "That schedule no longer exists."
+cs = "Tenhle plán už neexistuje."
+
+[hosting.error.account_gone]
+en = "That account no longer exists."
+cs = "Tenhle účet už neexistuje."
+
+[hosting.error.backup_gone]
+en = "That backup no longer exists."
+cs = "Tahle záloha už neexistuje."
+
+[hosting.error.bad_name]
+en = "That name cannot be used."
+cs = "Tenhle název nejde použít."
+
+[hosting.error.exists]
+en = "There is already a file named ${name: &str}."
+cs = "Soubor ${name: &str} už existuje."
+
+[hosting.error.name_taken]
+en = "Another server is already called ${name: &str}."
+cs = "Server ${name: &str} už existuje."
+
+[hosting.error.memory]
+en = "The machine does not have that much memory."
+cs = "Tolik paměti počítač nemá."
+
+[hosting.manage.button]
+en = "Hosting settings"
+cs = "Správa hostingu"
+
+[hosting.account.title]
+en = "My account"
+cs = "Můj účet"
+
+[hosting.account.devices]
+en = "Signed-in devices"
+cs = "Přihlášená zařízení"
+
+[hosting.account.devices_hint]
+en = "If you do not know one of them, sign it out and change your password."
+cs = "Jestli některé neznáš, odhlas ho a změň si heslo."
+
+[hosting.account.this_device]
+en = "This device"
+cs = "Toto zařízení"
+
+[hosting.account.unknown_device]
+en = "Unknown device"
+cs = "Neznámé zařízení"
+
+[hosting.account.on_system]
+en = "${browser: &str} on ${system: &str}"
+cs = "${browser: &str} na ${system: &str}"
+
+[hosting.account.last_used]
+en = "Last used ${time: &str} from ${ip: &str}"
+cs = "Naposledy použito ${time: &str} z ${ip: &str}"
+
+[hosting.account.sign_out]
+en = "Sign out"
+cs = "Odhlásit"
+
+[hosting.account.signed_out]
+en = "The device was signed out."
+cs = "Zařízení je odhlášené."
+
+[hosting.account.password]
+en = "Change password"
+cs = "Změna hesla"
+
+[hosting.account.current]
+en = "Current password"
+cs = "Současné heslo"
+
+[hosting.account.new]
+en = "New password"
+cs = "Nové heslo"
+
+[hosting.account.repeat]
+en = "New password once more"
+cs = "Nové heslo ještě jednou"
+
+[hosting.account.new_hint]
+en = "At least 10 characters."
+cs = "Aspoň 10 znaků."
+
+[hosting.account.too_short]
+en = "The new password needs at least 10 characters."
+cs = "Nové heslo musí mít aspoň 10 znaků."
+
+[hosting.account.different]
+en = "The two new passwords are not the same."
+cs = "Nová hesla se neshodují."
+
+[hosting.account.change]
+en = "Change password"
+cs = "Změnit heslo"
+
+[hosting.account.changed]
+en = "Password changed. Other devices were signed out."
+cs = "Heslo je změněné. Ostatní zařízení jsou odhlášená."
+
+[hosting.ports.title]
+en = "Ports"
+cs = "Porty"
+
+[hosting.ports.range]
+en = "${min: &str} to ${max: &str}"
+cs = "${min: &str} až ${max: &str}"
+
+[hosting.ports.hint]
+en = "Only these ports can be reached from outside. The range is set in TrueNAS, the README says how to change it."
+cs = "Jen tyhle porty jsou vidět zvenku. Rozsah se nastavuje v TrueNAS, postup je v README."
+
+[hosting.ports.free]
+en = "Free"
+cs = "Volný"
+
+[hosting.ports.in_use]
+en = "In use"
+cs = "Používá se"
+
+[hosting.ports.reserved]
+en = "Reserved"
+cs = "Obsazený"
+
+[hosting.ports.blocked]
+en = "Blocked"
+cs = "Zablokovaný"
+
+[hosting.ports.block]
+en = "Block"
+cs = "Zablokovat"
+
+[hosting.ports.unblock]
+en = "Unblock"
+cs = "Odblokovat"
+
+[hosting.ports.register]
+en = "Register"
+cs = "Zapsat"
+
+[hosting.ports.registered]
+en = "Port ${port: &str} is registered."
+cs = "Port ${port: &str} je zapsaný."
+
+[hosting.ports.unregistered]
+en = "Not registered yet"
+cs = "Zatím není zapsaný"
+
+[hosting.ports.move_to]
+en = "Move to ${port: &str}"
+cs = "Přesunout na ${port: &str}"
+
+[hosting.ports.moved]
+en = "Moved to ${port: &str}. Restart the server to use it."
+cs = "Přesunuto na ${port: &str}. Projeví se po restartu serveru."
+
+[hosting.addresses.title]
+en = "Addresses"
+cs = "Adresy"
+
+[hosting.addresses.connect_title]
+en = "Connect Cloudflare"
+cs = "Připojit Cloudflare"
+
+[hosting.addresses.connect_hint]
+en = "Servers then get an address like smp.example.com, and players do not have to type a port."
+cs = "Servery pak dostanou adresu jako smp.example.com a hráči nemusí psát port."
+
+[hosting.addresses.step_open]
+en = "1. In Cloudflare, open API Tokens and create a custom token."
+cs = "1. V Cloudflare otevři API Tokens a vytvoř vlastní token (Custom token)."
+
+[hosting.addresses.step_permissions]
+en = "2. Give it two permissions: Zone, DNS, Edit and Zone, Zone, Read."
+cs = "2. Dej mu dvě oprávnění: Zone, DNS, Edit a Zone, Zone, Read."
+
+[hosting.addresses.step_zone]
+en = "3. Under Zone Resources, choose only the domain for your servers."
+cs = "3. V Zone Resources vyber jen doménu pro své servery."
+
+[hosting.addresses.open_cloudflare]
+en = "Open Cloudflare"
+cs = "Otevřít Cloudflare"
+
+[hosting.addresses.token]
+en = "API token"
+cs = "API token"
+
+[hosting.addresses.token_hint]
+en = "It is kept on the hosting and never shown again."
+cs = "Uloží se na hostingu a už se nikde neukáže."
+
+[hosting.addresses.token_wrong]
+en = "That does not look like an API token."
+cs = "Tohle nevypadá jako API token."
+
+[hosting.addresses.next]
+en = "Continue"
+cs = "Pokračovat"
+
+[hosting.addresses.domain]
+en = "Domain"
+cs = "Doména"
+
+[hosting.addresses.no_domain]
+en = "This token does not see any domain. Check its Zone Resources."
+cs = "Tenhle token nevidí žádnou doménu. Zkontroluj jeho Zone Resources."
+
+[hosting.addresses.connect]
+en = "Connect"
+cs = "Připojit"
+
+[hosting.addresses.connected]
+en = "Cloudflare is connected."
+cs = "Cloudflare je připojený."
+
+[hosting.addresses.replaced]
+en = "The token is replaced."
+cs = "Token je vyměněný."
+
+[hosting.addresses.not_seen]
+en = "This token does not see ${zone: &str}."
+cs = "Tenhle token nevidí ${zone: &str}."
+
+[hosting.addresses.sync]
+en = "Check again"
+cs = "Zkontrolovat znovu"
+
+[hosting.addresses.servers]
+en = "Servers"
+cs = "Servery"
+
+[hosting.addresses.servers_hint]
+en = "Choose a server to change its address."
+cs = "Adresu změníš v nastavení serveru."
+
+[hosting.addresses.none]
+en = "No automatic address"
+cs = "Bez automatické adresy"
+
+[hosting.addresses.ready]
+en = "Ready"
+cs = "Funguje"
+
+[hosting.addresses.waiting]
+en = "Waiting"
+cs = "Čeká"
+
+[hosting.addresses.failed]
+en = "Problem"
+cs = "Potíž"
+
+[hosting.addresses.ips]
+en = "IP addresses"
+cs = "IP adresy"
+
+[hosting.addresses.ips_hint]
+en = "Every server can use a different one of these."
+cs = "Každý server může používat jinou z nich."
+
+[hosting.addresses.private_ip]
+en = "Private IP"
+cs = "Privátní IP"
+
+[hosting.addresses.private_hint]
+en = "Of the hosting in your home network."
+cs = "Adresa hostingu v domácí síti."
+
+[hosting.addresses.tailscale_ip]
+en = "Tailscale IP"
+cs = "Tailscale IP"
+
+[hosting.addresses.tailscale_hint]
+en = "Tailscale shows it next to the hosting."
+cs = "Tailscale ji ukazuje vedle hostingu."
+
+[hosting.addresses.public_ip]
+en = "Public IP"
+cs = "Veřejná IP"
+
+[hosting.addresses.public_hint]
+en = "Found by itself. When it changes, the records change too."
+cs = "Zjistí se sama. Když se změní, změní se i záznamy."
+
+[hosting.addresses.unknown]
+en = "Not known yet"
+cs = "Zatím neznámá"
+
+[hosting.addresses.automatic]
+en = "Give new servers an address"
+cs = "Dávat novým serverům adresu"
+
+[hosting.addresses.automatic_hint]
+en = "A new server called SMP gets smp.${zone: &str}. Servers you already have stay as they are."
+cs = "Nový server SMP dostane smp.${zone: &str}. Dosavadní servery zůstanou, jak jsou."
+
+[hosting.addresses.default_address]
+en = "New servers use"
+cs = "Nové servery používají"
+
+[hosting.addresses.save]
+en = "Save"
+cs = "Uložit"
+
+[hosting.addresses.saved]
+en = "Saved."
+cs = "Uloženo."
+
+[hosting.addresses.connected_to]
+en = "Connected to ${zone: &str}."
+cs = "Připojeno k ${zone: &str}."
+
+[hosting.addresses.replace]
+en = "Replace token"
+cs = "Vyměnit token"
+
+[hosting.addresses.disconnect]
+en = "Disconnect"
+cs = "Odpojit"
+
+[hosting.addresses.disconnect_title]
+en = "Disconnect Cloudflare?"
+cs = "Odpojit Cloudflare?"
+
+[hosting.addresses.disconnect_text]
+en = "The API token is deleted from the hosting. Records you made yourself in Cloudflare always stay."
+cs = "API token se z hostingu smaže. Záznamy, které máš v Cloudflare vlastní, vždycky zůstanou."
+
+[hosting.addresses.remove_records]
+en = "Also delete the records of the servers"
+cs = "Smazat i záznamy serverů"
+
+[hosting.addresses.removed_hint]
+en = "Players can no longer use those addresses."
+cs = "Hráči se přes ty adresy už nepřipojí."
+
+[hosting.addresses.kept_hint]
+en = "The addresses keep working, but nothing updates them."
+cs = "Adresy budou fungovat dál, ale nikdo je nebude aktualizovat."
+
+[hosting.addresses.disconnected]
+en = "Cloudflare is disconnected."
+cs = "Cloudflare je odpojený."
+
+[hosting.import.button]
+en = "Import"
+cs = "Importovat"
+
+[hosting.import.title]
+en = "Import a server"
+cs = "Import serveru"
+
+[hosting.import.folders]
+en = "Folders"
+cs = "Složky"
+
+[hosting.import.folders_hint]
+en = "Copy the folder of your server to the servers folder on the hosting. It shows up here."
+cs = "Zkopíruj složku serveru do složky servers na hostingu. Pak se ukáže tady."
+
+[hosting.import.empty]
+en = "There is no new folder."
+cs = "Žádná nová složka tu není."
+
+[hosting.import.deleted]
+en = "Deleted servers"
+cs = "Smazané servery"
+
+[hosting.import.deleted_hint]
+en = "Their last backups are still there."
+cs = "Jejich poslední zálohy pořád existují."
+
+[hosting.import.backup_from]
+en = "Backup from ${date: &str}"
+cs = "Záloha z ${date: &str}"
+
+[hosting.import.folder_exists]
+en = "The folder ${folder: &str} exists, so rename it first."
+cs = "Složka ${folder: &str} už existuje, nejdřív ji přejmenuj."
+
+[hosting.import.restore]
+en = "Restore folder"
+cs = "Obnovit složku"
+
+[hosting.import.restore_text]
+en = "The folder ${folder: &str} comes back from the backup. Then you can import it like any other."
+cs = "Složka ${folder: &str} se vrátí ze zálohy. Pak ji naimportuješ jako každou jinou."
+
+[hosting.import.restored]
+en = "The folder ${folder: &str} is back. Import it now."
+cs = "Složka ${folder: &str} je zpátky. Teď ji naimportuj."
+
+[hosting.import.folder]
+en = "Folder ${folder: &str}"
+cs = "Složka ${folder: &str}"
+
+[hosting.import.found]
+en = "Found ${software: &str}."
+cs = "Nalezeno: ${software: &str}."
+
+[hosting.import.not_recognized]
+en = "The software was not recognized. Check the rest, files in the folder stay where they are."
+cs = "Software se nepodařilo rozpoznat. Zkontroluj zbytek, soubory ve složce zůstanou na místě."
+
+[hosting.import.name]
+en = "Name"
+cs = "Název"
+
+[hosting.import.version]
+en = "Minecraft version"
+cs = "Verze Minecraftu"
+
+[hosting.import.version_hint]
+en = "It was not found in the folder."
+cs = "Ve složce se nenašla."
+
+[hosting.import.jar]
+en = "File to start"
+cs = "Soubor ke spuštění"
+
+[hosting.import.java]
+en = "Java version"
+cs = "Verze Javy"
+
+[hosting.import.port]
+en = "Port"
+cs = "Port"
+
+[hosting.import.address]
+en = "Address for players (optional)"
+cs = "Adresa pro hráče (nepovinné)"
+
+[hosting.import.address_hint]
+en = "What friends type into Minecraft."
+cs = "Co kamarádi napíšou do Minecraftu."
+
+[hosting.import.memory]
+en = "Memory"
+cs = "Paměť"
+
+[hosting.import.memory_hint]
+en = "The folder does not say how much it had, so check this number."
+cs = "Ve složce není, kolik paměti server měl, tak číslo zkontroluj."
+
+[hosting.import.args]
+en = "Java arguments"
+cs = "Argumenty Javy"
+
+[hosting.import.args_hint]
+en = "Memory is set above."
+cs = "Paměť se nastavuje nahoře."
+
+[hosting.import.note]
+en = "The server stays off until you start it. It gets a backup every day at 04:00, you can change that in Schedules."
+cs = "Server zůstane vypnutý, dokud ho nespustíš. Každý den ve 4:00 se zálohuje, změníš to v Plánech."
+
+[hosting.import.done]
+en = "${name: &str} was imported."
+cs = "${name: &str} je naimportovaný."
+
+[hosting.application.title]
+en = "Update"
+cs = "Aktualizace"
+
+[hosting.application.version]
+en = "Version"
+cs = "Verze"
+
+[hosting.application.new_version]
+en = "A new version is ready"
+cs = "Je připravená nová verze"
+
+[hosting.application.running]
+en = "Running now"
+cs = "Teď běží"
+
+[hosting.application.available]
+en = "Available"
+cs = "K dispozici"
+
+[hosting.application.last_check]
+en = "Last check"
+cs = "Poslední kontrola"
+
+[hosting.application.never]
+en = "Not yet"
+cs = "Zatím ne"
+
+[hosting.application.unknown]
+en = "Unknown"
+cs = "Neznámá"
+
+[hosting.application.memory]
+en = "Memory of the hosting"
+cs = "Paměť hostingu"
+
+[hosting.application.memory_free]
+en = "${free: &str} free of ${total: &str}"
+cs = "${free: &str} volných z ${total: &str}"
+
+[hosting.application.check]
+en = "Check now"
+cs = "Zkontrolovat teď"
+
+[hosting.application.up_to_date]
+en = "You have the newest version."
+cs = "Máš nejnovější verzi."
+
+[hosting.application.by_hand]
+en = "This copy was started by hand, so it cannot update itself."
+cs = "Tahle kopie byla spuštěná ručně, takže se sama neaktualizuje."
+
+[hosting.application.changes]
+en = "What changes"
+cs = "Co se změní"
+
+[hosting.application.update]
+en = "Update"
+cs = "Aktualizovat"
+
+[hosting.application.update_title]
+en = "Update the hosting?"
+cs = "Aktualizovat hosting?"
+
+[hosting.application.update_text]
+en = "Servers keep running. The new version is built and tried out first, then the hosting is gone for a few seconds."
+cs = "Servery běží dál. Nová verze se nejdřív sestaví a vyzkouší, pak hosting na pár sekund zmizí."
+
+[hosting.application.updating]
+en = "This takes a few minutes. Servers keep running and you can leave this page."
+cs = "Potrvá to pár minut. Servery běží dál a stránku můžeš opustit."
+
+[hosting.application.updated]
+en = "The hosting is updated."
+cs = "Hosting je aktualizovaný."
+
+[hosting.application.no_answer]
+en = "The hosting does not answer yet. Look here again in a minute."
+cs = "Hosting zatím neodpovídá. Podívej se sem znovu za minutu."
+
+[hosting.application.restart_note]
+en = "Part of the last update waits for a restart of the app in TrueNAS. Nothing is broken, do it when no one is playing. All servers stop and start again."
+cs = "Část poslední aktualizace čeká na restart aplikace v TrueNAS. Nic není rozbité, udělej to, až nikdo nebude hrát. Všechny servery se vypnou a znovu zapnou."
+
+[hosting.drag_to_sort]
+en = "Drag to sort"
+cs = "Přetažením změníš pořadí"

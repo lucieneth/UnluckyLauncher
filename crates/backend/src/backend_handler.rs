@@ -19,6 +19,30 @@ use crate::{
 impl BackendState {
     pub async fn handle_message(self: &Arc<Self>, message: MessageToBackend) {
         match message {
+            MessageToBackend::HostingConnect => self.hosting_connect().await,
+            MessageToBackend::HostingSignIn { address, name, password, channel } => {
+                _ = channel.send(self.hosting_sign_in(&address, &name, password).await);
+            },
+            MessageToBackend::HostingSignOut => self.hosting_sign_out().await,
+            MessageToBackend::HostingCall { method, path, body, channel } => {
+                _ = channel.send(self.hosting_call(method, &path, body).await);
+            },
+            MessageToBackend::HostingUpload { method, path, file, channel } => {
+                _ = channel.send(self.hosting_upload(method, &path, &file).await);
+            },
+            MessageToBackend::HostingDownload { path, to, channel } => {
+                _ = channel.send(self.hosting_download(&path, &to).await);
+            },
+            MessageToBackend::HostingWatchConsole { server } => self.hosting_watch_console(server),
+            MessageToBackend::HostingGetAccount { channel } => {
+                _ = channel.send(self.hosting_account());
+            },
+            MessageToBackend::HostingRememberInstance { server, instance, played, mods } => {
+                self.hosting_remember_instance(server, instance, played, mods);
+            },
+            MessageToBackend::HostingSortMods { files, channel } => {
+                _ = channel.send(self.find_and_sort_mods(files).await);
+            },
             MessageToBackend::RequestMetadata { request, force_reload } => {
                 let meta = self.meta.clone();
                 let send = self.send.clone();

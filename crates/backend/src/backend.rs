@@ -24,13 +24,14 @@ use ustr::Ustr;
 use uuid::Uuid;
 
 use crate::{
-    account::{BackendAccountInfo, MinecraftLoginInfo}, curseforge_manual_download::ManualCurseforgeDownloadSession, directories::LauncherDirectories, id_slab::IdSlab, instance::{Instance, InstanceContentDirectories}, launch::Launcher, metadata::{items::{CurseforgeGetFilesMetadataItem, CurseforgeProjectItem, MinecraftVersionManifestMetadataItem}, manager::MetadataManager}, mod_metadata::ModMetadataManager, mods_session::{Source, Sources}, persistent::Persistent, server_list_pinger::ServerListPinger, skin_manager::SkinManager
+    account::{BackendAccountInfo, MinecraftLoginInfo}, curseforge_manual_download::ManualCurseforgeDownloadSession, directories::LauncherDirectories, hosting::Hosting, id_slab::IdSlab, instance::{Instance, InstanceContentDirectories}, launch::Launcher, metadata::{items::{CurseforgeGetFilesMetadataItem, CurseforgeProjectItem, MinecraftVersionManifestMetadataItem}, manager::MetadataManager}, mod_metadata::ModMetadataManager, mods_session::{Source, Sources}, persistent::Persistent, server_list_pinger::ServerListPinger, skin_manager::SkinManager
 };
 
 #[derive(Clone)]
 pub struct HttpClientProvider {
     client: Arc<RwLock<reqwest::Client>>,
-    redirecting: Arc<RwLock<reqwest::Client>>
+    redirecting: Arc<RwLock<reqwest::Client>>,
+    hosting: Arc<RwLock<reqwest::Client>>,
 }
 
 impl HttpClientProvider {
@@ -40,6 +41,7 @@ impl HttpClientProvider {
         Self {
             client: Arc::new(RwLock::new(client)),
             redirecting: Arc::new(RwLock::new(redirecting)),
+            hosting: Arc::new(RwLock::new(Self::build_hosting(user_agent, proxy_config, proxy_password))),
         }
     }
 
@@ -48,6 +50,26 @@ impl HttpClientProvider {
 
         *self.client.write() = client;
         *self.redirecting.write() = redirecting;
+        *self.hosting.write() = Self::build_hosting(user_agent, proxy_config, proxy_password);
+    }
+
+    /// For Unlucky Hosting at home. It never follows redirects, so the password and token stay on the address
+    /// the user wrote, and only a proxy set in the launcher is used, never for addresses in the home network.
+    fn build_hosting(user_agent: &str, proxy_config: &ProxyConfig, proxy_password: Option<&str>) -> reqwest::Client {
+        const NEAR: &str = "localhost,127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,.local,.lan,.ts.net";
+
+        let mut builder = reqwest::ClientBuilder::new()
+            .connect_timeout(Duration::from_secs(5))
+            .read_timeout(Duration::from_secs(60))
+            .http1_only()
+            .use_rustls_tls()
+            .user_agent(user_agent)
+            .redirect(Policy::none())
+            .no_proxy();
+        if let Some(proxy) = proxy_config.to_url(proxy_password).and_then(|url| reqwest::Proxy::all(url).ok()) {
+            builder = builder.proxy(proxy.no_proxy(reqwest::NoProxy::from_string(NEAR)));
+        }
+        builder.build().expect("Failed to build HTTP client for the hosting")
     }
 
     pub fn build(user_agent: &str, proxy_config: &ProxyConfig, proxy_password: Option<&str>) -> (reqwest::Client, reqwest::Client) {
@@ -104,6 +126,10 @@ impl HttpClientProvider {
 
     pub fn redirecting(&self) -> reqwest::Client {
         self.redirecting.read().clone()
+    }
+
+    pub fn hosting(&self) -> reqwest::Client {
+        self.hosting.read().clone()
     }
 }
 
@@ -176,6 +202,8 @@ pub fn start(runtime: tokio::runtime::Runtime, launcher_dir: Arc<Path>, send: Fr
     // Load accounts
     let account_info = Persistent::load(directories.accounts_json.clone());
 
+    let hosting = Hosting::new(http_client_provider.clone(), send.clone(), directories.hosting_json.clone());
+
     let state = BackendState {
         self_handle,
         send: send.clone(),
@@ -197,6 +225,7 @@ pub fn start(runtime: tokio::runtime::Runtime, launcher_dir: Arc<Path>, send: Fr
         should_quit: AtomicBool::new(false),
         content_install_semaphore: Semaphore::new(8),
         manual_curseforge_downloads: ManualCurseforgeDownloadSession::default(),
+        hosting,
     };
 
     log::debug!("Doing initial backend load");
@@ -259,6 +288,7 @@ pub struct BackendState {
     pub should_quit: AtomicBool,
     pub content_install_semaphore: Semaphore,
     pub manual_curseforge_downloads: ManualCurseforgeDownloadSession,
+    pub hosting: Hosting,
 }
 
 pub struct CachedMinecraftProfile {
@@ -1869,6 +1899,12 @@ fn is_long_running(message: &MessageToBackend) -> bool {
             | MessageToBackend::SetInstanceDisableFileSyncing { .. }
             | MessageToBackend::SetInstanceIsModpack { .. }
             | MessageToBackend::SetSyncing { .. }
+            | MessageToBackend::HostingConnect
+            | MessageToBackend::HostingSignIn { .. }
+            | MessageToBackend::HostingSignOut
+            | MessageToBackend::HostingCall { .. }
+            | MessageToBackend::HostingUpload { .. }
+            | MessageToBackend::HostingDownload { .. }
             | MessageToBackend::GetSyncBackups { .. }
             | MessageToBackend::CreateSyncBackup { .. }
             | MessageToBackend::RestoreSyncBackup { .. }

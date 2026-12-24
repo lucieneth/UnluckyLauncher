@@ -92,6 +92,8 @@ impl RenderOnce for MenuGroupItem {
         let mut item = h_flex()
             .line_height(rems(1.0))
             .id(self.title.clone())
+            .role(gpui::Role::Button)
+            .aria_label(self.title.clone())
             .px_3()
             .py_2()
             .gap_3()

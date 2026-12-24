@@ -144,6 +144,9 @@ pub struct InterfaceConfig {
     /// Bedrock servers added in the launcher. The game's own list is never written.
     #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "schema::try_deserialize")]
     pub bedrock_servers: Vec<crate::bedrock::Server>,
+    /// The user's own order of servers, by hosting address
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty", deserialize_with = "schema::try_deserialize")]
+    pub hosting_server_order: std::collections::BTreeMap<Arc<str>, Vec<Arc<str>>>,
 }
 
 pub const DEFAULT_THEME: &'static str = "Unlucky Dark";
@@ -359,6 +362,7 @@ impl Default for InterfaceConfig {
             quickplay_instance: None,
             instance_covers: Default::default(),
             bedrock_servers: Default::default(),
+            hosting_server_order: Default::default(),
         }
     }
 }

@@ -239,7 +239,7 @@ impl ModalRoot {
     }
 }
 
-fn render_progress_trackers(modal_action: &ModalAction, elapsed_modal: f32) -> (Vec<Div>, bool) {
+pub(crate) fn render_progress_trackers(modal_action: &ModalAction, elapsed_modal: f32) -> (Vec<Div>, bool) {
     modal_action.write_trackers(|trackers| {
         let mut progress_entries = Vec::with_capacity(trackers.len());
         let mut needs_animation = false;
