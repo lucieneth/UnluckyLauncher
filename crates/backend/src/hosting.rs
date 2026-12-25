@@ -12,10 +12,11 @@ use reqwest::{Method, StatusCode, header};
 use schema::hosting::{
     ApiErrorBody, ClientMessage, DEFAULT_PORT, Health, HostingAccount, HostingConnection, HostingError, HostingEvent, HostingMethod, HostingState, LoginBody, Me, ServerMessage
 };
+use schema::unlucky_plugins::UnluckyPlugin;
 use tokio::{io::AsyncWriteExt, sync::{mpsc, watch}};
 use url::{Host, Url};
 
-use crate::{BackendState, HttpClientProvider, persistent::Persistent, websocket::{self, Incoming}};
+use crate::{BackendState, HttpClientProvider, install_content::ContentInstallError, metadata::items::UnluckyPluginReleasesMetadataItem, persistent::Persistent, websocket::{self, Incoming}};
 
 const SESSION_COOKIE: &str = "uh_session";
 /// The hosting pings every 30 seconds
@@ -455,13 +456,37 @@ impl BackendState {
         let failed = |error: std::io::Error| HostingError::new(HostingError::FILE, format!("Could not read {}: {error}", file.display()));
         let source = tokio::fs::File::open(file).await.map_err(failed)?;
         let length = source.metadata().await.map_err(failed)?.len();
-        let request = self.hosting.request(&session, http_method(method), path)?
+        self.hosting_send_file(&session, method, path, length, source.into()).await
+    }
+
+    async fn hosting_send_file(
+        &self, session: &Arc<Session>, method: HostingMethod, path: &str, length: u64, content: reqwest::Body,
+    ) -> Result<Vec<u8>, HostingError> {
+        let request = self.hosting.request(session, http_method(method), path)?
             .header(header::CONTENT_TYPE, "application/octet-stream")
             .header(header::CONTENT_LENGTH, length)
-            .body(reqwest::Body::from(source));
-        let response = self.hosting_send(&session, request).await?;
+            .body(content);
+        let response = self.hosting_send(session, request).await?;
         let bytes = response.bytes().await.map_err(|error| network_error(&session.base, &error))?;
         Ok(bytes.to_vec())
+    }
+
+    /// The hosting doesn't know our plugins, so the launcher downloads them and uploads them like any other file.
+    pub async fn hosting_add_plugin(
+        &self, server: &str, plugin: UnluckyPlugin, minecraft_version: &str, overwrite: bool,
+    ) -> Result<(), HostingError> {
+        let session = self.hosting.current()?;
+        let failed = |error: ContentInstallError| {
+            HostingError::new(HostingError::FILE, format!("Could not download Unlucky {}: {error}", plugin.name()))
+        };
+        let releases = self.meta.fetch(UnluckyPluginReleasesMetadataItem(plugin)).await.map_err(|error| failed(error.into()))?;
+        let asset = plugin.jar_for(&releases, minecraft_version).ok_or_else(|| {
+            HostingError::new(HostingError::NO_PLUGIN, format!("Unlucky {} has no version for Minecraft {minecraft_version}", plugin.name()))
+        })?;
+        let data = self.download_github_asset(asset, |_| {}).await.map_err(failed)?;
+        let name: String = url::form_urlencoded::byte_serialize(asset.name.as_bytes()).collect();
+        let path = format!("/servers/{server}/mods/upload?name={name}&overwrite={overwrite}");
+        self.hosting_send_file(&session, HostingMethod::Post, &path, data.len() as u64, data.into()).await.map(drop)
     }
 
     pub async fn hosting_download(&self, path: &str, to: &Path) -> Result<(), HostingError> {

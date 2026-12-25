@@ -11,8 +11,9 @@ use gpui_component::{
 };
 use schema::hosting::{
     HostingError, HostingMethod, InstallModItem, InstallModsBody, JobStarted, JobStatus, ModHit, ModKind, ModList, ModPlan, ModSearch,
-    ModSource, ServerMod, SwitchModBody, UpdateModsBody,
+    ModSource, ServerMod, Software, SwitchModBody, UpdateModsBody,
 };
+use schema::unlucky_plugins::UnluckyPlugin;
 
 use crate::{
     component::{
@@ -33,6 +34,9 @@ use crate::{
 };
 
 const SEARCH_DELAY: Duration = Duration::from_millis(300);
+const FABRIC_API_PROJECT_ID: &str = "P7dR8mSH";
+/// Page of the add menu
+const PLUGINS_PAGE: usize = 1;
 const DEFAULT_ICON: &str = "images/default_mod.png";
 
 pub(super) fn remote_icon(url: Option<&Arc<str>>, size: Pixels) -> Img {
@@ -263,6 +267,89 @@ impl ModsTab {
         });
     }
 
+    // Our own plugins
+
+    /// The Minecraft version of the server, if our plugins can run there
+    fn plugins_version(&self, cx: &App) -> Option<Arc<str>> {
+        let server = self.data.hosting.read(cx).server(&self.id)?;
+        (server.software == Software::Fabric).then(|| server.mc_version.clone()).flatten()
+    }
+
+    fn plugin_files(&self, plugin: UnluckyPlugin) -> Vec<Arc<str>> {
+        self.mods.iter().flat_map(|mods| &mods.items).filter(|item| plugin.is_file(&item.file)).map(|item| item.file.clone()).collect()
+    }
+
+    fn ask_plugin(&mut self, plugin: UnluckyPlugin, window: &mut Window, cx: &mut Context<Self>) {
+        let files = self.plugin_files(plugin);
+        if files.is_empty() {
+            self.add_plugin(plugin, false, window, cx);
+            return;
+        }
+        let page = cx.entity();
+        confirm(t::hosting::mods::replace_title(), t::hosting::mods::replace_text(&files.join(", ")), t::hosting::mods::replace(), false, window, cx, move |window, cx| {
+            page.update(cx, |page, cx| page.add_plugin(plugin, true, window, cx));
+        });
+    }
+
+    fn add_plugin(&mut self, plugin: UnluckyPlugin, replace: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(version) = self.plugins_version(cx) else { return };
+        if self.is_busy(cx) {
+            return;
+        }
+        // Two files of one plugin would keep the server from starting
+        let name = plugin.file_name(&version);
+        let mut old = self.plugin_files(plugin);
+        old.retain(|file| file.strip_suffix(".disabled").unwrap_or(file) != name);
+        if !replace {
+            old.clear();
+        }
+        let (backend, server) = (self.backend(), self.id.clone());
+        self.uploading = Some(plugin_name(plugin).into());
+        self.refresh_rows(cx);
+        cx.spawn_in(window, async move |page, cx| {
+            let mut result = hosting::add_plugin(backend.clone(), server.clone(), plugin, version.clone(), replace).await;
+            if result.is_ok() {
+                for file in old {
+                    let path = format!("/servers/{server}/mods?file={}", encode(&file));
+                    if let Err(error) = hosting::call_raw(backend.clone(), HostingMethod::Delete, path, None).await {
+                        result = Err(error);
+                        break;
+                    }
+                }
+            }
+            _ = page.update_in(cx, |page, window, cx| {
+                page.uploading = None;
+                page.load(window, cx);
+                match result {
+                    Ok(()) => {
+                        notify(window, NotificationType::Success, t::hosting::mods::plugin_added(&plugin_name(plugin)), cx);
+                        if plugin.needs_fabric_api() {
+                            page.add_fabric_api(window, cx);
+                        }
+                    },
+                    Err(error) if error.is(HostingError::NO_PLUGIN) => {
+                        notify(window, NotificationType::Error, t::hosting::mods::no_plugin_version(&plugin_name(plugin), &version), cx);
+                    },
+                    Err(error) => show_error(&error, window, cx),
+                }
+                page.refresh_rows(cx);
+            });
+        }).detach();
+    }
+
+    fn add_fabric_api(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let has_it = self.mods.iter().flat_map(|mods| &mods.items)
+            .any(|item| item.project_id.as_deref() == Some(FABRIC_API_PROJECT_ID) || item.file.starts_with("fabric-api"));
+        if has_it {
+            return;
+        }
+        let path = format!("/mods/plan?source={}&projectId={FABRIC_API_PROJECT_ID}", source_key(ModSource::Modrinth));
+        self.get::<ModPlan>(&path, window, cx, |page, plan, window, cx| match plan {
+            Ok(plan) => page.install(ModSource::Modrinth, plan.install_items(), window, cx),
+            Err(error) => show_error(&error, window, cx),
+        });
+    }
+
     // Adding from a catalogue
 
     fn open_catalog(&mut self, source: ModSource, window: &mut Window, cx: &mut Context<Self>) {
@@ -320,8 +407,7 @@ impl ModsTab {
             Ok(plan) => {
                 let simple = plan.missing.is_empty() && matches!(plan.items.as_slice(), [only] if &*only.channel == "release");
                 if simple {
-                    let items = plan.items.iter().map(|item| InstallModItem { project_id: item.project_id.clone(), version_id: item.version_id.clone() }).collect();
-                    page.install(source, items, window, cx);
+                    page.install(source, plan.install_items(), window, cx);
                 } else {
                     page.set_installing(None);
                     page.ask_install(source, project, title, plan, window, cx);
@@ -482,6 +568,10 @@ fn file_name(path: &Path) -> String {
     path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
+fn plugin_name(plugin: UnluckyPlugin) -> String {
+    format!("Unlucky {}", plugin.name())
+}
+
 fn source_key(source: ModSource) -> &'static str {
     match source {
         ModSource::Hangar => "hangar",
@@ -516,15 +606,28 @@ impl Render for ModsTab {
         let source = mods.sources.first().copied();
         let this = cx.entity();
         let sources = mods.sources.clone();
+        let has_plugins = self.plugins_version(cx).is_some();
+        let present = UnluckyPlugin::ALL.map(|plugin| !self.plugin_files(plugin).is_empty());
         let menu = FluidPopover::new("server-add", Placement::new(Align::End),
             |menu, _, _| Button::new("server-add-more").primary().icon(UnluckyIcon::ChevronDown).on_click(menu.on_click()),
             move |menu, window, cx| {
+                if has_plugins && menu.page() == PLUGINS_PAGE {
+                    let mut rows = vec![MenuRow::submenu(t::hosting::mods::unlucky_plugins(), 0)];
+                    rows.extend(UnluckyPlugin::ALL.into_iter().zip(present).map(|(plugin, present)| {
+                        MenuRow::new(plugin_name(plugin), window.listener_for(&this, move |page: &mut Self, _: &ClickEvent, window, cx| page.ask_plugin(plugin, window, cx)))
+                            .checked(present)
+                    }));
+                    return menu_rows(menu, rows, cx);
+                }
                 let mut rows: Vec<MenuRow> = sources.iter().map(|&source| {
                     let label = if source == ModSource::Modrinth { t::instance::content::install::from_modrinth() } else { source_name(source) };
                     MenuRow::new(label, window.listener_for(&this, move |page: &mut Self, _: &ClickEvent, window, cx| page.open_catalog(source, window, cx)))
                 }).collect();
                 rows.push(MenuRow::new(t::instance::content::install::from_file(),
                     window.listener_for(&this, |page: &mut Self, _: &ClickEvent, window, cx| page.pick_files(window, cx))));
+                if has_plugins {
+                    rows.push(MenuRow::submenu(t::hosting::mods::add_unlucky_plugins(), PLUGINS_PAGE));
+                }
                 menu_rows(menu, rows, cx)
             });
 

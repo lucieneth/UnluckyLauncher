@@ -251,6 +251,8 @@ struct State {
     last_step: Option<Instant>,
     last_trigger: Option<(usize, Bounds<Pixels>)>,
     shape: Option<Shape>,
+    /// Submenu whose rows are in the panel, 0 is the menu itself.
+    page: usize,
     focus_before: Option<FocusHandle>,
 }
 
@@ -407,6 +409,11 @@ impl FluidMenu {
         self.0.borrow().open.is_some()
     }
 
+    /// The submenu to show. Every opening starts at 0.
+    pub fn page(&self) -> usize {
+        self.0.borrow().page
+    }
+
     /// Width of a trigger in the last frame.
     pub fn trigger_width(&self, key: usize) -> Pixels {
         self.0.borrow().triggers.get(&key).map_or(px(0.), |bounds| bounds.size.width)
@@ -423,6 +430,7 @@ impl FluidMenu {
                 return;
             }
             if state.open.is_none() {
+                state.page = 0;
                 state.focus_before = window.focused(cx);
             }
             if !state.visible {
@@ -653,6 +661,8 @@ impl RenderOnce for FluidPopover {
 pub(crate) struct MenuRow {
     label: SharedString,
     checked: Option<bool>,
+    /// Shows another page of the same menu instead of closing it.
+    leads_to: Option<usize>,
     on_click: Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>,
 }
 
@@ -660,7 +670,12 @@ impl MenuRow {
     pub fn new(
         label: impl Into<SharedString>, on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        Self { label: label.into(), checked: None, on_click: Rc::new(on_click) }
+        Self { label: label.into(), checked: None, leads_to: None, on_click: Rc::new(on_click) }
+    }
+
+    /// Opens a submenu, or goes back with page 0. See [`FluidMenu::page`].
+    pub fn submenu(label: impl Into<SharedString>, page: usize) -> Self {
+        Self { leads_to: Some(page), ..Self::new(label, |_, _, _| {}) }
     }
 
     pub fn checked(mut self, checked: bool) -> Self {
@@ -686,11 +701,20 @@ pub(crate) fn menu_rows(menu: &FluidMenu, rows: Vec<MenuRow>, cx: &App) -> Div {
             .cursor_pointer()
             .hover(|this| this.bg(theme.accent).text_color(theme.accent_foreground))
             .when(row.checked == Some(true), |this| this.text_color(theme.primary))
-            .child(row.label)
+            .map(|this| match row.leads_to {
+                Some(0) => this.child(h_flex().gap_2().child(Icon::new(IconName::ChevronLeft).size_4()).child(row.label)),
+                Some(_) => this.child(row.label).child(Icon::new(IconName::ChevronRight).size_4()),
+                None => this.child(row.label),
+            })
             .children(row.checked.map(|checked| {
                 div().size_4().when(checked, |this| this.child(Icon::new(IconName::Check).size_4()))
             }))
             .on_click(move |event, window, cx| {
+                if let Some(page) = row.leads_to {
+                    menu.0.borrow_mut().page = page;
+                    window.refresh();
+                    return;
+                }
                 menu.close(window, cx);
                 (row.on_click)(event, window, cx);
             })

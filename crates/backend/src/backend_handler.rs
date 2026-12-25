@@ -33,6 +33,9 @@ impl BackendState {
             MessageToBackend::HostingDownload { path, to, channel } => {
                 _ = channel.send(self.hosting_download(&path, &to).await);
             },
+            MessageToBackend::HostingAddPlugin { server, plugin, minecraft_version, overwrite, channel } => {
+                _ = channel.send(self.hosting_add_plugin(&server, plugin, &minecraft_version, overwrite).await);
+            },
             MessageToBackend::HostingWatchConsole { server } => self.hosting_watch_console(server),
             MessageToBackend::HostingGetAccount { channel } => {
                 _ = channel.send(self.hosting_account());

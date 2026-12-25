@@ -5,6 +5,7 @@ use std::{path::PathBuf, sync::Arc};
 use bridge::{handle::BackendHandle, message::MessageToBackend};
 use gpui::{prelude::*, *};
 use rustc_hash::FxHashMap;
+use schema::unlucky_plugins::UnluckyPlugin;
 use schema::hosting::{
     ConsoleLine, HostingAccount, HostingConnection, HostingError, HostingEvent, HostingMethod, HostingState, Job, JobStatus, Server, ServerMessage,
 };
@@ -312,6 +313,14 @@ pub async fn upload(
     let (channel, receive) = tokio::sync::oneshot::channel();
     backend.send(MessageToBackend::HostingUpload { method, path: path.into(), file, channel });
     receive.await.unwrap_or_else(|_| Err(no_answer())).map_err(translated).map(drop)
+}
+
+pub async fn add_plugin(
+    backend: BackendHandle, server: Arc<str>, plugin: UnluckyPlugin, minecraft_version: Arc<str>, overwrite: bool,
+) -> Result<(), HostingError> {
+    let (channel, receive) = tokio::sync::oneshot::channel();
+    backend.send(MessageToBackend::HostingAddPlugin { server, plugin, minecraft_version, overwrite, channel });
+    receive.await.unwrap_or_else(|_| Err(no_answer())).map_err(translated)
 }
 
 pub async fn download(backend: BackendHandle, path: String, to: PathBuf) -> Result<(), HostingError> {

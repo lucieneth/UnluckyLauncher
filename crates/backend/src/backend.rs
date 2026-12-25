@@ -1905,6 +1905,7 @@ fn is_long_running(message: &MessageToBackend) -> bool {
             | MessageToBackend::HostingCall { .. }
             | MessageToBackend::HostingUpload { .. }
             | MessageToBackend::HostingDownload { .. }
+            | MessageToBackend::HostingAddPlugin { .. }
             | MessageToBackend::GetSyncBackups { .. }
             | MessageToBackend::CreateSyncBackup { .. }
             | MessageToBackend::RestoreSyncBackup { .. }

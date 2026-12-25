@@ -6,7 +6,7 @@ use schema::{
     backend_config::{BackendConfig, ProxyConfig}, instance::{
         InstanceConfiguration, InstanceJvmBinaryConfiguration, InstanceJvmFlagsConfiguration,
         InstanceLinuxWrapperConfiguration, InstanceMemoryConfiguration, InstanceSystemLibrariesConfiguration, InstanceWrapperCommandConfiguration, UpdateChannel,
-    }, hosting::{HostingAccount, HostingError, HostingEvent, HostingMethod, ModSide}, loader::Loader, minecraft_profile::{MinecraftProfileCape, SkinVariant}, unlucky_update::{UpdateCheckResult, UpdatePrompt}, quickplay::QuickplayPreset, unique_bytes::UniqueBytes
+    }, hosting::{HostingAccount, HostingError, HostingEvent, HostingMethod, ModSide}, loader::Loader, minecraft_profile::{MinecraftProfileCape, SkinVariant}, unlucky_plugins::UnluckyPlugin, unlucky_update::{UpdateCheckResult, UpdatePrompt}, quickplay::QuickplayPreset, unique_bytes::UniqueBytes
 };
 use ustr::Ustr;
 use uuid::Uuid;
@@ -423,6 +423,14 @@ pub enum MessageToBackend {
     HostingDownload {
         path: Arc<str>,
         to: PathBuf,
+        channel: tokio::sync::oneshot::Sender<Result<(), HostingError>>,
+    },
+    /// Download one of our plugins from GitHub and put it on a server
+    HostingAddPlugin {
+        server: Arc<str>,
+        plugin: UnluckyPlugin,
+        minecraft_version: Arc<str>,
+        overwrite: bool,
         channel: tokio::sync::oneshot::Sender<Result<(), HostingError>>,
     },
     /// The hosting sends the console of one server at a time

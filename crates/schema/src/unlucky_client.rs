@@ -77,7 +77,7 @@ impl UnluckyClientReleases {
         }
     }
 
-    fn stable(&self) -> impl Iterator<Item = &UnluckyClientRelease> {
+    pub(crate) fn stable(&self) -> impl Iterator<Item = &UnluckyClientRelease> {
         self.0.iter().filter(|release| !release.draft && !release.prerelease)
     }
 

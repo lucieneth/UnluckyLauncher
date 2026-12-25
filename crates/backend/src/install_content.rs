@@ -849,23 +849,15 @@ impl BackendState {
         Ok(content_install_file)
     }
 
-    /// GitHub only publishes a sha256, so the file is checked in memory before its sha1 names it in the library.
-    async fn download_unlucky_client(
+    /// Downloads into memory and checks the size and the checksum
+    pub(crate) async fn download_github_asset(
         &self,
-        modal_action: &ModalAction,
         asset: &UnluckyClientAsset,
-    ) -> Result<(Arc<Path>, Arc<ContentSummary>), ContentInstallError> {
+        on_chunk: impl Fn(usize),
+    ) -> Result<Vec<u8>, ContentInstallError> {
         let Some(expected_sha256) = asset.sha256() else {
             return Err(ContentInstallError::MissingSha256);
         };
-
-        let _permit = self.content_install_semaphore.acquire().await.unwrap();
-
-        let tracker = modal_action.push_tracker(format!("Downloading {}", asset.name).into());
-        tracker.set_total(asset.size);
-        let unfinished = scopeguard::guard(tracker.clone(), |tracker| {
-            tracker.set_finished(ProgressTrackerFinishType::Error);
-        });
 
         let response = self.http_client_provider.redirecting().get(&*asset.browser_download_url).send().await?;
         if response.status() != StatusCode::OK {
@@ -880,7 +872,7 @@ impl BackendState {
             if data.len() + chunk.len() > asset.size {
                 return Err(ContentInstallError::WrongFilesize);
             }
-            tracker.add_count(chunk.len());
+            on_chunk(chunk.len());
             data.extend_from_slice(&chunk);
         }
         if data.len() != asset.size {
@@ -892,7 +884,24 @@ impl BackendState {
             log::warn!("Expected sha256 {expected_sha256}, got {actual_sha256}");
             return Err(ContentInstallError::WrongHash);
         }
+        Ok(data)
+    }
 
+    /// GitHub only publishes a sha256, so the file is checked in memory before its sha1 names it in the library.
+    async fn download_unlucky_client(
+        &self,
+        modal_action: &ModalAction,
+        asset: &UnluckyClientAsset,
+    ) -> Result<(Arc<Path>, Arc<ContentSummary>), ContentInstallError> {
+        let _permit = self.content_install_semaphore.acquire().await.unwrap();
+
+        let tracker = modal_action.push_tracker(format!("Downloading {}", asset.name).into());
+        tracker.set_total(asset.size);
+        let unfinished = scopeguard::guard(tracker.clone(), |tracker| {
+            tracker.set_finished(ProgressTrackerFinishType::Error);
+        });
+
+        let data = self.download_github_asset(asset, |size| tracker.add_count(size)).await?;
         let sha1: [u8; 20] = Sha1::digest(&data).into();
         let hash_as_str = hex::encode(sha1);
         let hash_folder = self.directories.content_library_dir.join(&hash_as_str[..2]);

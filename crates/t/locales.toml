@@ -7702,6 +7702,22 @@ cs = "Včetně haldy Javy a nativní paměti."
 en = "Add"
 cs = "Přidat"
 
+[hosting.mods.add_unlucky_plugins]
+en = "Add Unlucky Plugins"
+cs = "Přidat Unlucky pluginy"
+
+[hosting.mods.unlucky_plugins]
+en = "Unlucky Plugins"
+cs = "Unlucky pluginy"
+
+[hosting.mods.plugin_added]
+en = "${name: &str} was added"
+cs = "${name: &str} je na serveru"
+
+[hosting.mods.no_plugin_version]
+en = "${name: &str} has no version for Minecraft ${version: &str}"
+cs = "${name: &str} nemá verzi pro Minecraft ${version: &str}"
+
 [hosting.mods.upload]
 en = "Upload"
 cs = "Nahrát"

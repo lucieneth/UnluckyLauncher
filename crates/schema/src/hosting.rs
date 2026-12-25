@@ -38,6 +38,8 @@ impl HostingError {
     pub const JOB: &'static str = "job";
     pub const NOT_HOSTING: &'static str = "not-hosting";
     pub const FILE: &'static str = "file";
+    /// None of our plugins fits the Minecraft version of the server
+    pub const NO_PLUGIN: &'static str = "no-plugin";
 
     pub fn new(code: &str, message: impl Into<Arc<str>>) -> Self {
         Self { code: code.into(), message: message.into() }
@@ -749,6 +751,12 @@ pub struct ModPlanItem {
 pub struct ModPlan {
     pub items: Vec<ModPlanItem>,
     pub missing: Vec<Arc<str>>,
+}
+
+impl ModPlan {
+    pub fn install_items(&self) -> Vec<InstallModItem> {
+        self.items.iter().map(|item| InstallModItem { project_id: item.project_id.clone(), version_id: item.version_id.clone() }).collect()
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
