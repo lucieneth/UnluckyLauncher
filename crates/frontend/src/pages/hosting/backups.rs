@@ -8,7 +8,7 @@ use gpui_component::{
     ActiveTheme as _, Disableable, Sizable, WindowExt, button::{Button, ButtonVariants}, h_flex, input::{Input, InputState}, radio::Radio,
     spinner::Spinner, tag::Tag, v_flex,
 };
-use schema::hosting::{Backup, BackupOverview, BackupReason, CreateBackupBody, HostingMethod, RestoreBody, RestoreScope, ServerState};
+use schema::hosting::{Backup, BackupLimitBody, BackupOverview, BackupReason, CreateBackupBody, HostingMethod, RestoreBody, RestoreScope, ServerState};
 
 use crate::{
     component::{empty_state::EmptyState, error_alert::ErrorAlert, section::{panel, section_header}},
@@ -19,6 +19,7 @@ use crate::{
 };
 
 const MAX_NOTE: usize = 200;
+const MAX_KEPT: u32 = 500;
 
 fn reason_name(reason: BackupReason) -> &'static str {
     match reason {
@@ -101,6 +102,33 @@ impl BackupsTab {
         });
     }
 
+    fn ask_limit(&mut self, keep: Option<u32>, window: &mut Window, cx: &mut Context<Self>) {
+        let form = cx.new(|cx| LimitForm {
+            only_newest: keep.is_some(),
+            count: cx.new(|cx| InputState::new(window, cx).placeholder("10").default_value(keep.unwrap_or(10).to_string())),
+            wrong: false,
+        });
+        let page = cx.entity();
+        window.open_dialog(cx, move |dialog, _, _| {
+            let (page, filled) = (page.clone(), form.clone());
+            dialog.title(t::hosting::backups::limit_title())
+                .child(form.clone())
+                .footer(form_footer(t::hosting::files::save(), true, move |window, cx| {
+                    let Some(keep) = filled.read(cx).keep(cx) else {
+                        filled.update(cx, |form, cx| {
+                            form.wrong = true;
+                            cx.notify();
+                        });
+                        return;
+                    };
+                    window.close_dialog(cx);
+                    page.update(cx, |page, cx| {
+                        page.change(HostingMethod::Put, "/backups/limit", &BackupLimitBody { keep }, window, cx, |page, _, window, cx| page.load(window, cx));
+                    });
+                }))
+        });
+    }
+
     fn ask_restore(&mut self, backup: &Backup, window: &mut Window, cx: &mut Context<Self>) {
         let is_on = !matches!(self.process_state(cx), None | Some(ServerState::Stopped | ServerState::Crashed));
         let form = cx.new(|_| RestoreForm { scope: RestoreScope::World, is_on });
@@ -153,6 +181,13 @@ impl Render for BackupsTab {
                     .child(Button::new("backup-now").primary().icon(UnluckyIcon::Archive).label(t::hosting::backups::now()).disabled(busy)
                         .on_click(cx.listener(|page, _, window, cx| page.ask_backup(window, cx)))))
                 .child(div().text_sm().text_color(theme.muted_foreground).child(t::hosting::backups::hint()))
+                .children(overview.keep.map(|keep| h_flex().gap_3().justify_between()
+                    .child(div().flex_1().min_w_0().child(match keep {
+                        None => t::hosting::backups::keeps_usual().to_string(),
+                        Some(count) => t::hosting::backups::keeps_newest(count as usize),
+                    }))
+                    .child(Button::new("backup-limit").small().label(t::hosting::backups::change_limit())
+                        .on_click(cx.listener(move |page, _, window, cx| page.ask_limit(keep, window, cx))))))
                 .map(|this| if overview.backups.is_empty() {
                     this.child(EmptyState::new(UnluckyIcon::Archive, t::hosting::backups::empty()).compact())
                 } else {
@@ -173,6 +208,39 @@ impl Render for BackupsTab {
                                 .on_click(cx.listener(move |page, _, window, cx| page.ask_restore(&chosen, window, cx))))
                     })))
                 }))
+    }
+}
+
+struct LimitForm {
+    only_newest: bool,
+    count: Entity<InputState>,
+    wrong: bool,
+}
+
+impl LimitForm {
+    /// `None` when the number makes no sense, `Some(None)` for the usual daily and weekly backups
+    fn keep(&self, cx: &App) -> Option<Option<u32>> {
+        if !self.only_newest {
+            return Some(None);
+        }
+        self.count.read(cx).value().trim().parse().ok().filter(|count| (1..=MAX_KEPT).contains(count)).map(Some)
+    }
+}
+
+impl Render for LimitForm {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let choice = |id: &'static str, only_newest: bool, label: &'static str, cx: &mut Context<Self>| Radio::new(id).label(label)
+            .checked(self.only_newest == only_newest).on_click(cx.listener(move |form, _: &bool, _, cx| {
+                form.only_newest = only_newest;
+                form.wrong = false;
+                cx.notify();
+            }));
+        v_flex().gap_3()
+            .child(choice("keep-usual", false, t::hosting::backups::limit_usual(), cx))
+            .child(choice("keep-newest", true, t::hosting::backups::limit_newest(), cx))
+            .when(self.only_newest, |this| this.child(labelled(t::hosting::backups::limit_count(), Input::new(&self.count))))
+            .child(div().text_color(cx.theme().muted_foreground).child(t::hosting::backups::limit_note()))
+            .when(self.wrong, |this| this.child(notice(Tone::Bad, t::hosting::backups::limit_wrong(), cx.theme())))
     }
 }
 

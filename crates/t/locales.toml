@@ -8135,8 +8135,44 @@ en = "Not known yet"
 cs = "Zatím neznámé"
 
 [hosting.backups.hint]
-en = "Seven daily and four weekly backups are kept. Logs, crash reports and caches are left out."
-cs = "Uchovává se sedm denních a čtyři týdenní zálohy. Záznamy, hlášení o pádech a mezipaměť se nezálohují."
+en = "Logs, crash reports and caches are left out. Set the times under Schedules."
+cs = "Záznamy, hlášení o pádech a mezipaměť se nezálohují. Časy nastavíš v Plánech."
+
+[hosting.backups.keeps_usual]
+en = "Keeps 7 daily and 4 weekly automatic backups. Manual backups always stay."
+cs = "Uchovává se 7 denních a 4 týdenní automatické zálohy. Ruční zálohy zůstávají vždy."
+
+[hosting.backups.keeps_newest]
+en = "Automatic backups kept: the newest ${count: usize}. Manual backups always stay."
+cs = "Počet uchovaných nejnovějších automatických záloh: ${count: usize}. Ruční zálohy zůstávají vždy."
+
+[hosting.backups.change_limit]
+en = "Change limit"
+cs = "Změnit limit"
+
+[hosting.backups.limit_title]
+en = "How many backups to keep"
+cs = "Kolik záloh uchovávat"
+
+[hosting.backups.limit_usual]
+en = "7 daily and 4 weekly"
+cs = "7 denních a 4 týdenní"
+
+[hosting.backups.limit_newest]
+en = "Only the newest"
+cs = "Jen nejnovější"
+
+[hosting.backups.limit_count]
+en = "Number of backups"
+cs = "Počet záloh"
+
+[hosting.backups.limit_wrong]
+en = "Write a whole number from 1 to 500."
+cs = "Napiš celé číslo od 1 do 500."
+
+[hosting.backups.limit_note]
+en = "Older automatic backups are deleted for good after the next automatic backup. Manual backups always stay."
+cs = "Starší automatické zálohy se po příští automatické záloze nenávratně smažou. Ruční zálohy zůstávají vždy."
 
 [hosting.backups.empty]
 en = "There are no backups yet"

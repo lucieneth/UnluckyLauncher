@@ -621,11 +621,24 @@ pub struct BackupStorage {
 #[serde(rename_all = "camelCase")]
 pub struct BackupOverview {
     pub storage: BackupStorage,
+    /// How many automatic backups stay. `Some(None)` is 7 daily and 4 weekly ones, `None` an older hosting without the setting.
+    #[serde(default, deserialize_with = "present")]
+    pub keep: Option<Option<u32>>,
     pub last_success_at: Option<i64>,
     pub last_checked_at: Option<i64>,
     pub unchanged: bool,
     pub error: Option<Arc<str>>,
     pub backups: Vec<Backup>,
+}
+
+/// Tells a field that is null from one that is missing
+fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(deserializer: D) -> Result<Option<Option<T>>, D::Error> {
+    Option::deserialize(deserializer).map(Some)
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BackupLimitBody {
+    pub keep: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1078,6 +1091,19 @@ mod tests {
         assert_eq!(servers[0].role, HostingRole::Manager);
         assert!(HostingRole::Operator < HostingRole::Manager && HostingRole::Manager < HostingRole::Admin);
         assert!(matches!(serde_json::from_str(r#"{"type":"news","x":1}"#).unwrap(), ServerMessage::Unknown));
+    }
+
+    #[test]
+    fn an_older_hosting_has_no_backup_limit() {
+        let keep = |field: &str| {
+            let text = format!(r#"{{"storage":{{"repositoryBytes":null,"freeBytes":null,"measuredAt":null}},{field}
+                "lastSuccessAt":null,"lastCheckedAt":null,"unchanged":false,"error":null,"backups":[]}}"#);
+            serde_json::from_str::<BackupOverview>(&text).unwrap().keep
+        };
+        assert_eq!(keep(""), None);
+        assert_eq!(keep(r#""keep":null,"#), Some(None));
+        assert_eq!(keep(r#""keep":5,"#), Some(Some(5)));
+        assert_eq!(serde_json::to_string(&BackupLimitBody { keep: None }).unwrap(), r#"{"keep":null}"#);
     }
 
     #[test]
