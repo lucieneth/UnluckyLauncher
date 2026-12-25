@@ -2,7 +2,7 @@ use std::{path::Path, rc::Rc, sync::Arc};
 
 use bridge::{handle::BackendHandle, message::MessageToBackend};
 use gpui::{*, prelude::*};
-use gpui_component::{ActiveTheme, StyledExt, h_flex, input::{Input, InputEvent, InputState}, notification::NotificationType, spinner::Spinner, switch::Switch, v_flex};
+use gpui_component::{ActiveTheme, StyledExt, h_flex, input::{Input, InputEvent, InputState}, notification::NotificationType, scroll::ScrollableElement, spinner::Spinner, switch::Switch, v_flex};
 use schema::{
     backend_config::{BackendConfig, ProxyConfig},
     instance::{InstanceJvmBinaryConfiguration, InstanceJvmFlagsConfiguration, InstanceMemoryConfiguration},
@@ -15,6 +15,10 @@ mod files;
 mod general;
 mod network;
 mod java;
+mod storage;
+
+/// Where the storage is among the pages, it draws itself instead of a list of settings
+const STORAGE_PAGE: usize = 2;
 
 pub(crate) struct SettingsRoot {
     settings: Settings,
@@ -22,6 +26,8 @@ pub(crate) struct SettingsRoot {
     group_list_state: ListState,
     tab_highlight: SlidingHighlight,
     backend_handle: BackendHandle,
+    /// Created when its tab is opened, because it goes through all the files
+    storage: Option<Entity<storage::StorageView>>,
     get_configuration_task: Option<Task<()>>,
     actual_backend_config: Option<BackendConfig>,
     temp_backend_config: Option<BackendConfig>,
@@ -158,7 +164,7 @@ impl SettingsRoot {
 }
 
 impl Render for SettingsRoot {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let version = option_env!("UNLUCKY_RELEASE_VERSION").unwrap_or("Dev");
         let version = match option_env!("GIT_REVISION") {
             Some(git_rev) => SharedString::new(format!("{version} ({git_rev})")),
@@ -175,7 +181,7 @@ impl Render for SettingsRoot {
                 .child(Input::new(&self.search_state).prefix(UnluckyIcon::Search).cleanable(true).w(px(220.))))
             .child(self.render_tabs(cx))
             .child(v_flex().flex_1().min_h_0().w_full().pt_1().pb_2().child(crate::component::motion::page(
-                ("settings-tab", self.settings.selected_page.unwrap_or(usize::MAX)), self.render_page(cx),
+                ("settings-tab", self.settings.selected_page.unwrap_or(usize::MAX)), self.render_page(window, cx),
             )))
     }
 }
@@ -191,6 +197,7 @@ impl SettingsRoot {
             tab_highlight: SlidingHighlight::default(),
             group_list_state: ListState::new(0, ListAlignment::Top, px(100.)),
             backend_handle: data.backend_handle.clone(),
+            storage: None,
             get_configuration_task: None,
             actual_backend_config: None,
             temp_backend_config: None,
@@ -199,6 +206,33 @@ impl SettingsRoot {
         };
         root.update_backend_configuration(cx);
         root
+    }
+
+    /// Something may have changed since the settings were open the last time
+    pub(crate) fn reopened(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.update_backend_configuration(cx);
+        if self.settings.selected_page == Some(STORAGE_PAGE) && let Some(storage) = &self.storage {
+            storage.update(cx, |storage, cx| storage.scan(window, cx));
+        }
+    }
+
+    pub(crate) fn show_storage(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search_state.update(cx, |search, cx| search.set_value("", window, cx));
+        self.settings.search("");
+        self.select_page(STORAGE_PAGE, window, cx);
+    }
+
+    fn select_page(&mut self, page_ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.selected_page == Some(page_ix) {
+            return;
+        }
+        self.settings.selected_page = Some(page_ix);
+        // Pages with the same number of groups would otherwise keep the scroll position.
+        self.group_list_state.reset(0);
+        if page_ix == STORAGE_PAGE && let Some(storage) = &self.storage {
+            storage.update(cx, |storage, cx| storage.scan(window, cx));
+        }
+        cx.notify();
     }
 
     fn render_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -216,7 +250,7 @@ impl SettingsRoot {
                 .relative()
                 .flex_1()
                 .justify_center()
-                .px_2()
+                .px_1p5()
                 .py_1p5()
                 .gap_2()
                 .text_sm()
@@ -227,14 +261,7 @@ impl SettingsRoot {
                 .when(selected, |this| this.child(self.tab_highlight.marker(page_ix)))
                 .child(page.icon.clone())
                 .child((page.title)())
-                .on_click(cx.listener(move |root, _, _, cx| {
-                    if root.settings.selected_page != Some(page_ix) {
-                        root.settings.selected_page = Some(page_ix);
-                        // Pages with the same number of groups would otherwise keep the scroll position.
-                        root.group_list_state.reset(0);
-                        cx.notify();
-                    }
-                }))
+                .on_click(cx.listener(move |root, _, window, cx| root.select_page(page_ix, window, cx)))
         }).collect();
         let theme = cx.theme();
         h_flex()
@@ -247,13 +274,19 @@ impl SettingsRoot {
             .children(tabs)
     }
 
-    pub fn render_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub fn render_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(page_ix) = self.settings.selected_page else {
             return div().size_full().p_3().child(
                 crate::component::empty_state::EmptyState::new(crate::icon::UnluckyIcon::Search, t::common::no_results())
                     .hint(t::empty::search_hint()),
             ).into_any();
         };
+
+        if page_ix == STORAGE_PAGE {
+            let backend_handle = self.backend_handle.clone();
+            let storage = self.storage.get_or_insert_with(|| cx.new(|cx| storage::StorageView::new(backend_handle, window, cx))).clone();
+            return div().size_full().child(v_flex().size_full().overflow_y_scrollbar().child(storage)).into_any_element();
+        }
 
         let page = self.settings.pages[page_ix].clone();
 
@@ -637,6 +670,7 @@ fn create_settings(window: &mut Window, cx: &mut App) -> Settings {
         pages: vec![
             general::create_page(window, cx),
             files::create_page(window, cx),
+            storage::create_page(),
             appearance::create_page(window, cx),
             java::create_page(),
             network::create_page(),

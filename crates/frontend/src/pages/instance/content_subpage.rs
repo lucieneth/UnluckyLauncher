@@ -491,7 +491,7 @@ impl InstanceContentSubpage {
         config.store_source_curseforge = source == PreferredAddContentSource::CurseForge;
         config.preferred_add_content_source = source;
 
-        let path = &[PageType::Instances, PageType::InstancePage { name: self.instance_name.clone() }];
+        let path = &[PageType::Quickplay, PageType::InstancePage { name: self.instance_name.clone() }];
         let page = PageType::Store {
             kind: self.content_type.store_kind(),
             installing_for: Some(self.instance_name.clone()),

@@ -9,7 +9,7 @@ use parking_lot::{RwLock, RwLockReadGuard};
 use rayon::iter::{IntoParallelRefIterator, ParallelExtend, ParallelIterator};
 use rc_zip_sync::EntryHandle;
 use rustc_hash::{FxHashMap, FxHashSet};
-use schema::{content::ContentSource, curseforge::{CachedCurseforgeFileInfo, CurseforgeFile, CurseforgeModpackManifestJson}, fabric_mod::{FabricModJson, Icon, Person}, forge_mod::{JarJarMetadata, McModInfo, ModsToml}, loader::Loader, modrinth::{ModrinthFile, ModrinthSideRequirement}, mrpack::{ModrinthIndexJson, UNLUCKY_PACK_FILE_NAME, UnluckyPackCurseforgeFile, UnluckyPackJson}, resourcepack::PackMcmeta, unique_bytes::UniqueBytes};
+use schema::{content::ContentSource, curseforge::{CachedCurseforgeFileInfo, CurseforgeFile, CurseforgeModpackManifestJson}, fabric_mod::{FabricModJson, Icon, Person}, forge_mod::{JarJarMetadata, McModInfo, ModsToml}, loader::Loader, modrinth::{ModrinthFile, ModrinthSideRequirement}, mrpack::{ModrinthIndexJson, UNLUCKY_PACK_FILE_NAME, UnluckyPackCurseforgeFile, UnluckyPackJson}, quilt::QuiltModJson, resourcepack::PackMcmeta, unique_bytes::UniqueBytes};
 use serde::{Deserialize, Serialize};
 use serde_with::{serde_as, DeserializeAs};
 use sha1::{Digest, Sha1};
@@ -55,6 +55,7 @@ impl ContentUpdateAction {
 enum ZipMetadataFile {
     McModInfo, // Legacy forge mod
     FabricModJson,
+    QuiltModJson,
     ModsToml,
     NeoforgeModsToml,
     JarJar,
@@ -68,8 +69,9 @@ impl ZipMetadataFile {
     pub fn priority(self, extension: Option<&OsStr>) -> i32 {
         let mut priority = match self {
             ZipMetadataFile::McModInfo => 1, // If a legacy forge mod manifest is present, that's probably the one we want
-            ZipMetadataFile::JarJar => -1, // Fallback
-            ZipMetadataFile::JavaManifest => -2,  // Fallback
+            ZipMetadataFile::QuiltModJson => -1, // A jar that has both also runs on Fabric
+            ZipMetadataFile::JarJar => -2, // Fallback
+            ZipMetadataFile::JavaManifest => -3,  // Fallback
             _ => 0,
         };
 
@@ -84,6 +86,7 @@ impl ZipMetadataFile {
         match self {
             ZipMetadataFile::McModInfo => Some(OsStr::new("jar")),
             ZipMetadataFile::FabricModJson => Some(OsStr::new("jar")),
+            ZipMetadataFile::QuiltModJson => Some(OsStr::new("jar")),
             ZipMetadataFile::ModsToml => Some(OsStr::new("jar")),
             ZipMetadataFile::NeoforgeModsToml => Some(OsStr::new("jar")),
             ZipMetadataFile::JarJar => Some(OsStr::new("jar")),
@@ -98,6 +101,7 @@ impl ZipMetadataFile {
         match path {
             "mcmod.info" => Some(ZipMetadataFile::McModInfo),
             "fabric.mod.json" => Some(ZipMetadataFile::FabricModJson),
+            "quilt.mod.json" => Some(ZipMetadataFile::QuiltModJson),
             "META-INF/mods.toml" => Some(ZipMetadataFile::ModsToml),
             "META-INF/neoforge.mods.toml" => Some(ZipMetadataFile::NeoforgeModsToml),
             "META-INF/jarjar/metadata.json" => Some(ZipMetadataFile::JarJar),
@@ -385,7 +389,8 @@ impl ModMetadataManager {
         for (zip_metadata_file, file) in candidates {
             let summary = match zip_metadata_file {
                 ZipMetadataFile::McModInfo => self.load_legacy_forge_mod(hash, filesize, &archive, file),
-                ZipMetadataFile::FabricModJson => self.load_fabric_mod(hash, filesize, &archive, file),
+                ZipMetadataFile::FabricModJson => self.load_fabric_mod::<_, FabricModJson>(hash, filesize, &archive, file, ContentType::Fabric),
+                ZipMetadataFile::QuiltModJson => self.load_fabric_mod::<_, QuiltModJson>(hash, filesize, &archive, file, ContentType::Quilt),
                 ZipMetadataFile::ModsToml => self.load_forge_mod(hash, filesize, &archive, file, ContentType::Forge),
                 ZipMetadataFile::NeoforgeModsToml => self.load_forge_mod(hash, filesize, &archive, file, ContentType::NeoForge),
                 ZipMetadataFile::JarJar => self.load_jarjar(hash, filesize, &archive, file),
@@ -417,7 +422,8 @@ impl ModMetadataManager {
         UNKNOWN_CONTENT_SUMMARY.clone()
     }
 
-    fn load_fabric_mod<R: rc_zip_sync::HasCursor>(self: &Arc<Self>, hash: [u8; 20], filesize: Option<u64>, archive: &rc_zip_sync::ArchiveHandle<R>, file: EntryHandle<'_, R>) -> Option<Arc<ContentSummary>> {
+    /// Quilt mods are read as the Fabric mod they are converted into
+    fn load_fabric_mod<R: rc_zip_sync::HasCursor, J: serde::de::DeserializeOwned + Into<FabricModJson>>(self: &Arc<Self>, hash: [u8; 20], filesize: Option<u64>, archive: &rc_zip_sync::ArchiveHandle<R>, file: EntryHandle<'_, R>, extra: ContentType) -> Option<Arc<ContentSummary>> {
         let mut bytes = file.bytes().ok()?;
 
         // Some mods violate the JSON spec by using raw newline characters inside strings (e.g. BetterGrassify)
@@ -427,9 +433,9 @@ impl ModMetadataManager {
             }
         }
 
-        let fabric_mod_json: FabricModJson = serde_json::from_slice(&bytes).inspect_err(|e| {
-            log::error!("Error parsing fabric.mod.json: {e}");
-        }).ok()?;
+        let fabric_mod_json: FabricModJson = serde_json::from_slice::<J>(&bytes).inspect_err(|e| {
+            log::error!("Error parsing the metadata of a {extra:?} mod: {e}");
+        }).ok()?.into();
 
         drop(file);
 
@@ -466,7 +472,7 @@ impl ModMetadataManager {
             version_str: create_version_string(&fabric_mod_json.version),
             rich_description: None,
             png_icon,
-            extra: ContentType::Fabric
+            extra
         }))
     }
 

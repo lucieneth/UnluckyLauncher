@@ -7,10 +7,16 @@ use gpui_component::{
 use strum::IntoEnumIterator;
 
 use crate::{
-    component::{instance_list::InstanceList, instance_tools::InstanceTools, named_dropdown::{NamedDropdown, NamedDropdownItem}}, entity::{DataEntities, instance::InstanceEntries, metadata::FrontendMetadata}, icon::UnluckyIcon, interface_config::{InstancesViewMode, InterfaceConfig}, pages::page::Page, ui::PageType,
+    component::{instance_list::InstanceList, instance_tools::InstanceTools, named_dropdown::{NamedDropdown, NamedDropdownItem}}, entity::{DataEntities, instance::InstanceEntries, metadata::FrontendMetadata}, icon::UnluckyIcon, interface_config::{InstancesViewMode, InterfaceConfig}, ui::PageType,
 };
 
-pub struct InstancesPage {
+/// The height of a row and of the header of the list
+const ROW_HEIGHT: f32 = 32.;
+/// A longer list scrolls inside of the page
+const LIST_MAX_HEIGHT: f32 = 560.;
+
+/// The instance manager on the Java page
+pub struct InstancesSection {
     instance_table: Entity<TableState<InstanceList>>,
     view_dropdown: Entity<SelectState<NamedDropdown<InstancesViewMode>>>,
 
@@ -20,7 +26,7 @@ pub struct InstancesPage {
     backend_handle: BackendHandle,
 }
 
-impl InstancesPage {
+impl InstancesSection {
     pub fn new(data: &DataEntities, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let instance_table = InstanceList::create_table(data, window, cx);
         let view_dropdown = cx.new(|cx| {
@@ -49,8 +55,8 @@ impl InstancesPage {
     }
 }
 
-impl Page for InstancesPage {
-    fn controls(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+impl InstancesSection {
+    fn render_controls(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let create_instance = Button::new("create_instance")
             .primary()
             .icon(UnluckyIcon::Plus)
@@ -59,45 +65,44 @@ impl Page for InstancesPage {
                 crate::modals::create_instance::open_create_instance(this.metadata.clone(), this.instances.clone(),
                     this.backend_handle.clone(), window, cx);
             }));
-        // wrapping in div makes it not take up the full space of the titlebar
+        // wrapping in div makes it not take up the full space of the header
         let select_view = div()
             .child(Select::new(&self.view_dropdown).title_prefix(format!("{}: ", t::instance::view_mode())));
 
-        h_flex().gap_3().child(create_instance).child(select_view)
-            .child(InstanceTools { list_page: PageType::Instances })
-    }
-
-    fn scrollable(&self, cx: &App) -> bool {
-        match InterfaceConfig::get(cx).instances_view_mode {
-            InstancesViewMode::Cards => true,
-            InstancesViewMode::List => false,
-        }
+        h_flex().flex_wrap().gap_3().child(select_view)
+            .child(InstanceTools { list_page: PageType::Quickplay })
+            .child(create_instance)
     }
 }
 
-impl Render for InstancesPage {
+impl Render for InstancesSection {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        match InterfaceConfig::get(cx).instances_view_mode {
+        let count = self.instance_table.read(cx).delegate().instance_count();
+        let heading = crate::component::section::section_header(
+            UnluckyIcon::Box, t::instance::title(), Some(count), cx.theme(),
+        );
+        let instances = match InterfaceConfig::get(cx).instances_view_mode {
             InstancesViewMode::Cards => {
-                let (hero, cards, count) = self.instance_table.update(cx, |table, cx| {
-                    let delegate = table.delegate();
-                    (delegate.render_hero(cx), delegate.render_cards(cx), delegate.instance_count())
-                });
-                let heading = crate::component::section::section_header(
-                    UnluckyIcon::Box, t::instance::title(), Some(count), cx.theme(),
-                );
-                v_flex()
-                    .size_full()
-                    .p_6()
-                    .gap_6()
-                    .children(hero)
-                    .child(v_flex().gap_3().child(heading).child(cards))
-                    .into_any_element()
+                self.instance_table.update(cx, |table, cx| table.delegate().render_cards(cx))
             },
             InstancesViewMode::List => {
-                DataTable::new(&self.instance_table).bordered(false).into_any_element()
+                // The table only draws the rows that fit, so it needs a height of its own.
+                let height = ((count + 1) as f32 * ROW_HEIGHT + 2.).min(LIST_MAX_HEIGHT);
+                div().w_full().h(px(height)).child(DataTable::new(&self.instance_table)).into_any_element()
             },
-        }
+        };
+
+        v_flex()
+            .w_full()
+            .gap_3()
+            .child(h_flex()
+                .w_full()
+                .flex_wrap()
+                .justify_between()
+                .gap_3()
+                .child(heading)
+                .child(self.render_controls(cx)))
+            .child(instances)
     }
 }
 

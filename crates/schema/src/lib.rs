@@ -25,6 +25,7 @@ pub mod unlucky_client;
 pub mod unlucky_plugins;
 pub mod unlucky_update;
 pub mod quickplay;
+pub mod quilt;
 pub mod resourcepack;
 pub mod server_status;
 pub mod text_component;

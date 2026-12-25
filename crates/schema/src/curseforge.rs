@@ -305,6 +305,8 @@ impl CurseforgeModLoaderType {
             Some(Self::NeoForge)
         } else if id.starts_with("fabric-") {
             Some(Self::Fabric)
+        } else if id.starts_with("quilt-") {
+            Some(Self::Quilt)
         } else {
             None
         }
@@ -316,7 +318,7 @@ impl CurseforgeModLoaderType {
             CurseforgeModLoaderType::Cauldron => None,
             CurseforgeModLoaderType::LiteLoader => None,
             CurseforgeModLoaderType::Fabric => Some(Loader::Fabric),
-            CurseforgeModLoaderType::Quilt => None,
+            CurseforgeModLoaderType::Quilt => Some(Loader::Quilt),
             CurseforgeModLoaderType::NeoForge => Some(Loader::NeoForge),
             CurseforgeModLoaderType::Any => None,
         }

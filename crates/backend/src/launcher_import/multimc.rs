@@ -35,6 +35,8 @@ pub fn try_load_from_multimc(instance_cfg: &Path, mmc_pack: &Path) -> Option<(In
             minecraft_version = Some(component.version.into());
         } else if &*component.uid == "net.fabricmc.fabric-loader" {
             loader = Some(Loader::Fabric);
+        } else if &*component.uid == "org.quiltmc.quilt-loader" {
+            loader = Some(Loader::Quilt);
         } else if &*component.uid == "net.minecraftforge" {
             loader = Some(Loader::Forge);
         } else if &*component.uid == "net.neoforged" {

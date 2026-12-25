@@ -139,12 +139,6 @@ pub(super) fn create_page(window: &mut Window, cx: &mut App) -> SettingPage {
                         widget: SettingItemWidget::Switch(|cfg| cfg.show_sidebar_icons, |cfg, val| cfg.show_sidebar_icons = val),
                         ..Default::default()
                     },
-                    SettingItem {
-                        title: t::settings::appearance::sidebar::show_quickplay_page,
-                        description: t::settings::appearance::sidebar::show_quickplay_page_desc,
-                        widget: SettingItemWidget::Switch(|cfg| cfg.show_quickplay_page, |cfg, val| cfg.show_quickplay_page = val),
-                        ..Default::default()
-                    },
                 ].into(),
                 searched_items: None
             },

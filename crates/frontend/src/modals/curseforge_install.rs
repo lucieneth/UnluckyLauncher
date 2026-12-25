@@ -119,7 +119,7 @@ pub fn open(
         let mut valid_loader = true;
         if project_type == CurseforgeClassId::Mod || project_type == CurseforgeClassId::Modpack {
             valid_loader = instance_loader == Loader::Vanilla
-                || loaders.loaders.contains(instance_loader.as_curseforge_loader());
+                || instance_loader.curseforge_loaders().iter().any(|loader| loaders.loaders.contains(*loader));
         }
         if !valid_loader {
             let error_message = t::instance::content::load::versions::not_found_for_loader(instance_loader.pretty_name(), minecraft_version);
@@ -172,7 +172,7 @@ pub fn open(
                     let mut valid_loader = true;
                     if project_type == CurseforgeClassId::Mod || project_type == CurseforgeClassId::Modpack {
                         valid_loader = instance_loader == Loader::Vanilla
-                            || loaders.loaders.contains(instance_loader.as_curseforge_loader());
+                            || instance_loader.curseforge_loaders().iter().any(|loader| loaders.loaders.contains(*loader));
                     }
                     if valid_loader {
                         return Some(instance.clone());
@@ -645,6 +645,14 @@ impl InstallDialog {
 
             let mod_loader_type = if self.single_loader_set.is_some() {
                 None
+            } else if let Some(loader) = self.target_loader && self.force_target_loader {
+                // The instance may also run the mods of another loader, but files can only be requested for one
+                let available = self.version_matrix.get(selected_minecraft_version.as_str());
+                let loader = loader.curseforge_loaders().iter()
+                    .find(|loader| available.is_some_and(|available| available.loaders.contains(**loader)))
+                    .copied()
+                    .unwrap_or_else(|| loader.as_curseforge_loader());
+                Some(loader as u32)
             } else {
                 Some(CurseforgeModLoaderType::from_name(selected_loader_string.as_str()) as u32)
             };

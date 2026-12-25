@@ -1,14 +1,14 @@
-use std::{path::Path, sync::Arc};
+use std::{cell::Cell, path::Path, rc::Rc, sync::Arc};
 
 use bridge::{
-    handle::BackendHandle, instance::InstanceID, message::{EmbeddedOrRaw, MessageToBackend}, meta::MetadataRequest
+    handle::BackendHandle, instance::InstanceID, message::{EmbeddedOrRaw, MessageToBackend, WorldBackupReason}, meta::MetadataRequest
 };
 use gpui::{prelude::*, *};
 use crate::component::select::{SearchableVec, Select, SelectEvent, SelectState};
 use gpui_component::{
-    ActiveTheme as _, Disableable, Icon, IndexPath, StyledExt, Theme, button::{Button, ButtonVariants}, h_flex, input::{Input, InputEvent, InputState, NumberInput, NumberInputEvent, Textarea, TextareaState}, notification::NotificationType, scroll::ScrollableElement, skeleton::Skeleton, switch::Switch, tooltip::Tooltip, v_flex
+    ActiveTheme as _, Disableable, Icon, IndexPath, StyledExt, Theme, button::{Button, ButtonVariants}, checkbox::Checkbox, h_flex, input::{Input, InputEvent, InputState, NumberInput, NumberInputEvent, Textarea, TextareaState}, notification::NotificationType, scroll::ScrollableElement, skeleton::Skeleton, switch::Switch, tooltip::Tooltip, v_flex
 };
-use schema::{fabric_loader_manifest::FabricLoaderManifest, forge::{ForgeMavenManifest, NeoforgeMavenManifest}, instance::{AUTO_LIBRARY_PATH_GLFW, AUTO_LIBRARY_PATH_OPENAL, InstanceJvmBinaryConfiguration, InstanceJvmFlagsConfiguration, InstanceMemoryConfiguration, InstanceSystemLibrariesConfiguration, InstanceWrapperCommandConfiguration, LwjglLibraryPath, UpdateChannel}, loader::Loader, version_manifest::MinecraftVersionManifest};
+use schema::{fabric_loader_manifest::FabricLoaderManifest, forge::{ForgeMavenManifest, NeoforgeMavenManifest}, instance::{AUTO_LIBRARY_PATH_GLFW, AUTO_LIBRARY_PATH_OPENAL, InstanceJvmBinaryConfiguration, InstanceJvmFlagsConfiguration, InstanceMemoryConfiguration, InstanceSystemLibrariesConfiguration, InstanceWrapperCommandConfiguration, LwjglLibraryPath, UpdateChannel}, loader::Loader, quilt::QuiltLoaderManifest, version_manifest::MinecraftVersionManifest};
 #[cfg(target_os = "linux")]
 use schema::instance::InstanceLinuxWrapperConfiguration;
 use strum::IntoEnumIterator;
@@ -17,7 +17,7 @@ use uuid::Uuid;
 use crate::{
 	component::{named_dropdown::{DropdownName, NamedDropdown, NamedDropdownItem}, path_label::PathLabel, section},
 	entity::{DataEntities, account::{AccountEntries, AccountExt}, instance::InstanceEntry, metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult, FrontendMetadataState, TypelessFrontendMetadataResult}},
-	icon::UnluckyIcon, interface_config::InterfaceConfig, pages::instances_page::VersionList, png_render_cache,
+	icon::UnluckyIcon, interface_config::InterfaceConfig, notifications::notify, pages::{instance::backups_subpage::describe_failure, instances_page::VersionList, syncing_page::open_question}, png_render_cache,
 };
 
 #[derive(PartialEq, Eq)]
@@ -138,7 +138,7 @@ impl InstanceSettingsSubpage {
         cx.subscribe(&new_name_input_state, Self::on_new_name_input).detach();
 
         let version_select_state = cx.new(|cx| SelectState::new(VersionList::default(), None, window, cx).searchable(true));
-        cx.subscribe(&version_select_state, Self::on_minecraft_version_selected).detach();
+        cx.subscribe_in(&version_select_state, window, Self::on_minecraft_version_selected).detach();
 
         let hide_usernames = InterfaceConfig::get(cx).hide_usernames;
 
@@ -374,6 +374,13 @@ impl InstanceSettingsSubpage {
                         .collect()
                 }, window, cx)
             },
+            Loader::Quilt => {
+                self.update_loader_versions_for_loader(MetadataRequest::QuiltLoaderManifest, move |manifest: &QuiltLoaderManifest| {
+                    std::iter::once(latest_str)
+                        .chain(manifest.0.iter().map(|s| s.version.as_str()))
+                        .collect()
+                }, window, cx)
+            },
             Loader::Forge => {
                 self.update_loader_versions_for_loader(MetadataRequest::ForgeMavenManifest, move |manifest: &ForgeMavenManifest| {
                     std::iter::once(latest_str)
@@ -479,9 +486,10 @@ impl InstanceSettingsSubpage {
 
     pub fn on_minecraft_version_selected(
         &mut self,
-        _state: Entity<SelectState<VersionList>>,
+        state: &Entity<SelectState<VersionList>>,
         event: &SelectEvent<VersionList>,
-        _cx: &mut Context<Self>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
     ) {
         let SelectEvent::Confirm(value) = event;
 
@@ -489,10 +497,79 @@ impl InstanceSettingsSubpage {
             return;
         };
 
-        self.backend_handle.send(MessageToBackend::SetInstanceMinecraftVersion {
-            id: self.instance_id,
-            version: value.as_str().into(),
-        });
+        let current = SharedString::new_static(self.instance.read(cx).configuration.minecraft_version.as_str());
+        if *value == current {
+            return;
+        }
+        // The versions are listed newest first
+        let is_older = match FrontendMetadata::request(&self.data.metadata, MetadataRequest::MinecraftVersionManifest, cx).read(cx).result() {
+            FrontendMetadataResult::Loaded(manifest) => Self::is_older_version(manifest, value, &current),
+            _ => false,
+        };
+        // Shows the old version until the change was accepted
+        state.update(cx, |select, cx| select.set_selected_value(&current, window, cx));
+        self.confirm_version_change(value.clone(), current, is_older, window, cx);
+    }
+
+    fn is_older_version(manifest: &MinecraftVersionManifest, version: &str, than: &str) -> bool {
+        let position = |id: &str| manifest.versions.iter().position(|version| version.id.as_str() == id);
+        position(version) > position(than)
+    }
+
+    fn confirm_version_change(&mut self, version: SharedString, current: SharedString, is_older: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let page = cx.entity();
+        let back_up = Rc::new(Cell::new(true));
+        let has_mods = self.instance.read(cx).configuration.loader != Loader::Vanilla;
+        open_question(
+            t::instance::change_version::title(&version).into(), t::instance::change_version::accept().into(), is_older, || true,
+            {
+                let back_up = back_up.clone();
+                move |_, cx| {
+                    let theme = cx.theme();
+                    let worlds = if is_older { t::instance::change_version::older(&current) } else { t::instance::change_version::newer(&current) };
+                    v_flex().gap_3().text_sm()
+                        .child(div().when(is_older, |this| this.text_color(theme.warning)).child(worlds))
+                        .when(has_mods, |this| this.child(t::instance::change_version::mods(&current)))
+                        .child(Checkbox::new("back-up").label(t::instance::change_version::back_up()).checked(back_up.get()).on_click({
+                            let back_up = back_up.clone();
+                            move |checked, window, _| {
+                                back_up.set(*checked);
+                                window.refresh();
+                            }
+                        }))
+                        .into_any_element()
+                }
+            },
+            move |window, cx| page.update(cx, |page, cx| page.change_version(version.clone(), back_up.get(), window, cx)),
+            window, cx,
+        );
+    }
+
+    /// The version stays as it is if the worlds couldn't be backed up
+    fn change_version(&mut self, version: SharedString, back_up: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let id = self.instance_id;
+        let backend_handle = self.backend_handle.clone();
+        cx.spawn_in(window, async move |page, cx| {
+            if back_up {
+                let (channel, receive) = tokio::sync::oneshot::channel();
+                backend_handle.send(MessageToBackend::CreateWorldBackups { id, world: None, reason: WorldBackupReason::BeforeVersionChange, channel });
+                let failure = match receive.await {
+                    Ok(Ok(_)) => None,
+                    Ok(Err(failure)) => Some(describe_failure(Some(failure))),
+                    Err(_) => Some(describe_failure(None)),
+                };
+                if let Some(failure) = failure {
+                    _ = cx.update(|window, cx| notify(window, NotificationType::Error, t::instance::change_version::not_changed(&failure), cx));
+                    return;
+                }
+            }
+            // Sent even if the page was closed during the backup, the change was accepted already
+            backend_handle.send(MessageToBackend::SetInstanceMinecraftVersion { id, version: version.as_str().into() });
+            _ = cx.update(|window, cx| notify(window, NotificationType::Success, t::instance::change_version::changed(&version), cx));
+            _ = page.update_in(cx, |page, window, cx| {
+                page.version_select_state.update(cx, |select, cx| select.set_selected_value(&version, window, cx));
+            });
+        }).detach();
     }
 
     pub fn on_account_selected(
@@ -886,6 +963,7 @@ impl InstanceSettingsSubpage {
             Loader::Fabric => Some(t::modrinth::category::fabric()),
             Loader::Forge => Some(t::modrinth::category::forge()),
             Loader::NeoForge => Some(t::modrinth::category::neoforge()),
+            Loader::Quilt => Some(t::modrinth::category::quilt()),
             Loader::Vanilla => None,
         };
         let loader_version = loader_name.map(|name| {
@@ -1226,6 +1304,12 @@ impl InstanceSettingsSubpage {
             }
         });
 
+        let port = Button::new("port").label(t::instance::port::action()).icon(UnluckyIcon::Copy).on_click({
+            let instance = self.instance.clone();
+            let data = self.data.clone();
+            move |_: &ClickEvent, window, cx| crate::modals::port_instance::open_port_instance(&instance, &data, window, cx)
+        });
+
         let share = Button::new("share").label(t::share::action()).icon(UnluckyIcon::Link).on_click({
             let instance = self.instance.clone();
             let backend_handle = self.backend_handle.clone();
@@ -1253,6 +1337,7 @@ impl InstanceSettingsSubpage {
                 .child(div().w_full().text_sm().text_color(theme.muted_foreground).child(self.instance_root_label.clone())))
             .child(setting_row(t::instance::settings_page::shortcut(), Some(t::instance::settings_page::shortcut_desc()), shortcut, theme))
             .child(setting_row(t::instance::settings_page::duplicate(), Some(t::instance::settings_page::duplicate_desc()), duplicate, theme))
+            .child(setting_row(t::instance::port::title(), Some(t::instance::port::row_desc()), port, theme))
             .child(setting_row(t::share::title(), Some(t::share::description()), share, theme))
             .child(setting_row(t::instance::settings_page::export(), Some(t::instance::settings_page::export_desc()), export, theme))
     }

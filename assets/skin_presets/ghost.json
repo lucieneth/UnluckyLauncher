@@ -1,0 +1,21 @@
+{
+ "name": "Ghost",
+ "layers": [
+  {
+   "edit": {
+    "filter": {
+     "filter": "greyscale",
+     "amount": 1.0
+    }
+   }
+  },
+  {
+   "edit": {
+    "filter": {
+     "filter": "lighten",
+     "amount": 0.55
+    }
+   }
+  }
+ ]
+}

@@ -14,7 +14,7 @@ use ustr::Ustr;
 use crate::{
     component::error_alert::ErrorAlert, entity::{
         DataEntities, instance::ContentStates, metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult}
-    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::store_page::{ProjectCard, StoreKind, card_rows, category_badges, loader_badges, loading_card}, format_downloads
+    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::store_page::{searched_loaders, ProjectCard, StoreKind, card_rows, category_badges, loader_badges, loading_card}, format_downloads
 };
 
 pub struct CurseforgeSearchPage {
@@ -280,7 +280,7 @@ impl CurseforgeSearchPage {
 
         let mod_loader_types = if !self.filter_loaders.is_empty() && self.kind.has_loaders() {
             let mut string = "[\"".to_string();
-            for (i, loader) in self.filter_loaders.iter().enumerate() {
+            for (i, loader) in searched_loaders(self.kind, self.filter_loaders).iter().enumerate() {
                 if i > 0 {
                     string.push_str("\",\"");
                 }

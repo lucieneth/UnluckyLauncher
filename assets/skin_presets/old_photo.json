@@ -1,0 +1,13 @@
+{
+ "name": "Old photo",
+ "layers": [
+  {
+   "edit": {
+    "filter": {
+     "filter": "sepia",
+     "amount": 0.85
+    }
+   }
+  }
+ ]
+}

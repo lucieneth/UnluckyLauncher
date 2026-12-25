@@ -1,0 +1,39 @@
+{
+ "name": "Pumpkin head",
+ "layers": [
+  {
+   "edit": {
+    "stamp": {
+     "x": 0,
+     "y": 0,
+     "colors": {
+      "o": "#e07b1a",
+      "d": "#b85c10",
+      "l": "#f0933a",
+      "s": "#4c7a2a",
+      "b": "#3a1c05",
+      ".": "#00000000"
+     },
+     "rows": [
+      "        dooodooodooodooo                ................        ",
+      "        dooodooodooodooo                ................        ",
+      "        dooodooodooodooo                ................        ",
+      "        doossooodooodooo                ................        ",
+      "        doossooodooodooo                ................        ",
+      "        dooodooodooodooo                ................        ",
+      "        dooodooodooodooo                ................        ",
+      "        dooodooodooodooo                ................        ",
+      "dolodolodolodolodolodolodolodolo................................",
+      "dolodolodbbodbbodolodolodolodolo................................",
+      "dolodolodbbodbbodolodolodolodolo................................",
+      "dolodolodolbbolodolodolodolodolo................................",
+      "dolodolodolodolodolodolodolodolo................................",
+      "dolodolobobodblbdolodolodolodolo................................",
+      "dooodooobbbbbbbbdooodooodooodooo................................",
+      "dooodooodbobbobodooodooodooodooo................................"
+     ]
+    }
+   }
+  }
+ ]
+}

@@ -33,7 +33,7 @@ use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
 
 use crate::{
     BackendState, metadata::{
-        items::{CurseforgeFingerprintMetadataItem, FabricLoaderManifestMetadataItem, ForgeInstallerMavenMetadataItem, ModrinthProjectsMetadataItem, ModrinthVersionsFromHashesMetadataItem, NeoforgeInstallerMavenMetadataItem}, manager::MetaLoadError,
+        items::{CurseforgeFingerprintMetadataItem, FabricLoaderManifestMetadataItem, QuiltLoaderManifestMetadataItem, ForgeInstallerMavenMetadataItem, ModrinthProjectsMetadataItem, ModrinthVersionsFromHashesMetadataItem, NeoforgeInstallerMavenMetadataItem}, manager::MetaLoadError,
     },
 };
 
@@ -104,6 +104,8 @@ impl ExportInstanceData {
         let version = match loader {
             Loader::Fabric => backend.meta.fetch(FabricLoaderManifestMetadataItem).await.ok()
                 .and_then(|manifest| self.configuration.determine_fabric_loader_version(&manifest)),
+            Loader::Quilt => backend.meta.fetch(QuiltLoaderManifestMetadataItem).await.ok()
+                .and_then(|manifest| self.configuration.determine_quilt_loader_version(&manifest)),
             Loader::Forge => backend.meta.fetch(ForgeInstallerMavenMetadataItem).await.ok()
                 .and_then(|manifest| self.configuration.determine_forge_loader_version(&manifest)),
             Loader::NeoForge => backend.meta.fetch(NeoforgeInstallerMavenMetadataItem).await.ok()
@@ -741,6 +743,7 @@ pub(crate) fn build_modrinth_index(
     if let Some(loader_version) = loader_version {
         match config.loader {
             Loader::Fabric => { dependencies.insert("fabric-loader".into(), loader_version.as_str().into()); },
+            Loader::Quilt => { dependencies.insert("quilt-loader".into(), loader_version.as_str().into()); },
             Loader::Forge => { dependencies.insert("forge".into(), loader_version.as_str().into()); },
             Loader::NeoForge => { dependencies.insert("neoforge".into(), loader_version.as_str().into()); },
             _ => {}
@@ -807,6 +810,7 @@ fn build_curseforge_manifest(
     if let Some(loader_version) = loader_version {
         let loader_id = match config.loader {
             Loader::Fabric => format!("fabric-{}", loader_version),
+            Loader::Quilt => format!("quilt-{}", loader_version),
             Loader::Forge => format!("forge-{}", loader_version),
             Loader::NeoForge => {
                 if config.minecraft_version.as_str() == "1.20.1" {

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use ustr::Ustr;
 use uuid::Uuid;
 
-use crate::{curseforge::CurseforgeReleaseType, fabric_loader_manifest::FabricLoaderManifest, forge::{ForgeMavenManifest, NeoforgeMavenManifest, VersionFragment}, loader::Loader, modrinth::ModrinthVersionType};
+use crate::{curseforge::CurseforgeReleaseType, fabric_loader_manifest::FabricLoaderManifest, forge::{ForgeMavenManifest, NeoforgeMavenManifest, VersionFragment}, loader::Loader, modrinth::ModrinthVersionType, quilt::QuiltLoaderManifest};
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct InstanceConfiguration {
@@ -33,6 +33,9 @@ pub struct InstanceConfiguration {
     pub instance_fallback_icon: Option<Ustr>,
     #[serde(default, deserialize_with = "crate::try_deserialize")]
     pub disable_file_syncing: bool,
+    /// Back up the worlds that changed each time before the game starts
+    #[serde(default, deserialize_with = "crate::try_deserialize")]
+    pub back_up_worlds: bool,
     #[serde(default, deserialize_with = "crate::try_deserialize")]
     pub show_shader_tab: bool,
     #[serde(default, deserialize_with = "crate::try_deserialize")]
@@ -60,6 +63,7 @@ impl InstanceConfiguration {
             system_libraries: None,
             instance_fallback_icon: None,
             disable_file_syncing: false,
+            back_up_worlds: false,
             show_shader_tab: false,
             sandbox: false,  // todo: for now, off by default. In the future, turn this on by default
             is_modpack: false,
@@ -89,6 +93,10 @@ impl InstanceConfiguration {
             latest_loader_version = manifest.0.first();
         }
         Some(latest_loader_version?.version)
+    }
+
+    pub fn determine_quilt_loader_version(&self, manifest: &QuiltLoaderManifest) -> Option<Ustr> {
+        self.preferred_loader_version.or_else(|| manifest.latest())
     }
 
     pub fn determine_neoforge_loader_version(&self, manifest: &NeoforgeMavenManifest) -> Option<Ustr> {

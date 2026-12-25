@@ -250,7 +250,7 @@ pub fn open(
     sha1.copy_from_slice(&summary.content_summary.hash);
     let installed_sha1: Arc<str> = hex::encode(sha1).into();
 
-    let modrinth_loaders = summary.content_summary.extra.modrinth_loaders(loader.as_modrinth_loader());
+    let modrinth_loaders = summary.content_summary.extra.modrinth_loaders(loader);
     let curseforge_loader = summary.content_summary.extra.curseforge_loader();
 
     let content_name: SharedString = summary.content_summary.name.clone()

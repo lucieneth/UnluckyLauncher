@@ -237,7 +237,7 @@ impl BodyPartDef {
                 ],
                 normal: V3::new(-1.0, 0.0, 0.0),
                 allow_transparency,
-            }.flip_uv_horz(flip_z),
+            }.flip_uv_horz(flip_z || flip_x),
             // Left face (+X, player's left) – texture at (tx+d+w, ty+d) size d×h
             Quad {
                 verts: [
@@ -254,7 +254,7 @@ impl BodyPartDef {
                 ],
                 normal: V3::new(1.0, 0.0, 0.0),
                 allow_transparency,
-            }.flip_uv_horz(flip_z),
+            }.flip_uv_horz(flip_z || flip_x),
             // Top face (+Y) – texture at (tx+d, ty) size w×d
             Quad {
                 verts: [

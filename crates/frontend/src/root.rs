@@ -510,6 +510,11 @@ pub fn switch_page(
     });
 }
 
+pub fn open_storage(window: &mut Window, cx: &mut App) {
+    let ui = cx.global::<LauncherRootGlobal>().root.read(cx).ui.clone();
+    ui.update(cx, |ui, cx| ui.title_menu.open_storage(window, cx));
+}
+
 pub fn open_settings(window: &mut Window, cx: &mut App) {
     let ui = cx.global::<LauncherRootGlobal>().root.read(cx).ui.clone();
     ui.update(cx, |ui, cx| ui.title_menu.open_settings(window, cx));

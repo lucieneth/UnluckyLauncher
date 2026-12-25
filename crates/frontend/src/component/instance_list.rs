@@ -11,7 +11,7 @@ use super::fluid_menu::{Align, FluidPopover, MenuRow, Placement, menu_rows};
 use crate::{
     component::{clipped_element::AnimatedClippedElement, reorderable::{Reorderable, ReorderableDragInfo, ReorderableState, SimpleDragPreview}, responsive_grid::ResponsiveGrid}, entity::{
         DataEntities, instance::{InstanceAddedEvent, InstanceEntry, InstanceModifiedEvent, InstanceRemovedEvent}
-    }, icon::UnluckyIcon, interface_config::InterfaceConfig, png_render_cache, root, ui
+    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::quickplay::render_compact_launch_progress, png_render_cache, root, ui
 };
 
 pub struct InstanceList {
@@ -104,7 +104,12 @@ impl InstanceList {
 
     /// The page that an instance opened from here goes back to
     fn list_page(&self) -> ui::PageType {
-        if self.modpacks_only { ui::PageType::Modpacks } else { ui::PageType::Instances }
+        if self.modpacks_only { ui::PageType::Modpacks } else { ui::PageType::Quickplay }
+    }
+
+    /// The items are only replaced when an instance is modified, which leaves out its launch and playtime
+    fn current(&self, item: &InstanceEntry, cx: &App) -> InstanceEntry {
+        self.data.instances.read(cx).entries.get(&item.id).map_or_else(|| item.clone(), |entry| entry.read(cx).clone())
     }
 
     pub fn render_cards(&self, cx: &mut App) -> AnyElement {
@@ -339,6 +344,7 @@ impl InstanceList {
     }
 
     fn render_card(&self, item: &InstanceEntry, cx: &mut App) -> AnyElement {
+        let item = &self.current(item, cx);
         let index = item.id.index;
         let loader_and_version = format!(
             "{} {}",
@@ -348,7 +354,10 @@ impl InstanceList {
 
         let icon = render_instance_icon(item, 28, cx);
 
-        let play_button = render_play_button(item, index, self.data.clone());
+        let play_button = match &item.launch {
+            Some(launch) => render_compact_launch_progress(launch, item.id).flex_1().into_any_element(),
+            None => render_play_button(item, index, self.data.clone()).flex_1().small().into_any_element(),
+        };
 
         let menu = {
             let instance = item.clone();
@@ -410,7 +419,7 @@ impl InstanceList {
                         .child(playtime)))
                 .child(h_flex()
                     .gap_2()
-                    .child(play_button.flex_1().small())
+                    .child(play_button)
                     .child(Button::new(("view", index)).flex_1().small().outline().label(t::instance::view()).on_click({
                         let name = item.name.clone();
                         let list_page = self.list_page();
@@ -523,13 +532,17 @@ impl TableDelegate for InstanceList {
         }
     }
 
-    fn render_td(&mut self, row_ix: usize, col_ix: usize, _window: &mut Window, _cx: &mut Context<TableState<Self>>) -> impl IntoElement {
+    fn render_td(&mut self, row_ix: usize, col_ix: usize, _window: &mut Window, cx: &mut Context<TableState<Self>>) -> impl IntoElement {
         let item = &self.items[row_ix];
         if let Some(col) = self.columns.get(col_ix) {
             match col.key.as_ref() {
                 "name" => item.name.clone().into_any_element(),
                 "version" => item.configuration.minecraft_version.as_str().into_any_element(),
                 "controls" => {
+                    let item = &self.current(item, cx);
+                    if let Some(launch) = &item.launch {
+                        return render_compact_launch_progress(launch, item.id).size_full().into_any_element();
+                    }
                     let play_button = render_play_button(item, row_ix, self.data.clone());
 
                     h_flex()
@@ -541,7 +554,7 @@ impl TableDelegate for InstanceList {
                             let name = item.name.clone();
                             move |_, window, cx| {
                                 root::switch_page(ui::PageType::InstancePage { name: name.clone() },
-                                    &[ui::PageType::Instances], window, cx);
+                                    &[ui::PageType::Quickplay], window, cx);
                             }
                         }))
                         .into_any_element()

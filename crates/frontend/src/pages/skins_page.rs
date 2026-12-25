@@ -546,6 +546,13 @@ impl Render for SkinsPage {
                         })
                     }))
                 .child(add_menu)
+                .child(Button::new("skin-editor")
+                    .label(t::skin_editor::title())
+                    .icon(UnluckyIcon::Brush)
+                    .outline()
+                    .small()
+                    .compact()
+                    .on_click(|_, window, cx| crate::root::switch_page(crate::ui::PageType::SkinEditor, &[crate::ui::PageType::Skins], window, cx)))
                 .child(Button::new("open-folder")
                     .label(t::skins::open_folder())
                     .icon(UnluckyIcon::FolderOpen)
@@ -706,7 +713,12 @@ impl Render for SkinsPage {
                 .border_1()
                 .border_color(border)
                 .child(div().text_sm().child(controls))
-                .child(self.player_model_widget.clone()))
+                .child(div().flex_1().min_h_0().child(self.player_model_widget.clone()))
+                .child(Button::new("edit-skin").w_full().icon(UnluckyIcon::Brush).label(t::skin_editor::edit())
+                    .on_click(cx.listener(|page, _, window, cx| {
+                        let variant = page.player_model_widget.read(cx).get_variant();
+                        crate::pages::skin_editor_page::edit_skin(page.selected_skin.clone(), variant, window, cx);
+                    }))))
             // 440px fits four capes and 316px fits two skins, both with room for the scrollbar
             .when_some(cape_column, |row, capes| {
                 row.child(div().flex_grow_0().flex_shrink(1.).flex_basis(px(440.)).min_w(px(224.)).h_full()

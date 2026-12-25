@@ -16,7 +16,7 @@ use strum::IntoEnumIterator;
 use crate::{
     component::error_alert::ErrorAlert, entity::{
         DataEntities, instance::ContentStates, metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult}
-    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::store_page::{ProjectCard, StoreKind, card_rows, category_badges, loader_badges, loading_card}, ui, format_downloads
+    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::store_page::{searched_loaders, ProjectCard, StoreKind, card_rows, category_badges, loader_badges, loading_card}, ui, format_downloads
 };
 
 pub struct ModrinthSearchPage {
@@ -306,7 +306,7 @@ impl ModrinthSearchPage {
             facets.push_str(",[");
 
             let mut first = true;
-            for loader in self.filter_loaders {
+            for loader in searched_loaders(self.kind, self.filter_loaders) {
                 if first {
                     first = false;
                 } else {

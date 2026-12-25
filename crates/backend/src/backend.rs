@@ -847,6 +847,7 @@ impl BackendState {
 
     pub async fn prelaunch(self: &Arc<Self>, id: InstanceID, modal_action: &ModalAction) {
         self.back_up_and_sync_instance(id).await;
+        self.back_up_worlds_before_playing(id).await;
         self.prelaunch_setup_mods(id, modal_action).await
     }
 
@@ -1608,8 +1609,9 @@ impl BackendState {
             }
 
             let new_instance_dir = self.directories.instances_dir.join(name);
-            if let Err(err) = std::fs::rename(&instance.root_path, new_instance_dir) {
-                self.send.send_error(format!("Unable to rename instance folder: {}", err));
+            match std::fs::rename(&instance.root_path, &new_instance_dir) {
+                Ok(()) => self.rename_world_backups(&instance.root_path, &new_instance_dir),
+                Err(err) => self.send.send_error(format!("Unable to rename instance folder: {}", err)),
             }
         }
     }
@@ -1906,6 +1908,10 @@ fn is_long_running(message: &MessageToBackend) -> bool {
             | MessageToBackend::HostingUpload { .. }
             | MessageToBackend::HostingDownload { .. }
             | MessageToBackend::HostingAddPlugin { .. }
+            | MessageToBackend::GetWorldBackups { .. }
+            | MessageToBackend::CreateWorldBackups { .. }
+            | MessageToBackend::RestoreWorldBackup { .. }
+            | MessageToBackend::DeleteWorldBackup { .. }
             | MessageToBackend::GetSyncBackups { .. }
             | MessageToBackend::CreateSyncBackup { .. }
             | MessageToBackend::RestoreSyncBackup { .. }

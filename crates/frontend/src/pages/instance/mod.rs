@@ -1,3 +1,4 @@
+pub mod backups_subpage;
 pub mod content_subpage;
 pub mod instance_page;
 pub mod logs_subpage;

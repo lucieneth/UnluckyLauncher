@@ -204,7 +204,7 @@ fn software_of(loader: Loader) -> Option<Software> {
         Loader::Fabric => Some(Software::Fabric),
         Loader::NeoForge => Some(Software::Neoforge),
         Loader::Forge => Some(Software::Forge),
-        Loader::Vanilla => None,
+        Loader::Quilt | Loader::Vanilla => None,
     }
 }
 

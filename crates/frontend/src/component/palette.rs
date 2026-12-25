@@ -17,6 +17,7 @@ const VISIBLE_ROWS: usize = 8;
 enum Command {
     Page(PageType),
     Settings,
+    Storage,
     NewInstance,
     OpenInstance(SharedString),
     Launch(InstanceID, SharedString),
@@ -93,18 +94,19 @@ impl Palette {
         }
 
         let pages = [
-            (UnluckyIcon::Rocket, t::quickplay::title(), PageType::Quickplay),
-            (UnluckyIcon::Box, t::java::title(), PageType::Instances),
+            (UnluckyIcon::Box, t::java::title(), PageType::Quickplay),
             (UnluckyIcon::Mountain, t::bedrock::title(), PageType::Bedrock),
+            (UnluckyIcon::Swords, t::spinoffs::title(), PageType::SpinOffs),
             (UnluckyIcon::Shirt, t::skins::title(), PageType::Skins),
             (UnluckyIcon::Archive, t::sidebar::modded(), PageType::Modpacks),
             (UnluckyIcon::Download, t::import::label(), PageType::Import),
             (UnluckyIcon::RefreshCcw, t::instance::sync::label(), PageType::Syncing),
+            (UnluckyIcon::Brush, t::skin_editor::title(), PageType::SkinEditor),
         ];
         let stores = StoreGroup::ALL.into_iter().flat_map(StoreGroup::kinds)
             .map(|kind| (kind.icon(), kind.title(), PageType::Store { kind, installing_for: None }));
         for (icon, label, page) in pages.into_iter().chain(stores) {
-            if page == PageType::Bedrock && !cfg!(windows) {
+            if matches!(page, PageType::Bedrock | PageType::SpinOffs) && !cfg!(windows) {
                 continue;
             }
             items.push(Item { icon, label: label.into(), hint: t::palette::kind::page().into(), command: Command::Page(page) });
@@ -114,6 +116,12 @@ impl Palette {
             label: t::settings::title().into(),
             hint: t::palette::kind::page().into(),
             command: Command::Settings,
+        });
+        items.push(Item {
+            icon: UnluckyIcon::HardDrive,
+            label: t::storage::title().into(),
+            hint: t::palette::kind::page().into(),
+            command: Command::Storage,
         });
         items.push(Item {
             icon: UnluckyIcon::Plus,
@@ -165,12 +173,14 @@ impl Palette {
         let data = self.data.clone();
         match item.command {
             // Importing is reached from the list of instances, so that is where it leads back to
-            Command::Page(page @ PageType::Import) => root::switch_page(page, &[PageType::Instances], window, cx),
+            Command::Page(page @ PageType::Import) => root::switch_page(page, &[PageType::Quickplay], window, cx),
+            Command::Page(page @ PageType::SkinEditor) => root::switch_page(page, &[PageType::Skins], window, cx),
             Command::Page(page) => root::switch_page(page, &[], window, cx),
             Command::Settings => root::open_settings(window, cx),
+            Command::Storage => root::open_storage(window, cx),
             Command::NewInstance => crate::modals::create_instance::open_create_instance(
                 data.metadata.clone(), data.instances.clone(), data.backend_handle.clone(), window, cx),
-            Command::OpenInstance(name) => root::switch_page(PageType::InstancePage { name }, &[PageType::Instances], window, cx),
+            Command::OpenInstance(name) => root::switch_page(PageType::InstancePage { name }, &[PageType::Quickplay], window, cx),
             Command::Launch(id, name) => root::start_instance(id, name, None, &data, window, cx),
         }
     }

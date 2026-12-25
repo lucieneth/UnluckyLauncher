@@ -22,7 +22,15 @@ const SORT_OPTIONS: [(ModrinthSearchIndex, CurseforgeSortField); 3] = [
 
 /// As tall as the large search field between them
 
-const LOADERS: [Loader; 3] = [Loader::Fabric, Loader::Forge, Loader::NeoForge];
+const LOADERS: [Loader; 4] = [Loader::Fabric, Loader::Forge, Loader::NeoForge, Loader::Quilt];
+
+/// The loaders to search for: a mod can be for another loader that the selected one also runs, a modpack can't
+pub(crate) fn searched_loaders(kind: StoreKind, selected: EnumSet<Loader>) -> EnumSet<Loader> {
+    if kind != StoreKind::Mod {
+        return selected;
+    }
+    LOADERS.into_iter().filter(|other| selected.iter().any(|loader| loader.runs_mods_for(*other))).collect()
+}
 
 /// How a provider narrows its results down to a category
 #[derive(Clone, Copy)]

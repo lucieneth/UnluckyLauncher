@@ -16,6 +16,7 @@ pub struct PlayerModelWidget {
     animating_pitch: bool,
     animating_animation: bool,
     variant: SkinVariant,
+    hide_variants: bool,
     last_drag: Option<Point<Pixels>>,
     last_render: Instant,
 }
@@ -48,9 +49,16 @@ impl PlayerModelWidget {
             animating_pitch: false,
             animating_animation: false,
             variant,
+            hide_variants: false,
             last_drag: None,
             last_render: Instant::now(),
         }
+    }
+
+    /// For when the skin only fits one of the two models
+    pub fn without_variants(mut self) -> Self {
+        self.hide_variants = true;
+        self
     }
 
     pub fn set_skin(&mut self, cx: &mut App, skin: UniqueBytes, variant: SkinVariant) {
@@ -244,7 +252,7 @@ impl Render for PlayerModelWidget {
                 }))
             )
             .child(v_flex().p_4().w_full()
-                .child(h_flex()
+                .when(!self.hide_variants, |this| this.child(h_flex()
                     .w_full()
                     .gap_2()
                     .pb_2()
@@ -267,7 +275,7 @@ impl Render for PlayerModelWidget {
                             this.player_model_state.update(cx, |state, _| {
                                 state.variant = SkinVariant::Slim;
                             });
-                        }))))
+                        })))))
                 .child(v_flex()
                     .child(h_flex().w_full().justify_between().text_sm()
                         .child(t::skins::player_model::yaw(yaw as i32))

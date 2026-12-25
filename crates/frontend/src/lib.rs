@@ -36,8 +36,10 @@ pub mod processor;
 pub mod root;
 pub mod root_move;
 pub mod settings;
+pub mod skin_edit;
 pub mod skin_renderer;
 pub mod skin_thumbnail_cache;
+pub mod spinoffs;
 pub mod ui;
 
 #[derive(rust_embed::RustEmbed)]

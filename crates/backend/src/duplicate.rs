@@ -61,7 +61,7 @@ fn copy_file(from: &Path, to: &Path, buf: &mut [u8], check_cancel: &dyn Fn() -> 
     Ok(total)
 }
 
-fn duplicate_with_content_library(
+pub(crate) fn duplicate_with_content_library(
     from: &Path,
     to: &Path,
     content_library_dir: &Path,

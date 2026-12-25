@@ -23,7 +23,7 @@ use sha1::{Digest, Sha1};
 use ustr::Ustr;
 
 use crate::{
-    account::MinecraftLoginInfo, directories::LauncherDirectories, launch_wrapper, metadata::{items::{AssetsIndexMetadataItem, FabricLaunchMetadataItem, FabricLoaderManifestMetadataItem, ForgeInstallerMavenMetadataItem, MinecraftVersionManifestMetadataItem, MinecraftVersionMetadataItem, MojangJavaRuntimeComponentMetadataItem, MojangJavaRuntimesMetadataItem, NeoforgeInstallerMavenMetadataItem}, manager::{
+    account::MinecraftLoginInfo, directories::LauncherDirectories, launch_wrapper, metadata::{items::{AssetsIndexMetadataItem, FabricLaunchMetadataItem, FabricLoaderManifestMetadataItem, ForgeInstallerMavenMetadataItem, MinecraftVersionManifestMetadataItem, MinecraftVersionMetadataItem, MojangJavaRuntimeComponentMetadataItem, MojangJavaRuntimesMetadataItem, NeoforgeInstallerMavenMetadataItem, MavenSha1MetadataItem, QuiltLoaderManifestMetadataItem, QuiltProfileMetadataItem}, manager::{
         MetaLoadError, MetadataManager,
     }}
 };
@@ -404,6 +404,87 @@ impl Launcher {
                 }
 
                 version.main_class = fabric_launch.launcher_meta.main_class.client;
+
+                Ok((Arc::new(version), AddVanillaJar::Yes))
+            },
+            Loader::Quilt => {
+                launch_tracker.add_total(3);
+
+                let quilt_profile = async {
+                    let loader_version = if let Some(preferred_version) = instance_info.preferred_loader_version {
+                        preferred_version
+                    } else {
+                        let manifest = self.meta.fetch(QuiltLoaderManifestMetadataItem).await?;
+                        manifest.latest().ok_or(LaunchError::CantFindLoader {
+                            loader: Loader::Quilt,
+                            minecraft: instance_info.minecraft_version.as_str()
+                        })?
+                    };
+
+                    let profile = self.meta.fetch(QuiltProfileMetadataItem {
+                        minecraft_version: instance_info.minecraft_version,
+                        loader_version,
+                    }).await?;
+
+                    // The profile has no checksums, but the Maven repositories publish one for every file
+                    launch_tracker.add_total(profile.libraries.len());
+                    let libraries = futures::future::try_join_all(profile.libraries.iter().map(|library| async {
+                        let artifact_path = MavenCoordinate::create(&library.name).artifact_path();
+                        let url = Ustr::from(&format!("{}/{artifact_path}", library.url.trim_end_matches('/')));
+                        let sha1 = self.meta.fetch(MavenSha1MetadataItem { file_url: url }).await?;
+                        launch_tracker.add_count(1);
+                        Ok::<_, LaunchError>(GameLibrary {
+                            downloads: GameLibraryDownloads {
+                                artifact: Some(GameLibraryArtifact {
+                                    url,
+                                    path: artifact_path.into(),
+                                    sha1: Some(*sha1),
+                                    size: None,
+                                }),
+                                classifiers: None,
+                            },
+                            name: library.name,
+                            rules: None,
+                            natives: None,
+                            extract: None,
+                        })
+                    })).await?;
+
+                    launch_tracker.add_count(1);
+
+                    Ok::<_, LaunchError>((profile, libraries))
+                };
+
+                let version_future = async {
+                    let versions = self.meta.fetch(MinecraftVersionManifestMetadataItem).await?;
+
+                    launch_tracker.add_count(1);
+
+                    let Some(version) = versions.versions.iter().find(|v| v.id == instance_info.minecraft_version) else {
+                        return Err(LaunchError::CantFindVersion(instance_info.minecraft_version.as_str()));
+                    };
+
+                    let version = self.meta.fetch(MinecraftVersionMetadataItem(version)).await?;
+
+                    launch_tracker.add_count(1);
+
+                    Ok(version)
+                };
+
+                let (version, (profile, libraries)) = futures::future::try_join(version_future, quilt_profile).await?;
+
+                let mut version: MinecraftVersion = (*version).clone();
+                version.libraries.extend(libraries);
+                version.main_class = profile.main_class;
+
+                if let Some(added) = &profile.arguments {
+                    if let Some(arguments) = &mut version.arguments {
+                        arguments.game = arguments.game.iter().chain(added.game.iter()).cloned().collect();
+                        arguments.jvm = arguments.jvm.iter().chain(added.jvm.iter()).cloned().collect();
+                    } else {
+                        version.arguments = Some(added.clone());
+                    }
+                }
 
                 Ok((Arc::new(version), AddVanillaJar::Yes))
             },

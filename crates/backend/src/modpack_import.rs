@@ -8,10 +8,10 @@ use enum_map::EnumMap;
 use image::{ImageFormat, imageops::FilterType};
 use indexmap::IndexMap;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
-use schema::{content::ContentSource, curseforge::CurseforgeModpackMinecraft, instance::InstanceConfiguration, loader::Loader, modrinth::ModrinthProjectRequest, unique_bytes::UniqueBytes};
+use schema::{content::{ContentInstallReason, ContentSource}, curseforge::CurseforgeModpackMinecraft, instance::InstanceConfiguration, loader::Loader, modrinth::ModrinthProjectRequest, unique_bytes::UniqueBytes};
 use ustr::Ustr;
 
-use crate::{BackendState, install_content::InstallFromContentLibrary, instance::InstanceContentDirectories, metadata::items::{CurseforgeProjectItem, ForgeInstallerMavenMetadataItem, ModrinthProjectMetadataItem}};
+use crate::{BackendState, content_record::{InstalledFile, version_id_from_url}, install_content::InstallFromContentLibrary, instance::InstanceContentDirectories, metadata::items::{CurseforgeProjectItem, ForgeInstallerMavenMetadataItem, ModrinthProjectMetadataItem}};
 
 const ICON_SIZE: u32 = 128;
 const MAX_ICON_BYTES: u64 = 8 * 1024 * 1024;
@@ -56,6 +56,7 @@ fn modrinth_requirements(dependencies: &IndexMap<Arc<str>, Arc<str>>) -> Result<
             "forge" => Loader::Forge,
             "neoforge" => Loader::NeoForge,
             "fabric-loader" => Loader::Fabric,
+            "quilt-loader" => Loader::Quilt,
             other => return Err(PackError::UnsupportedLoader(other.into())),
         };
         loader = dependency_loader;
@@ -77,6 +78,7 @@ fn curseforge_requirements(minecraft: &CurseforgeModpackMinecraft) -> Result<Pac
         Some(("forge", version)) => (Loader::Forge, version),
         Some(("neoforge", version)) => (Loader::NeoForge, version),
         Some(("fabric", version)) => (Loader::Fabric, version),
+        Some(("quilt", version)) => (Loader::Quilt, version),
         _ => return Err(PackError::UnsupportedLoader(mod_loader.id.clone())),
     };
 
@@ -200,6 +202,28 @@ fn write_unpacked(directories: &InstanceContentDirectories, path: &InstancePath,
     }
 }
 
+/// The mods, resource packs and shaders that were unpacked from the modpack
+fn unpacked_content(content: &ContentType, directories: &InstanceContentDirectories) -> Vec<InstalledFile> {
+    let files = content.modpack_files().map(|files| &**files).unwrap_or_default();
+    files.iter().filter_map(|file| {
+        let path = unpack_path(file)?;
+        if !matches!(path, InstancePath::InContentFolder { .. }) {
+            return None;
+        }
+        Some(InstalledFile {
+            sha1: file.hash,
+            replaced: None,
+            path: directories.resolve(path).to_path_buf(),
+            version_id: match &file.source {
+                ModpackFileSource::DownloadUrl { url, .. } => version_id_from_url(url),
+                ModpackFileSource::DownloadCurseforge { file_id } => Some(file_id.to_string().into()),
+                ModpackFileSource::Builtin { .. } => None,
+            },
+            reason: ContentInstallReason::Modpack,
+        })
+    }).collect()
+}
+
 fn encode_icon(bytes: &[u8]) -> Option<UniqueBytes> {
     let image = image::load_from_memory(bytes).ok()?;
     let image = if image.width() > ICON_SIZE || image.height() > ICON_SIZE {
@@ -243,7 +267,8 @@ impl BackendState {
             },
         };
 
-        let mut configuration = InstanceConfiguration::new(requirements.minecraft_version, requirements.loader);
+        let (minecraft_version, loader) = (requirements.minecraft_version, requirements.loader);
+        let mut configuration = InstanceConfiguration::new(minecraft_version, loader);
         configuration.preferred_loader_version = self.preferred_loader_version(&requirements).await;
         configuration.is_modpack = true;
 
@@ -307,6 +332,8 @@ impl BackendState {
             self.report_failed_files("from the modpack couldn't be written, so the modpack was kept in the Mods tab", &failed);
             return Some(directories);
         }
+
+        self.record_installed_files(instance_dir.into(), unpacked_content(&pack.extra, &directories), loader, minecraft_version).await;
 
         files.remove(pack_index);
         files.retain(|file| !pack_contains(&pack, &file.mod_summary));
@@ -418,9 +445,18 @@ mod tests {
     }
 
     #[test]
+    fn reads_quilt_requirements() {
+        let modrinth = modrinth_requirements(&dependencies(&[("minecraft", "1.21"), ("quilt-loader", "0.26.0")])).unwrap();
+        let curseforge = curseforge_requirements(&curseforge("1.21", "quilt-0.26.0")).unwrap();
+        for pack in [modrinth, curseforge] {
+            assert_eq!((pack.loader, pack.loader_version.as_deref()), (Loader::Quilt, Some("0.26.0")));
+        }
+    }
+
+    #[test]
     fn refuses_packs_it_cannot_run() {
-        assert!(matches!(modrinth_requirements(&dependencies(&[("minecraft", "1.21"), ("quilt-loader", "0.26")])), Err(PackError::UnsupportedLoader(_))));
-        assert!(matches!(curseforge_requirements(&curseforge("1.21", "quilt-0.26")), Err(PackError::UnsupportedLoader(_))));
+        assert!(matches!(modrinth_requirements(&dependencies(&[("minecraft", "1.21"), ("rift-loader", "0.26")])), Err(PackError::UnsupportedLoader(_))));
+        assert!(matches!(curseforge_requirements(&curseforge("1.12.2", "liteloader-1.12.2")), Err(PackError::UnsupportedLoader(_))));
         assert_eq!(modrinth_requirements(&dependencies(&[("forge", "47.2.0")])), Err(PackError::NoMinecraftVersion));
     }
 

@@ -15,7 +15,7 @@ use crate::{
     root_move::{RootMoveError, RootMovePlan},
     account::Account, game_output::GameOutputLogLevel, import::{ImportFromOtherLauncherJob, OtherLauncher}, install::ContentInstall, instance::{
         ContentFolder, InstanceContentID, InstanceContentSummary, InstanceID, InstancePlaytime, InstanceServerSummary, InstanceStatus, InstanceWorldSummary
-    }, manual_download::{ManualCurseforgeDownloadRequest}, meta::{MetadataRequest, MetadataResult}, modal_action::ModalAction, notify_signal::KeepAliveNotifySignalHandle, share::{PackPreview, SharePreview, ShareRequest},
+    }, manual_download::{ManualCurseforgeDownloadRequest}, meta::{MetadataRequest, MetadataResult}, modal_action::ModalAction, notify_signal::KeepAliveNotifySignalHandle, port::{PortPlan, PortRequest}, share::{PackPreview, SharePreview, ShareRequest}, storage::{StorageCleanResult, StorageReport},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,6 +110,10 @@ pub enum MessageToBackend {
     SetInstanceDisableFileSyncing {
         id: InstanceID,
         disable_file_syncing: bool,
+    },
+    SetInstanceBackUpWorlds {
+        id: InstanceID,
+        back_up_worlds: bool,
     },
     SetInstanceSandboxing {
         id: InstanceID,
@@ -278,6 +282,47 @@ pub enum MessageToBackend {
         /// Dropped once the change was made or has failed
         done: tokio::sync::oneshot::Sender<()>,
     },
+    /// Find out which content is available for another version, without changing anything
+    PlanInstancePort {
+        id: InstanceID,
+        minecraft_version: Ustr,
+        loader: Loader,
+        channel: tokio::sync::oneshot::Sender<Result<PortPlan, SyncFailure>>,
+        modal_action: ModalAction,
+    },
+    /// Copy the instance and bring the copy to another version. The original isn't changed.
+    PortInstance {
+        id: InstanceID,
+        request: PortRequest,
+        modal_action: ModalAction,
+    },
+    GetWorldBackups {
+        id: InstanceID,
+        channel: tokio::sync::oneshot::Sender<Result<WorldBackups, SyncFailure>>,
+    },
+    CreateWorldBackups {
+        id: InstanceID,
+        /// The folder of one world, or all of them
+        world: Option<Arc<str>>,
+        reason: WorldBackupReason,
+        /// How many backups were made
+        channel: tokio::sync::oneshot::Sender<Result<usize, SyncFailure>>,
+    },
+    RestoreWorldBackup {
+        id: InstanceID,
+        world: Arc<str>,
+        backup: Arc<str>,
+        /// Restore it next to the current world instead of replacing it
+        as_copy: bool,
+        /// The folder of the restored world
+        channel: tokio::sync::oneshot::Sender<Result<Arc<str>, SyncFailure>>,
+    },
+    DeleteWorldBackup {
+        id: InstanceID,
+        world: Arc<str>,
+        backup: Arc<str>,
+        channel: tokio::sync::oneshot::Sender<Result<(), SyncFailure>>,
+    },
     GetSyncBackups {
         channel: tokio::sync::oneshot::Sender<SyncBackups>,
     },
@@ -292,6 +337,15 @@ pub enum MessageToBackend {
     DeleteSyncBackup {
         id: Arc<str>,
         channel: tokio::sync::oneshot::Sender<Result<(), SyncFailure>>,
+    },
+    /// Measure the folders of the launcher and look for files that nothing uses, without changing anything
+    ScanStorage {
+        channel: tokio::sync::oneshot::Sender<Result<StorageReport, SyncFailure>>,
+    },
+    /// Remove files from the content library, if they are still unused
+    CleanStorage {
+        files: Vec<Arc<str>>,
+        channel: tokio::sync::oneshot::Sender<Result<StorageCleanResult, SyncFailure>>,
     },
     /// Look for problems in the synced files, without changing anything
     ScanSync {
@@ -601,6 +655,41 @@ pub struct SyncState {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorldBackupReason {
+    Manual,
+    BeforePlaying,
+    BeforeVersionChange,
+    BeforeRestore,
+}
+
+#[derive(Clone, Debug)]
+pub struct WorldBackup {
+    pub id: Arc<str>,
+    pub created: SystemTime,
+    pub reason: WorldBackupReason,
+    pub minecraft_version: Arc<str>,
+    pub size: u64,
+}
+
+#[derive(Clone, Debug)]
+pub struct WorldBackupWorld {
+    pub folder: Arc<str>,
+    pub title: Arc<str>,
+    /// Whether the world is still there
+    pub exists: bool,
+    /// Newest first
+    pub backups: Vec<WorldBackup>,
+}
+
+#[derive(Clone, Debug)]
+pub struct WorldBackups {
+    pub folder: Arc<Path>,
+    pub worlds: Vec<WorldBackupWorld>,
+    /// Backups that are there, but are damaged
+    pub unreadable: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SyncBackupReason {
     Manual,
     BeforeLaunch,
@@ -793,6 +882,12 @@ pub enum UrlOrFile {
     },
     File {
         path: PathBuf,
+    },
+    /// `saved` is dropped without an answer when it fails, the error is shown by the backend
+    Bytes {
+        bytes: UniqueBytes,
+        filename: String,
+        saved: tokio::sync::oneshot::Sender<()>,
     }
 }
 

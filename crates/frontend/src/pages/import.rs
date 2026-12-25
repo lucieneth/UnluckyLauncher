@@ -1,4 +1,4 @@
-use crate::component::section::{hero, hero_action, panel, section_header};
+use crate::component::section::{hero_action, page_header, panel, section_header};
 use std::{path::Path, sync::Arc};
 
 use bridge::{handle::BackendHandle, import::{ImportFromOtherLauncherJob, OtherLauncher}, message::MessageToBackend, modal_action::ModalAction};
@@ -163,7 +163,7 @@ impl Render for ImportPage {
                 }))
         });
         let mut content = v_flex().w_full().px_8().pb_8().gap_6()
-            .child(hero(t::import::heading(), t::import::description()).child(open_pack))
+            .child(page_header(t::import::heading(), open_pack))
             .child(v_flex().gap_4()
                 .child(section_header(UnluckyIcon::Layers, t::import::sources(), Some(cards.len()), theme))
                 .child(ResponsiveGrid::new(Size::new(AvailableSpace::Definite(px(180.)), AvailableSpace::MinContent))

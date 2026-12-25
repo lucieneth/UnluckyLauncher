@@ -1847,11 +1847,6 @@ cs = "Zobrazit více"
 en = "Show less"
 cs = "Zobrazit méně"
 
-[quickplay.title]
-en = "Quickplay"
-tr = "Hızlı Oyna"
-ru = "Быстрая игра"
-
 [instance.title]
 en = "Instances"
 cs = "Instance"
@@ -4846,12 +4841,6 @@ cs = "Ikony v postranním panelu"
 [settings.appearance.sidebar.show_sidebar_icons_desc]
 en = "Show icons on the sidebar next to the text"
 cs = "Zobrazit ikony vedle textu v postranním panelu"
-[settings.appearance.sidebar.show_quickplay_page]
-en = "Show quickplay page"
-cs = "Stránka Quickplay"
-[settings.appearance.sidebar.show_quickplay_page_desc]
-en = "Show the quickplay page in the sidebar"
-cs = "Zobrazit stránku Quickplay v postranním panelu"
 
 [settings.java]
 en = "Java"
@@ -5316,10 +5305,6 @@ it = "Errore durante l'accesso"
 [import.heading]
 en = "Import instances"
 cs = "Import instancí"
-
-[import.description]
-en = "Open a Modrinth pack or choose a launcher below to find installed instances."
-cs = "Otevři Modrinth pack nebo vyber launcher níže a najdeme nainstalované instance."
 
 [import.sources]
 en = "Launchers"
@@ -6115,19 +6100,6 @@ ru = "Bedrock"
 fr = "Bedrock"
 it = "Bedrock"
 
-[bedrock.description]
-en = "The Windows version of Minecraft. The Microsoft Store installs it, updates it and signs you in, so your Java accounts and mods don't apply to it."
-cs = "Verze Minecraftu pro Windows. Instalaci, aktualizace i přihlášení řeší Microsoft Store, takže tvoje účty a mody z Javy pro ni neplatí."
-tr = "Minecraft'ın Windows sürümü. Kurulumu, güncellemeleri ve oturum açmayı Microsoft Store yönetir; Java hesapların ve modların burada geçerli değildir."
-pl = "Wersja Minecrafta dla Windows. Instalacją, aktualizacjami i logowaniem zajmuje się Microsoft Store, więc konta i mody z Javy tu nie działają."
-de = "Die Windows-Version von Minecraft. Installation, Updates und Anmeldung übernimmt der Microsoft Store, deine Java-Konten und -Mods gelten hier nicht."
-hu = "A Minecraft Windowsos változata. A telepítést, a frissítést és a bejelentkezést a Microsoft Store intézi, ezért a Java-fiókjaid és -modjaid itt nem érvényesek."
-sv = "Windows-versionen av Minecraft. Microsoft Store sköter installation, uppdateringar och inloggning, så dina Java-konton och moddar gäller inte här."
-ru = "Версия Minecraft для Windows. Установкой, обновлениями и входом занимается Microsoft Store, поэтому аккаунты и моды Java здесь не действуют."
-fr = "La version Windows de Minecraft. Le Microsoft Store gère l'installation, les mises à jour et la connexion ; vos comptes et mods Java ne s'y appliquent pas."
-it = "La versione di Minecraft per Windows. Installazione, aggiornamenti e accesso sono gestiti dal Microsoft Store, quindi account e mod Java qui non valgono."
-
-
 [bedrock.preview_description]
 en = "Try upcoming features early. It installs next to the regular release and keeps its own worlds."
 cs = "Vyzkoušej chystané novinky předem. Instaluje se vedle běžné verze a má vlastní světy."
@@ -6334,6 +6306,114 @@ ru = "Этот мир принадлежит другому аккаунту. Ч
 fr = "Ce monde appartient à un autre compte. Connectez-vous à ce compte dans Bedrock pour y jouer."
 it = "Questo mondo appartiene a un altro account. Accedi con quell'account in Bedrock per giocarci."
 
+[spinoffs.title]
+en = "Spin-offs"
+cs = "Spin-offy"
+tr = "Yan oyunlar"
+pl = "Spin-offy"
+de = "Spin-offs"
+hu = "Spin-offok"
+sv = "Spinoffer"
+ru = "Спин-оффы"
+fr = "Spin-offs"
+it = "Spin-off"
+
+[spinoffs.played_before]
+en = "Played on Steam before, not installed"
+cs = "Dříve hráno na Steamu, není nainstalováno"
+tr = "Daha önce Steam'de oynandı, yüklü değil"
+pl = "Wcześniej grane na Steamie, niezainstalowane"
+de = "Schon auf Steam gespielt, nicht installiert"
+hu = "Korábban játszottál vele Steamen, nincs telepítve"
+sv = "Har spelats på Steam, inte installerat"
+ru = "Раньше запускалось в Steam, не установлено"
+fr = "Déjà joué sur Steam, non installé"
+it = "Già giocato su Steam, non installato"
+
+[spinoffs.located]
+en = "Chosen file"
+cs = "Vybraný soubor"
+tr = "Seçilen dosya"
+pl = "Wybrany plik"
+de = "Ausgewählte Datei"
+hu = "Kiválasztott fájl"
+sv = "Vald fil"
+ru = "Выбранный файл"
+fr = "Fichier choisi"
+it = "File scelto"
+
+[spinoffs.get_on_steam]
+en = "Get it on Steam"
+cs = "Získat na Steamu"
+tr = "Steam'den al"
+pl = "Pobierz ze Steama"
+de = "Auf Steam holen"
+hu = "Beszerzés a Steamen"
+sv = "Skaffa på Steam"
+ru = "Открыть в Steam"
+fr = "Obtenir sur Steam"
+it = "Ottieni su Steam"
+
+[spinoffs.install_steam]
+en = "Install through Steam"
+cs = "Nainstalovat přes Steam"
+tr = "Steam ile yükle"
+pl = "Zainstaluj przez Steam"
+de = "Über Steam installieren"
+hu = "Telepítés Steamen keresztül"
+sv = "Installera via Steam"
+ru = "Установить через Steam"
+fr = "Installer via Steam"
+it = "Installa tramite Steam"
+
+[spinoffs.locate]
+en = "Locate game"
+cs = "Najít hru"
+tr = "Oyunu bul"
+pl = "Wskaż grę"
+de = "Spiel suchen"
+hu = "Játék megkeresése"
+sv = "Hitta spelet"
+ru = "Указать игру"
+fr = "Localiser le jeu"
+it = "Individua il gioco"
+
+[spinoffs.locate_hint]
+en = "Already have it somewhere else? Choose the game's .exe file."
+cs = "Máš ji už někde jinde? Vyber soubor .exe hry."
+tr = "Zaten başka bir yerde mi? Oyunun .exe dosyasını seç."
+pl = "Masz ją już gdzie indziej? Wybierz plik .exe gry."
+de = "Schon woanders installiert? Wähle die .exe-Datei des Spiels."
+hu = "Már megvan máshol? Válaszd ki a játék .exe fájlját."
+sv = "Har du det redan någon annanstans? Välj spelets .exe-fil."
+ru = "Игра уже есть в другом месте? Выберите её файл .exe."
+fr = "Vous l'avez déjà ailleurs ? Choisissez le fichier .exe du jeu."
+it = "Ce l'hai già altrove? Scegli il file .exe del gioco."
+
+[spinoffs.locate_unsupported]
+en = "This isn't a game file. Choose the game's .exe file."
+cs = "Tohle není soubor hry. Vyber soubor .exe hry."
+tr = "Bu bir oyun dosyası değil. Oyunun .exe dosyasını seç."
+pl = "To nie jest plik gry. Wybierz plik .exe gry."
+de = "Das ist keine Spieldatei. Wähle die .exe-Datei des Spiels."
+hu = "Ez nem játékfájl. Válaszd ki a játék .exe fájlját."
+sv = "Det här är ingen spelfil. Välj spelets .exe-fil."
+ru = "Это не файл игры. Выберите файл .exe игры."
+fr = "Ce n'est pas un fichier de jeu. Choisissez le fichier .exe du jeu."
+it = "Questo non è un file di gioco. Scegli il file .exe del gioco."
+
+[spinoffs.forget]
+en = "Forget this file"
+cs = "Zapomenout tento soubor"
+tr = "Bu dosyayı unut"
+pl = "Zapomnij ten plik"
+de = "Diese Datei vergessen"
+hu = "Fájl elfelejtése"
+sv = "Glöm den här filen"
+ru = "Забыть этот файл"
+fr = "Oublier ce fichier"
+it = "Dimentica questo file"
+
 [notifications.preparing]
 en = "Preparing…"
 cs = "Připravuji…"
@@ -6441,10 +6521,6 @@ cs = "Datapack se vkládá do světa v existující instanci. Nejdřív si něja
 [syncing.title]
 en = "Syncing"
 cs = "Synchronizace"
-
-[syncing.description]
-en = "Share settings, worlds and packs between your instances. The launcher backs up your settings before every launch, so you can always go back."
-cs = "Sdílej nastavení, světy a packy mezi instancemi. Před každým spuštěním hry launcher nastavení zálohuje, takže se můžeš vždycky vrátit."
 
 [syncing.open_folder]
 en = "Open shared folder"
@@ -10169,3 +10245,587 @@ cs = "Část poslední aktualizace čeká na restart aplikace v TrueNAS. Nic nen
 [hosting.drag_to_sort]
 en = "Drag to sort"
 cs = "Přetažením změníš pořadí"
+
+[instance.backups_tab]
+en = "Backups"
+cs = "Zálohy"
+
+[instance.backups.title]
+en = "World backups"
+cs = "Zálohy světů"
+
+[instance.backups.about]
+en = "Each backup is a complete copy of a world. Backups stay when you delete the world or the instance."
+cs = "Každá záloha je celá kopie světa. Zálohy zůstanou, i když smažeš svět nebo instanci."
+
+[instance.backups.back_up_all]
+en = "Back up all worlds"
+cs = "Zálohovat všechny světy"
+
+[instance.backups.automatic]
+en = "Back up before playing"
+cs = "Zálohovat před hraním"
+
+[instance.backups.automatic_hint]
+en = "Backs up the worlds that changed each time before the game starts, so launching takes longer with large worlds. The newest five backups stay, and one per day for a week."
+cs = "Před každým spuštěním hry zálohuje světy, které se změnily, takže s velkými světy trvá spuštění déle. Zůstává pět nejnovějších záloh a jedna na den po dobu týdne."
+
+[instance.backups.none]
+en = "No backups yet"
+cs = "Zatím žádné zálohy"
+
+[instance.backups.world_gone]
+en = "This world was deleted"
+cs = "Tento svět byl smazán"
+
+[instance.backups.no_worlds]
+en = "No worlds yet"
+cs = "Zatím žádné světy"
+
+[instance.backups.no_worlds_hint]
+en = "Create a world in the game, then you can back it up here."
+cs = "Vytvoř ve hře svět a pak ho tu můžeš zálohovat."
+
+[instance.backups.created]
+en = "Backups made: ${count: usize}"
+cs = "Vytvořené zálohy: ${count: usize}"
+
+[instance.backups.restored]
+en = "Restored as ${folder: &str}"
+cs = "Obnoveno jako ${folder: &str}"
+
+[instance.backups.deleted]
+en = "The backup is in the recycle bin"
+cs = "Záloha je v koši"
+
+[instance.backups.running]
+en = "${name: &str} is running. Close the game first, it is still writing to its worlds."
+cs = "Instance ${name: &str} běží. Nejdřív zavři hru, pořád zapisuje do světů."
+
+[instance.backups.failed]
+en = "That didn't work: ${error: &str}"
+cs = "Nepovedlo se: ${error: &str}"
+
+[instance.backups.reason.playing]
+en = "Before playing"
+cs = "Před hraním"
+
+[instance.backups.reason.version]
+en = "Before changing the Minecraft version"
+cs = "Před změnou verze Minecraftu"
+
+[instance.backups.delete_description]
+en = "The world backup from ${date: &str} goes to the recycle bin."
+cs = "Záloha světa z ${date: &str} se přesune do koše."
+
+[instance.backups.restore_title]
+en = "Restore this world?"
+cs = "Obnovit tento svět?"
+
+[instance.backups.restore_description]
+en = "${world: &str} goes back to how it was on ${date: &str}."
+cs = "${world: &str} se vrátí do stavu z ${date: &str}."
+
+[instance.backups.as_copy]
+en = "Restore as a copy, keep the current world"
+cs = "Obnovit jako kopii a nechat současný svět"
+
+[instance.backups.replace_safety]
+en = "The current world is backed up first, so you can undo this."
+cs = "Současný svět se nejdřív zálohuje, takže to půjde vrátit."
+
+[instance.backups.copy_safety]
+en = "Both worlds have the same name in the game, but different folders."
+cs = "Oba světy se ve hře jmenují stejně, ale mají jiné složky."
+
+[instance.change_version.title]
+en = "Change to Minecraft ${version: &str}?"
+cs = "Změnit na Minecraft ${version: &str}?"
+
+[instance.change_version.mods]
+en = "Mods made for ${version: &str} usually don't work in another version and need to be updated."
+cs = "Mody pro ${version: &str} v jiné verzi většinou nefungují a je potřeba je aktualizovat."
+
+[instance.change_version.newer]
+en = "Worlds are converted the first time you open them, and can't be opened in ${version: &str} after that."
+cs = "Světy se při prvním otevření převedou a potom už v ${version: &str} otevřít nepůjdou."
+
+[instance.change_version.older]
+en = "This version is older. Worlds last played in ${version: &str} can be damaged or won't open at all."
+cs = "Tahle verze je starší. Světy naposledy hrané ve verzi ${version: &str} se můžou poškodit nebo vůbec neotevřít."
+
+[instance.change_version.back_up]
+en = "Back up all worlds first"
+cs = "Nejdřív zálohovat všechny světy"
+
+[instance.change_version.accept]
+en = "Change version"
+cs = "Změnit verzi"
+
+[instance.change_version.changed]
+en = "Changed to Minecraft ${version: &str}"
+cs = "Změněno na Minecraft ${version: &str}"
+
+[instance.change_version.not_changed]
+en = "The version wasn't changed. ${error: &str}"
+cs = "Verze se nezměnila. ${error: &str}"
+
+[instance.port.title]
+en = "Copy to another version"
+cs = "Zkopírovat na jinou verzi"
+
+[instance.port.action]
+en = "Copy to version"
+cs = "Zkopírovat na verzi"
+
+[instance.port.row_desc]
+en = "Make a copy for another version of Minecraft or another mod loader. This instance stays as it is."
+cs = "Vytvoří kopii pro jinou verzi Minecraftu nebo jiný mod loader. Tato instance zůstane beze změny."
+
+[instance.port.description]
+en = "Choose a version and mod loader, then check which mods are available for it. Nothing is changed until you create the copy. This instance stays as it is."
+cs = "Vyberte verzi a mod loader a zkontrolujte, které módy jsou pro ně dostupné. Dokud kopii nevytvoříte, nic se nezmění. Tato instance zůstane beze změny."
+
+[instance.port.check]
+en = "Check mods"
+cs = "Zkontrolovat módy"
+
+[instance.port.checking]
+en = "Looking for matching versions…"
+cs = "Hledají se odpovídající verze…"
+
+[instance.port.error_checking]
+en = "Unable to check the mods"
+cs = "Módy se nepodařilo zkontrolovat"
+
+[instance.port.create]
+en = "Create copy"
+cs = "Vytvořit kopii"
+
+[instance.port.progress]
+en = "Copying the instance"
+cs = "Kopírování instance"
+
+[instance.port.error]
+en = "The instance could not be copied"
+cs = "Instanci se nepodařilo zkopírovat"
+
+[instance.port.available]
+en = "Available"
+cs = "Dostupné"
+
+[instance.port.available_hint]
+en = "These are updated for the new version. Unselected files are left out of the copy."
+cs = "Tyto soubory se aktualizují pro novou verzi. Nevybrané soubory v kopii nebudou."
+
+[instance.port.unavailable]
+en = "Not available"
+cs = "Nedostupné"
+
+[instance.port.unavailable_hint]
+en = "Selected files are copied as they are, which can keep the game from starting."
+cs = "Vybrané soubory se zkopírují beze změny, takže se hra nemusí spustit."
+
+[instance.port.no_files]
+en = "This instance has no mods, resource packs or shaders to update."
+cs = "Tato instance nemá žádné módy, balíčky zdrojů ani shadery k aktualizaci."
+
+[instance.port.dependency]
+en = "needed by another mod"
+cs = "vyžaduje jiný mód"
+
+[instance.port.shares_worlds]
+en = "The copy would use the same worlds as this instance. Opening them in another version can damage them, so turn off syncing of worlds first."
+cs = "Kopie by používala stejné světy jako tato instance. Otevření v jiné verzi je může poškodit, proto nejdřív vypněte synchronizaci světů."
+
+[instance.port.status.fits]
+en = "works as it is"
+cs = "funguje beze změny"
+
+[instance.port.status.other_loader]
+en = "only for another mod loader"
+cs = "jen pro jiný mod loader"
+
+[instance.port.status.no_version]
+en = "no version for this Minecraft"
+cs = "žádná verze pro tento Minecraft"
+
+[instance.port.status.blocked]
+en = "must be downloaded by hand"
+cs = "je nutné stáhnout ručně"
+
+[instance.port.status.unknown]
+en = "unknown source"
+cs = "neznámý zdroj"
+
+[instance.port.status.failed]
+en = "could not be checked"
+cs = "nepodařilo se zkontrolovat"
+
+[instance.port.shared_folders]
+en = "Shared with other instances, so left as they are: ${folders: &str}"
+cs = "Sdílené s jinými instancemi, zůstanou beze změny: ${folders: &str}"
+
+[storage.title]
+en = "Storage"
+cs = "Úložiště"
+
+[storage.description]
+en = "See what takes up space, and remove downloaded files that none of your instances use anymore."
+cs = "Podívej se, co zabírá místo, a odstraň stažené soubory, které už žádná instance nepoužívá."
+
+[storage.scan]
+en = "Check again"
+cs = "Zkontrolovat znovu"
+
+[storage.scanning]
+en = "Checking…"
+cs = "Kontroluji…"
+
+[storage.open_folder]
+en = "Open library folder"
+cs = "Otevřít složku knihovny"
+
+[storage.failed]
+en = "Unable to check the storage"
+cs = "Úložiště se nepodařilo zkontrolovat"
+
+[storage.area.instances]
+en = "Instances"
+cs = "Instance"
+
+[storage.area.library]
+en = "Downloaded content"
+cs = "Stažený obsah"
+
+[storage.area.game]
+en = "Minecraft and Java"
+cs = "Minecraft a Java"
+
+[storage.area.backups]
+en = "Backups"
+cs = "Zálohy"
+
+[storage.unused]
+en = "Unused files"
+cs = "Nepoužívané soubory"
+
+[storage.explanation]
+en = "The launcher keeps a copy of every mod and pack that was installed. These copies aren't used by any instance. Files from the last day are not listed."
+cs = "Launcher si nechává kopii každého nainstalovaného módu a balíčku. Tyto kopie žádná instance nepoužívá. Soubory z posledního dne tu nejsou."
+
+[storage.nothing]
+en = "There is nothing to clean up"
+cs = "Není co uklízet"
+
+[storage.clean]
+en = "Remove"
+cs = "Odstranit"
+
+[storage.clean_size]
+en = "Remove ${size: &str}"
+cs = "Odstranit ${size: &str}"
+
+[storage.show_all]
+en = "Show all ${count: usize}"
+cs = "Zobrazit všech ${count: usize}"
+
+[storage.downloaded.title]
+en = "Can be downloaded again"
+cs = "Lze stáhnout znovu"
+
+[storage.downloaded.hint]
+en = "From Modrinth or CurseForge"
+cs = "Z Modrinthu nebo CurseForge"
+
+[storage.by_hand.title]
+en = "Added by hand"
+cs = "Přidané ručně"
+
+[storage.by_hand.hint]
+en = "This could be your only copy, so these files go to the recycle bin"
+cs = "Může jít o tvou jedinou kopii, proto se tyto soubory přesunou do koše"
+
+[storage.confirm.title]
+en = "Remove unused files?"
+cs = "Odstranit nepoužívané soubory?"
+
+[storage.confirm.description]
+en = "Files: ${count: usize}, ${size: &str} in total. Your instances don't change."
+cs = "Souborů: ${count: usize}, celkem ${size: &str}. Tvé instance se nezmění."
+
+[storage.confirm.by_hand]
+en = "Added by hand, moved to the recycle bin: ${count: usize}. The others are deleted for good."
+cs = "Přidané ručně, přesunou se do koše: ${count: usize}. Ostatní se smažou natrvalo."
+
+[storage.done]
+en = "Files removed: ${count: usize}, ${size: &str}"
+cs = "Odstraněno souborů: ${count: usize}, ${size: &str}"
+
+[storage.partly]
+en = "Files removed: ${count: usize}, ${size: &str}. Kept because they are in use or couldn't be removed: ${kept: usize}"
+cs = "Odstraněno souborů: ${count: usize}, ${size: &str}. Ponecháno, protože se používají nebo nešly odstranit: ${kept: usize}"
+
+[storage.by_hand.hint_permanent]
+en = "This could be your only copy, and these files are deleted for good"
+cs = "Může jít o tvou jedinou kopii a tyto soubory se smažou natrvalo"
+
+[storage.confirm.by_hand_permanent]
+en = "Added by hand: ${count: usize}. All of these files are deleted for good."
+cs = "Přidané ručně: ${count: usize}. Všechny tyto soubory se smažou natrvalo."
+
+[skin_editor.title]
+en = "Skin editor"
+cs = "Editor skinů"
+
+[skin_editor.edit]
+en = "Edit this skin"
+cs = "Upravit tento skin"
+
+[skin_editor.choose]
+en = "Choose a skin to start from"
+cs = "Vyber skin, ze kterého začneš"
+
+[skin_editor.cannot_open]
+en = "This skin can't be edited, it has to be 64×64 or 64×32 pixels."
+cs = "Tento skin nelze upravit, musí mít 64×64 nebo 64×32 pixelů."
+
+[skin_editor.other_skin]
+en = "Other skin"
+cs = "Jiný skin"
+
+[skin_editor.undo]
+en = "Undo"
+cs = "Zpět"
+
+[skin_editor.redo]
+en = "Redo"
+cs = "Znovu"
+
+[skin_editor.save]
+en = "Save to library"
+cs = "Uložit do knihovny"
+
+[skin_editor.saved]
+en = "Saved to your skins as a new skin"
+cs = "Uloženo mezi tvé skiny jako nový skin"
+
+[skin_editor.apply]
+en = "Wear it"
+cs = "Obléknout"
+
+[skin_editor.applying]
+en = "Sending the skin to your account"
+cs = "Odesílám skin na tvůj účet"
+
+[skin_editor.needs_account]
+en = "Select a Microsoft account to wear a skin"
+cs = "Pro oblečení skinu vyber účet Microsoft"
+
+[skin_editor.discard.title]
+en = "Discard your edits?"
+cs = "Zahodit úpravy?"
+
+[skin_editor.discard.text]
+en = "The skin in the editor has edits that aren't saved to your library."
+cs = "Skin v editoru má úpravy, které nejsou uložené v knihovně."
+
+[skin_editor.discard.accept]
+en = "Discard"
+cs = "Zahodit"
+
+[skin_editor.tool.pencil]
+en = "Pencil"
+cs = "Tužka"
+
+[skin_editor.tool.eraser]
+en = "Eraser"
+cs = "Guma"
+
+[skin_editor.tool.fill]
+en = "Fill"
+cs = "Výplň"
+
+[skin_editor.tool.pick]
+en = "Pick a color"
+cs = "Nabrat barvu"
+
+[skin_editor.part.head]
+en = "Head"
+cs = "Hlava"
+
+[skin_editor.part.body]
+en = "Body"
+cs = "Tělo"
+
+[skin_editor.part.right_arm]
+en = "Right arm"
+cs = "Pravá ruka"
+
+[skin_editor.part.left_arm]
+en = "Left arm"
+cs = "Levá ruka"
+
+[skin_editor.part.right_leg]
+en = "Right leg"
+cs = "Pravá noha"
+
+[skin_editor.part.left_leg]
+en = "Left leg"
+cs = "Levá noha"
+
+[skin_editor.side.top]
+en = "Top"
+cs = "Vršek"
+
+[skin_editor.side.bottom]
+en = "Bottom"
+cs = "Spodek"
+
+[skin_editor.side.right]
+en = "Right side"
+cs = "Pravá strana"
+
+[skin_editor.side.front]
+en = "Front"
+cs = "Předek"
+
+[skin_editor.side.left]
+en = "Left side"
+cs = "Levá strana"
+
+[skin_editor.side.back]
+en = "Back"
+cs = "Zadek"
+
+[skin_editor.depth.inner]
+en = "Skin"
+cs = "Kůže"
+
+[skin_editor.depth.outer]
+en = "Overlay"
+cs = "Vrchní vrstva"
+
+[skin_editor.depth.inner_hint]
+en = "The eraser brings back what was here before you painted."
+cs = "Guma vrátí to, co tu bylo před kreslením."
+
+[skin_editor.depth.outer_hint]
+en = "Hats, hair and sleeves. The eraser makes holes that show the skin below."
+cs = "Čepice, vlasy a rukávy. Guma dělá díry, kterými je vidět kůže."
+
+[skin_editor.filter.title]
+en = "Filters"
+cs = "Filtry"
+
+[skin_editor.filter.everything]
+en = "Whole skin"
+cs = "Celý skin"
+
+[skin_editor.filter.this_part]
+en = "Only this part"
+cs = "Jen tato část"
+
+[skin_editor.filter.greyscale]
+en = "Black and white"
+cs = "Černobílý"
+
+[skin_editor.filter.sepia]
+en = "Sepia"
+cs = "Sépie"
+
+[skin_editor.filter.invert]
+en = "Invert"
+cs = "Invertovat"
+
+[skin_editor.filter.lighten]
+en = "Lighten"
+cs = "Zesvětlit"
+
+[skin_editor.filter.darken]
+en = "Darken"
+cs = "Ztmavit"
+
+[skin_editor.filter.tint]
+en = "Tint with your color"
+cs = "Obarvit tvou barvou"
+
+[skin_editor.layer.title]
+en = "Layers"
+cs = "Vrstvy"
+
+[skin_editor.layer.none]
+en = "Everything you do becomes a layer here, so you can hide or remove it later."
+cs = "Všechno, co uděláš, se tu objeví jako vrstva, kterou můžeš později skrýt nebo odebrat."
+
+[skin_editor.layer.paint]
+en = "Paint"
+cs = "Kresba"
+
+[skin_editor.layer.picture]
+en = "Picture"
+cs = "Obrázek"
+
+[skin_editor.layer.clear]
+en = "Remove all"
+cs = "Odebrat vše"
+
+[skin_editor.layer.show]
+en = "Show"
+cs = "Zobrazit"
+
+[skin_editor.layer.hide]
+en = "Hide"
+cs = "Skrýt"
+
+[skin_editor.layer.up]
+en = "Move up"
+cs = "Posunout nahoru"
+
+[skin_editor.layer.down]
+en = "Move down"
+cs = "Posunout dolů"
+
+[skin_editor.layer.remove]
+en = "Remove"
+cs = "Odebrat"
+
+[skin_editor.preset.title]
+en = "Presets"
+cs = "Předvolby"
+
+[skin_editor.preset.santa_hat]
+en = "Santa hat"
+cs = "Vánoční čepice"
+
+[skin_editor.preset.pumpkin_head]
+en = "Pumpkin head"
+cs = "Dýňová hlava"
+
+[skin_editor.preset.ghost]
+en = "Ghost"
+cs = "Duch"
+
+[skin_editor.preset.old_photo]
+en = "Old photo"
+cs = "Stará fotka"
+
+[skin_editor.preset.name]
+en = "Name for these layers"
+cs = "Název těchto vrstev"
+
+[skin_editor.preset.save]
+en = "Save as preset"
+cs = "Uložit předvolbu"
+
+[skin_editor.preset.saved]
+en = "Preset saved"
+cs = "Předvolba uložena"
+
+[skin_editor.preset.not_saved]
+en = "The preset could not be saved: ${error: &str}"
+cs = "Předvolbu se nepodařilo uložit: ${error: &str}"
+
+[spinoffs.not_sold]
+en = "No longer sold"
+cs = "Už se neprodává"

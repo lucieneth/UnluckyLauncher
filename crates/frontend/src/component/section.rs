@@ -61,15 +61,21 @@ pub(crate) fn lavender_button(
     }
 }
 
-pub(crate) fn hero(title: impl Into<SharedString>, description: impl Into<SharedString>) -> Div {
-    v_flex()
+/// The page name with its main actions on one line
+pub(crate) fn page_header(title: impl Into<SharedString>, actions: impl IntoElement) -> Div {
+    h_flex()
         .w_full()
-        .min_h(px(216.))
-        .items_start()
-        .justify_center()
-        .gap_3()
-        .child(div().font_family(crate::interface_config::HEADING_FONT).font_weight(FontWeight::BOLD).text_size(rems(2.5)).line_height(rems(3.)).child(title.into()))
-        .child(div().max_w(px(520.)).text_sm().child(description.into()))
+        .pt_4()
+        .gap_4()
+        .justify_between()
+        .flex_wrap()
+        .child(div().font_family(crate::interface_config::HEADING_FONT).font_weight(FontWeight::BOLD).text_size(rems(1.75)).line_height(rems(2.25)).child(title.into()))
+        .child(actions)
+}
+
+/// The label of a gpui-component button cuts off letters like "g", because its line is only as high as the font size
+pub(crate) fn button_text(text: impl Into<SharedString>) -> Div {
+    div().min_w_0().truncate().line_height(relative(1.4)).child(text.into())
 }
 
 pub(crate) fn hero_action(
@@ -78,15 +84,15 @@ pub(crate) fn hero_action(
     label: impl Into<SharedString>,
     theme: &Theme,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Div {
-    div().pt_3().child(lavender_button(id, true, on_click)
+) -> Stateful<Div> {
+    lavender_button(id, true, on_click)
         .min_h(px(40.))
         .px_5()
         .gap_2()
         .rounded(theme.radius)
         .font_weight(FontWeight::BOLD)
         .child(icon)
-        .child(label.into()))
+        .child(label.into())
 }
 
 /// The frame around a few options of which one is chosen

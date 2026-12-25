@@ -148,7 +148,7 @@ pub(crate) fn remove_file_if_exists(path: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Move a folder to the Recycle Bin. Windows asks the user first if the folder can't be recycled.
+/// Move a file or folder to the Recycle Bin. Windows asks the user first if it can't be recycled.
 #[cfg(windows)]
 pub fn move_to_trash(path: &Path) -> std::io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
@@ -187,7 +187,11 @@ pub fn move_to_trash(path: &Path) -> std::io::Result<()> {
 
 #[cfg(not(windows))]
 pub fn move_to_trash(path: &Path) -> std::io::Result<()> {
-    std::fs::remove_dir_all(path)
+    if std::fs::symlink_metadata(path)?.is_dir() {
+        std::fs::remove_dir_all(path)
+    } else {
+        std::fs::remove_file(path)
+    }
 }
 
 pub(crate) fn unlucky_aux_path(id: &Option<Arc<str>>, name: &Option<Arc<str>>, path: &Path) -> Option<PathBuf> {

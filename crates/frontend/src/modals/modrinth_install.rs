@@ -169,7 +169,7 @@ pub fn open(
 
                 let mut valid_loader = true;
                 if project_type.mod_or_modpack() {
-                    valid_loader = instance_loader == Loader::Vanilla || loaders.loaders.contains(instance_loader.as_modrinth_loader());
+                    valid_loader = instance_loader == Loader::Vanilla || instance_loader.modrinth_loaders().iter().any(|loader| loaders.loaders.contains(*loader));
                 }
                 if !valid_loader {
                     let error_message = t::instance::content::load::versions::not_found_for_loader(instance_loader.pretty_name(), minecraft_version);
@@ -222,7 +222,7 @@ pub fn open(
                             let mut valid_loader = true;
                             if project_type == ModrinthProjectType::Mod || project_type == ModrinthProjectType::Modpack {
                                 valid_loader = instance_loader == Loader::Vanilla
-                                    || loaders.loaders.contains(instance_loader.as_modrinth_loader());
+                                    || instance_loader.modrinth_loaders().iter().any(|loader| loaders.loaders.contains(*loader));
                             }
                             if valid_loader {
                                 return Some(instance.clone());
@@ -716,10 +716,15 @@ impl InstallDialog {
         let mod_version_select_state = self.mod_version_select_state.get_or_insert_with(|| {
             let selected_game_version = selected_minecraft_version.as_str();
 
-            let selected_loader = if self.single_loader_set.is_some() {
+            let forced_loader = self.target_loader.filter(|_| self.force_target_loader);
+            let selected_loader = [ModrinthLoader::from_name(selected_loader_string.as_str())];
+            let selected_loaders = if self.single_loader_set.is_some() {
                 None
+            } else if let Some(loader) = forced_loader {
+                // The instance may also run the mods of another loader
+                Some(loader.modrinth_loaders())
             } else {
-                Some(ModrinthLoader::from_name(selected_loader_string.as_str()))
+                Some(selected_loader.as_slice())
             };
 
             let mod_versions: Vec<ModVersionItem> = self
@@ -736,8 +741,8 @@ impl InstallDialog {
                         return None;
                     }
                     let matches_game_version = game_versions.iter().any(|v| v.as_str() == selected_game_version);
-                    let matches_loader = if let Some(selected_loader) = selected_loader {
-                        loaders.contains(&selected_loader)
+                    let matches_loader = if let Some(selected_loaders) = selected_loaders {
+                        selected_loaders.iter().any(|loader| loaders.contains(loader))
                     } else {
                         true
                     };

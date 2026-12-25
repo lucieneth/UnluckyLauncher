@@ -10,6 +10,8 @@ pub mod meta;
 pub mod modal_action;
 pub mod manual_download;
 pub mod notify_signal;
+pub mod port;
+pub mod storage;
 pub mod quit;
 pub mod root_move;
 pub mod safe_path;

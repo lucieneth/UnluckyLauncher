@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     component::{depth, motion::SlidingHighlight, instance_list::render_instance_icon, section::lavender_button},
-    entity::{DataEntities, instance::InstanceEntry}, game_output::GameOutputRoot, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{instance::{content_subpage::InstanceContentSubpage, logs_subpage::InstanceLogsSubpage, quickplay_subpage::InstanceQuickplaySubpage, settings_subpage::InstanceSettingsSubpage}, page::Page, quickplay::{render_launch_progress, render_running}}, root
+    entity::{DataEntities, instance::InstanceEntry}, game_output::GameOutputRoot, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{instance::{backups_subpage::InstanceBackupsSubpage, content_subpage::InstanceContentSubpage, logs_subpage::InstanceLogsSubpage, quickplay_subpage::InstanceQuickplaySubpage, settings_subpage::InstanceSettingsSubpage}, page::Page, quickplay::{render_launch_progress, render_running}}, root
 };
 
 use super::content_subpage::ContentType;
@@ -270,6 +270,7 @@ impl InstancePage {
         if show_shaders {
             tabs.push(self.render_tab(InstanceSubpageType::Shaders, UnluckyIcon::Sun, t::instance::content::shaders(), Some(shaders), compact, cx));
         }
+        tabs.push(self.render_tab(InstanceSubpageType::Backups, UnluckyIcon::Archive, t::instance::backups_tab(), None, compact, cx));
         tabs.push(self.render_tab(InstanceSubpageType::Logs, UnluckyIcon::Scroll, t::instance::logs::title(), None, compact, cx));
         if show_live_output {
             tabs.push(self.render_tab(InstanceSubpageType::LiveGameOutput, UnluckyIcon::SquareTerminal, t::instance::live_game_output(), None, compact, cx));
@@ -351,6 +352,7 @@ pub enum InstanceSubpageType {
     Mods,
     ResourcePacks,
     Shaders,
+    Backups,
     Settings,
     LiveGameOutput,
 }
@@ -380,6 +382,9 @@ impl InstanceSubpageType {
             InstanceSubpageType::Shaders => InstanceSubpage::Shaders(cx.new(|cx| {
                 InstanceContentSubpage::new(instance, ContentType::Shaders, data, backend_handle, window, cx)
             })),
+            InstanceSubpageType::Backups => InstanceSubpage::Backups(cx.new(|cx| {
+                InstanceBackupsSubpage::new(instance, backend_handle, window, cx)
+            })),
             InstanceSubpageType::Settings => InstanceSubpage::Settings(cx.new(|cx| {
                 InstanceSettingsSubpage::new(instance, data, backend_handle, window, cx)
             })),
@@ -401,6 +406,7 @@ pub enum InstanceSubpage {
     Mods(Entity<InstanceContentSubpage>),
     ResourcePacks(Entity<InstanceContentSubpage>),
     Shaders(Entity<InstanceContentSubpage>),
+    Backups(Entity<InstanceBackupsSubpage>),
     Settings(Entity<InstanceSettingsSubpage>),
     LiveGameOutput(Entity<GameOutputRoot>),
 }
@@ -413,6 +419,7 @@ impl InstanceSubpage {
             InstanceSubpage::Mods(_) => InstanceSubpageType::Mods,
             InstanceSubpage::ResourcePacks(_) => InstanceSubpageType::ResourcePacks,
             InstanceSubpage::Shaders(_) => InstanceSubpageType::Shaders,
+            InstanceSubpage::Backups(_) => InstanceSubpageType::Backups,
             InstanceSubpage::Settings(_) => InstanceSubpageType::Settings,
             InstanceSubpage::LiveGameOutput(_) => InstanceSubpageType::LiveGameOutput,
         }
@@ -425,6 +432,7 @@ impl InstanceSubpage {
             Self::Mods(entity) => entity.into_any_element(),
             Self::ResourcePacks(entity) => entity.into_any_element(),
             Self::Shaders(entity) => entity.into_any_element(),
+            Self::Backups(entity) => entity.into_any_element(),
             Self::Settings(entity) => entity.into_any_element(),
             Self::LiveGameOutput(entity) => entity.into_any_element(),
         }

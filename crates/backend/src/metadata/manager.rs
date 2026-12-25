@@ -11,7 +11,7 @@ use schema::{
     curseforge::{
         CurseforgeChangelogRequest, CurseforgeChangelogResult, CurseforgeFingerprintRequest, CurseforgeFingerprintResponse, CurseforgeGetFilesRequest, CurseforgeGetModFilesRequest, CurseforgeGetModFilesResult, CurseforgeProject, CurseforgeSearchRequest, CurseforgeSearchResult
     },
-    fabric_launch::FabricLaunch, fabric_loader_manifest::FabricLoaderManifest,
+    fabric_launch::FabricLaunch, fabric_loader_manifest::FabricLoaderManifest, quilt::{QuiltLoaderManifest, QuiltProfile},
     forge::{ForgeMavenManifest, NeoforgeMavenManifest}, java_runtime_component::JavaRuntimeComponentManifest,
     java_runtimes::JavaRuntimes,
     modrinth::{
@@ -75,9 +75,12 @@ pub struct MetadataManagerStates {
     pub(super) minecraft_version_manifest: MetaStateWrapper<MinecraftVersionManifest>,
     pub(super) mojang_java_runtimes: MetaStateWrapper<JavaRuntimes>,
     pub(super) fabric_loader_manifest: MetaStateWrapper<FabricLoaderManifest>,
+    pub(super) quilt_loader_manifest: MetaStateWrapper<QuiltLoaderManifest>,
     pub(super) neoforge_installer_maven_manifest: MetaStateWrapper<NeoforgeMavenManifest>,
     pub(super) forge_installer_maven_manifest: MetaStateWrapper<ForgeMavenManifest>,
     pub(super) fabric_launch: HashMap<(Ustr, Ustr), MetaStateWrapper<FabricLaunch>>,
+    pub(super) quilt_profile: HashMap<(Ustr, Ustr), MetaStateWrapper<QuiltProfile>>,
+    pub(super) maven_sha1: HashMap<Ustr, MetaStateWrapper<Ustr>>,
     pub(super) version_info: HashMap<Ustr, MetaStateWrapper<MinecraftVersion>>,
     pub(super) assets_index: HashMap<Ustr, MetaStateWrapper<AssetsIndex>>,
     pub(super) java_runtime_manifests: HashMap<Ustr, MetaStateWrapper<JavaRuntimeComponentManifest>>,
@@ -128,6 +131,7 @@ pub struct MetadataManager {
     pub(super) version_manifest_cache: Arc<Path>,
     pub(super) mojang_java_runtimes_cache: Arc<Path>,
     pub(super) fabric_loader_manifest_cache: Arc<Path>,
+    pub(super) quilt_loader_manifest_cache: Arc<Path>,
     pub(super) neoforge_installer_maven_cache: Arc<Path>,
     pub(super) forge_installer_maven_cache: Arc<Path>,
 
@@ -252,6 +256,7 @@ impl MetadataManager {
             version_manifest_cache: directory.join("version_manifest.json").into(),
             mojang_java_runtimes_cache: directory.join("mojang_java_runtimes.json").into(),
             fabric_loader_manifest_cache: directory.join("fabric_loader_manifest.json").into(),
+            quilt_loader_manifest_cache: directory.join("quilt_loader_manifest.json").into(),
             neoforge_installer_maven_cache: directory.join("neoforge_installer_maven.xml").into(),
             forge_installer_maven_cache: directory.join("forge_installer_maven.xml").into(),
             metadata_cache: directory,

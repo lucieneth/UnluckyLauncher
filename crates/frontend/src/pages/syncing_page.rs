@@ -9,7 +9,7 @@ use rustc_hash::FxHashSet;
 use tokio::sync::oneshot;
 
 use crate::{
-    component::{depth::{lift, top_highlight}, empty_state::EmptyState, motion::SlidingHighlight, responsive_grid::ResponsiveGrid, section::{hero, hero_action, panel, section_header, switch_bar, switch_tab}},
+    component::{depth::{lift, top_highlight}, empty_state::EmptyState, motion::SlidingHighlight, responsive_grid::ResponsiveGrid, section::{hero_action, page_header, panel, section_header, switch_bar, switch_tab}},
     entity::DataEntities, icon::UnluckyIcon, notifications::{ago, notify}, pages::page::Page,
 };
 
@@ -496,7 +496,7 @@ impl SyncingPage {
     }
 }
 
-fn icon_badge(icon: UnluckyIcon, color: Hsla, size: f32) -> Div {
+pub(crate) fn icon_badge(icon: UnluckyIcon, color: Hsla, size: f32) -> Div {
     h_flex()
         .flex_none()
         .size(px(size))
@@ -511,7 +511,7 @@ fn target_grid(cards: Vec<AnyElement>) -> ResponsiveGrid {
     ResponsiveGrid::new(Size::new(AvailableSpace::Definite(px(320.)), AvailableSpace::MinContent)).fill_columns().w_full().gap_4().children(cards)
 }
 
-fn format_date(at: SystemTime) -> String {
+pub(crate) fn format_date(at: SystemTime) -> String {
     chrono::DateTime::<chrono::Local>::from(at).format(t::syncing::date_format()).to_string()
 }
 
@@ -556,7 +556,7 @@ fn describe_issue(issue: &SyncIssue) -> (String, String) {
 }
 
 /// A dialog with a cancel button and the given one, which also closes it
-fn open_question(
+pub(crate) fn open_question(
     title: SharedString,
     accept: SharedString,
     is_danger: bool,
@@ -687,8 +687,8 @@ impl Render for SyncingPage {
         let actions = h_flex().gap_3().flex_wrap()
             .child(hero_action("back-up", UnluckyIcon::Archive, backup_label, cx.theme(), cx.listener(|page, _, window, cx| page.create_backup(window, cx))))
             .when_some(self.sync_state.as_ref().map(|state| state.sync_folder.clone()), |this, folder| this.child(
-                div().pt_3().child(Button::new("open").ghost().h(px(40.)).icon(UnluckyIcon::FolderOpen).label(t::syncing::open_folder())
-                    .on_click(move |_, window, cx| crate::open_folder(&folder, window, cx)))));
+                Button::new("open").ghost().h(px(40.)).icon(UnluckyIcon::FolderOpen).label(t::syncing::open_folder())
+                    .on_click(move |_, window, cx| crate::open_folder(&folder, window, cx))));
 
         let tabs = [
             (Tab::Shared, UnluckyIcon::RefreshCcw, t::syncing::tab::shared()),
@@ -708,7 +708,7 @@ impl Render for SyncingPage {
         };
 
         v_flex().w_full().px_8().pb_8().gap_6()
-            .child(hero(t::syncing::title(), t::syncing::description()).child(actions))
+            .child(page_header(t::syncing::title(), actions))
             .child(self.render_health(cx))
             .child(h_flex().child(switch_bar(&self.tab_highlight, cx.theme()).children(tabs)))
             .child(content)

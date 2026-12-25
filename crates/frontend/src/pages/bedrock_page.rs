@@ -20,7 +20,7 @@ use crate::{
         instance_list::banner_colors,
         motion::stagger_in,
         responsive_grid::ResponsiveGrid,
-        section::{lavender_button, section_header},
+        section::{lavender_button, page_header, section_header},
         section_code_text,
     },
     entity::DataEntities,
@@ -282,7 +282,7 @@ impl BedrockPage {
         }, window, cx);
     }
 
-    fn render_hero(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_header(&self, cx: &mut Context<Self>) -> AnyElement {
         let edition = Edition::Release;
         let state = self.state(edition);
         let installed = self.installed(edition);
@@ -332,31 +332,11 @@ impl BedrockPage {
             .tooltip(t::bedrock::data_folder())
             .on_click(move |_, window, cx| crate::open_folder(&folder, window, cx)));
 
-        // The artwork itself is drawn by the page frame behind the title bar.
-        v_flex()
-            .w_full()
-            .min_h(px(250.))
-            .gap_3()
-            .justify_center()
-            .items_start()
-            .text_color(gpui::white())
-            .child(div()
-                .font_family(crate::interface_config::HEADING_FONT)
-                .font_weight(FontWeight::BOLD)
-                .text_size(rems(3.0))
-                .line_height(rems(3.5))
-                .max_w_full()
-                .child("Bedrock Edition"))
-            .child(div()
-                .max_w(px(620.))
-                .text_sm()
-                .text_color(gpui::white().opacity(0.85))
-                .child(t::bedrock::description()))
-            .child(h_flex().pt_3().gap_3().items_center().flex_wrap()
-                .child(depth::glow(play, cx.theme().radius, cx))
-                .children(editor)
-                .children(import)
-                .children(folder))
+        page_header("Bedrock Edition", h_flex().gap_3().items_center().flex_wrap()
+            .children(folder)
+            .children(import)
+            .children(editor)
+            .child(depth::glow(play, cx.theme().radius, cx)))
             .into_any_element()
     }
 
@@ -647,7 +627,7 @@ impl Page for BedrockPage {
 impl Render for BedrockPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex().w_full().px_8().pb_8().gap_8()
-            .child(self.render_hero(cx))
+            .child(self.render_header(cx))
             .child(h_flex().w_full().items_start().gap_8()
                 .child(v_flex().flex_1().min_w_0().child(self.render_worlds(cx)))
                 .child(v_flex().flex_1().min_w_0().child(self.render_servers(cx))))

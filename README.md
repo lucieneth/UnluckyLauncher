@@ -4,7 +4,7 @@
 
 **A fast, native Minecraft launcher written in Rust.**
 
-Java instances, Bedrock, mods, skins and servers in one window.<br>
+Java instances, Bedrock, spin-offs, mods, skins and servers in one window.<br>
 No Electron, no web view: the interface is drawn on the GPU with [GPUI](https://www.gpui.rs/).
 
 [![Download](https://img.shields.io/github/v/release/lucieneth/UnluckyLauncher?style=for-the-badge&label=download&color=ec4899)](https://github.com/lucieneth/UnluckyLauncher/releases/latest)
@@ -13,7 +13,7 @@ No Electron, no web view: the interface is drawn on the GPU with [GPUI](https://
 ![Platform](https://img.shields.io/badge/platform-windows-38bdf8?style=for-the-badge)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)](LICENSE)
 
-<img src=".github/assets/quickplay.jpg" alt="Quickplay page with worlds and servers" width="100%">
+<img src=".github/assets/quickplay.jpg" alt="Java page with worlds and servers" width="100%">
 
 </div>
 
@@ -71,8 +71,9 @@ It is a fork of [Pandora Launcher](https://github.com/Moulberry/PandoraLauncher)
 
 ## Highlights
 
-- **Straight into the game.** Quickplay lists your worlds and servers, with player counts and ping, and joins them in one click.
+- **Straight into the game.** The Java page lists your worlds and servers, with player counts and ping, and joins them in one click.
 - **Java and Bedrock together.** Bedrock for Windows has its own page with worlds, servers and add-on import.
+- **The spin-offs too.** Minecraft Dungeons, Dungeons II and Legends start from the same window, whether they came from Steam or the Microsoft Store (Windows only).
 - **Mods stored once.** Instances share identical mod files instead of keeping a copy each.
 - **Less work on every launch.** Files that were already verified and mods that didn't change are reused.
 - **Unlucky Client built in.** Install and update [our client mod](https://github.com/lucieneth/UnluckyUtilityMod) straight from its GitHub releases.

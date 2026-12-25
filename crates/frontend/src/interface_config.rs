@@ -55,8 +55,6 @@ pub struct InterfaceConfig {
     pub sidebar_width: f32,
     #[serde(default = "schema::default_true", deserialize_with = "schema::try_deserialize")]
     pub show_sidebar_icons: bool,
-    #[serde(default = "schema::default_true", deserialize_with = "schema::try_deserialize")]
-    pub show_quickplay_page: bool,
     #[serde(default)]
     pub store_source_curseforge: bool,
     /// The tabs to open again on the Gameplay and Visuals pages
@@ -144,6 +142,12 @@ pub struct InterfaceConfig {
     /// Bedrock servers added in the launcher. The game's own list is never written.
     #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "schema::try_deserialize")]
     pub bedrock_servers: Vec<crate::bedrock::Server>,
+    /// Which copy of a spin-off game to play when there is more than one, by game id
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty", deserialize_with = "schema::try_deserialize")]
+    pub spinoff_sources: std::collections::BTreeMap<String, crate::spinoffs::Source>,
+    /// Executables the user pointed at, by game id
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty", deserialize_with = "schema::try_deserialize")]
+    pub spinoff_paths: std::collections::BTreeMap<String, std::path::PathBuf>,
     /// The user's own order of servers, by hosting address
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty", deserialize_with = "schema::try_deserialize")]
     pub hosting_server_order: std::collections::BTreeMap<Arc<str>, Vec<Arc<str>>>,
@@ -326,7 +330,6 @@ impl Default for InterfaceConfig {
             page_path: Default::default(),
             sidebar_width: Default::default(),
             show_sidebar_icons: true,
-            show_quickplay_page: true,
             store_source_curseforge: false,
             store_gameplay_tab: None,
             store_visuals_tab: None,
@@ -362,6 +365,8 @@ impl Default for InterfaceConfig {
             quickplay_instance: None,
             instance_covers: Default::default(),
             bedrock_servers: Default::default(),
+            spinoff_sources: Default::default(),
+            spinoff_paths: Default::default(),
             hosting_server_order: Default::default(),
         }
     }

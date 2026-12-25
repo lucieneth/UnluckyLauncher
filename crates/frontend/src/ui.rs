@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     component::{generic_title_bar::TitleBarState, main_title_bar::MainTitleBar, menu::{MenuGroup, MenuGroupItem}, page_path::PagePath, side_panel::side_panel, shrinking_text::ShrinkingText}, entity::{
         DataEntities, account::AccountExt, instance::{InstanceEntries, InstanceModifiedEvent, InstanceRemovedEvent}
-    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{bedrock_page::BedrockPage, hosting::{account::AccountPage, addresses::AddressesPage, application::ApplicationPage, import::ImportServerPage, new_server::NewServerPage, ports::PortsPage, send::SendPage, server_page::ServerPage, servers_page::ServersPage, users::UsersPage}, import::ImportPage, instance::instance_page::InstancePage, instances_page::InstancesPage, modpacks_page::ModpacksPage, modrinth_project_page::ModrinthProjectPage, page::Page, quickplay::QuickplayPage, skins_page::SkinsPage, store_page::{StoreGroup, StoreKind, StorePage}, syncing_page::SyncingPage}, png_render_cache,
+    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{bedrock_page::BedrockPage, hosting::{account::AccountPage, addresses::AddressesPage, application::ApplicationPage, import::ImportServerPage, new_server::NewServerPage, ports::PortsPage, send::SendPage, server_page::ServerPage, servers_page::ServersPage, users::UsersPage}, import::ImportPage, instance::instance_page::InstancePage, modpacks_page::ModpacksPage, modrinth_project_page::ModrinthProjectPage, page::Page, quickplay::QuickplayPage, skin_editor_page::SkinEditorPage, skins_page::SkinsPage, spinoffs_page::SpinOffsPage, store_page::{StoreGroup, StoreKind, StorePage}, syncing_page::SyncingPage}, png_render_cache,
 };
 
 pub struct LauncherUI {
@@ -43,9 +43,11 @@ pub const FULL_SIDEBAR_WIDTH: f32 = 225.0;
 #[serde(rename_all = "snake_case")]
 pub enum PageType {
     #[default]
+    /// The Java page, which also manages the instances
     Quickplay,
-    Instances,
     Bedrock,
+    /// Dungeons, Legends and the other Minecraft games
+    SpinOffs,
     /// The servers of the user's Unlucky Hosting
     Servers,
     Server {
@@ -70,6 +72,7 @@ pub enum PageType {
     Modpacks,
     Import,
     Syncing,
+    SkinEditor,
     ModrinthProject {
         project_id: SharedString,
         project_title: SharedString,
@@ -86,9 +89,9 @@ pub enum PageType {
 impl PageType {
     pub fn title(&self, data: &DataEntities, cx: &App) -> SharedString {
         match self {
-            PageType::Quickplay => t::quickplay::title().into(),
-            PageType::Instances => t::java::title().into(),
+            PageType::Quickplay => t::java::title().into(),
             PageType::Bedrock => t::bedrock::title().into(),
+            PageType::SpinOffs => t::spinoffs::title().into(),
             PageType::Servers => t::sidebar::servers().into(),
             PageType::Server { id } => data.hosting.read(cx).server(id).map_or_else(|| t::sidebar::servers().into(), |server| SharedString::new(server.name.clone())),
             PageType::NewServer => t::hosting::create::title().into(),
@@ -104,6 +107,7 @@ impl PageType {
             PageType::Modpacks => t::sidebar::modded().into(),
             PageType::Import => t::import::label().into(),
             PageType::Syncing => t::instance::sync::label().into(),
+            PageType::SkinEditor => t::skin_editor::title().into(),
             PageType::ModrinthProject { project_title, .. } => project_title.clone(),
             PageType::InstancePage { name } => {
                 InstanceEntries::find_title_by_name(&data.instances, name, cx)
@@ -116,8 +120,8 @@ impl PageType {
 #[derive(Clone)]
 pub enum LauncherPage {
     Quickplay(Entity<QuickplayPage>),
-    Instances(Entity<InstancesPage>),
     Bedrock(Entity<BedrockPage>),
+    SpinOffs(Entity<SpinOffsPage>),
     Servers(Entity<ServersPage>),
     Server(Entity<ServerPage>),
     NewServer(Entity<NewServerPage>),
@@ -133,13 +137,14 @@ pub enum LauncherPage {
     Store(Entity<StorePage>),
     Import(Entity<ImportPage>),
     Syncing(Entity<SyncingPage>),
+    SkinEditor(Entity<SkinEditorPage>),
     ModrinthProject(Entity<ModrinthProjectPage>),
     InstancePage(Entity<InstancePage>),
 }
 
 impl LauncherPage {
     fn has_backdrop(&self) -> bool {
-        matches!(self, LauncherPage::Quickplay(_) | LauncherPage::Store(_) | LauncherPage::Import(_) | LauncherPage::Syncing(_) | LauncherPage::Bedrock(_)
+        matches!(self, LauncherPage::Quickplay(_) | LauncherPage::Store(_) | LauncherPage::Import(_) | LauncherPage::Syncing(_) | LauncherPage::Bedrock(_) | LauncherPage::SpinOffs(_)
             | LauncherPage::InstancePage(_) | LauncherPage::Servers(_) | LauncherPage::Server(_)
             | LauncherPage::NewServer(_) | LauncherPage::SendInstance(_) | LauncherPage::HostingUsers(_)
             | LauncherPage::HostingPorts(_) | LauncherPage::HostingAddresses(_) | LauncherPage::HostingApplication(_) | LauncherPage::HostingAccount(_)
@@ -156,8 +161,8 @@ impl LauncherPage {
         let has_backdrop = self.has_backdrop();
         let (scrollable, controls, page) = match self {
             LauncherPage::Quickplay(entity) => process(entity, window, cx),
-            LauncherPage::Instances(entity) => process(entity, window, cx),
             LauncherPage::Bedrock(entity) => process(entity, window, cx),
+            LauncherPage::SpinOffs(entity) => process(entity, window, cx),
             LauncherPage::Servers(entity) => process(entity, window, cx),
             LauncherPage::Server(entity) => process(entity, window, cx),
             LauncherPage::NewServer(entity) => process(entity, window, cx),
@@ -173,6 +178,7 @@ impl LauncherPage {
             LauncherPage::Store(entity) => process(entity, window, cx),
             LauncherPage::Import(entity) => process(entity, window, cx),
             LauncherPage::Syncing(entity) => process(entity, window, cx),
+            LauncherPage::SkinEditor(entity) => process(entity, window, cx),
             LauncherPage::ModrinthProject(entity) => process(entity, window, cx),
             LauncherPage::InstancePage(entity) => process(entity, window, cx),
         };
@@ -238,7 +244,7 @@ impl LauncherUI {
         cx.notify();
     }
 
-    /// Enter with nothing focused: on Quickplay, launch the instance in the hero.
+    /// Enter with nothing focused: on the Java page, launch the instance in the hero.
     /// Whether the page had a use for Enter.
     pub fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.account_menu.is_open() {
@@ -267,14 +273,13 @@ impl LauncherUI {
                 if let LauncherPage::InstancePage(page) = &this.page
                     && page.read(cx).instance.read(cx).id == event.id
                 {
-                    this.switch_page(PageType::Instances, &[], window, cx);
+                    this.switch_page(PageType::Quickplay, &[], window, cx);
                 }
                 cx.notify();
             });
-        let config = InterfaceConfig::get(cx);
 
-        // The launcher always opens on Quickplay (or Instances when Quickplay is hidden).
-        let main_page = if config.show_quickplay_page { PageType::Quickplay } else { PageType::Instances };
+        // The launcher always opens on the Java page.
+        let main_page = PageType::Quickplay;
         let original_page_path: Arc<[PageType]> = [].into();
         {
             let config = InterfaceConfig::get_mut(cx);
@@ -324,11 +329,11 @@ impl LauncherUI {
             PageType::Quickplay => {
                 Ok(LauncherPage::Quickplay(cx.new(|cx| QuickplayPage::new(data, window, cx))))
             },
-            PageType::Instances => {
-                Ok(LauncherPage::Instances(cx.new(|cx| InstancesPage::new(data, window, cx))))
-            },
             PageType::Bedrock => {
                 Ok(LauncherPage::Bedrock(cx.new(|cx| BedrockPage::new(data, window, cx))))
+            },
+            PageType::SpinOffs => {
+                Ok(LauncherPage::SpinOffs(cx.new(|cx| SpinOffsPage::new(data, window, cx))))
             },
             PageType::Servers => {
                 Ok(LauncherPage::Servers(cx.new(|cx| ServersPage::new(data, window, cx))))
@@ -410,6 +415,9 @@ impl LauncherUI {
             PageType::Syncing => {
                 Ok(LauncherPage::Syncing(cx.new(|cx| SyncingPage::new(data, window, cx))))
             },
+            PageType::SkinEditor => {
+                Ok(LauncherPage::SkinEditor(cx.new(|cx| SkinEditorPage::new(data, window, cx))))
+            },
             PageType::ModrinthProject { project_id, install_for, project_title, datapack } => {
                 let install_for_id = install_for.as_ref().map(|name| InstanceEntries::find_id_by_name(&data.instances, name, cx));
 
@@ -425,7 +433,7 @@ impl LauncherUI {
             },
             PageType::InstancePage { ref name } => {
                 let Some(id) = InstanceEntries::find_id_by_name(&data.instances, name, cx) else {
-                    return Err(PageType::Instances);
+                    return Err(PageType::Quickplay);
                 };
 
                 Ok(LauncherPage::InstancePage(cx.new(|cx| {
@@ -569,9 +577,9 @@ impl Render for LauncherUI {
             }
         }
 
-        let (page_type, show_skins, iconized_sidebar, show_sidebar_icons, show_quickplay_page) = {
+        let (page_type, show_skins, iconized_sidebar, show_sidebar_icons) = {
             let config = InterfaceConfig::get(cx);
-            (config.main_page.clone(), !config.hide_skins, config.sidebar_collapsed(), config.show_sidebar_icons, config.show_quickplay_page)
+            (config.main_page.clone(), !config.hide_skins, config.sidebar_collapsed(), config.show_sidebar_icons)
         };
         if cx.reduce_motion() { self.sidebar_transition = None; }
         let sidebar_width = self.sidebar_width(cx);
@@ -588,7 +596,7 @@ impl Render for LauncherUI {
         // Some pages belong to the list that they were opened from
         let opened_from = |page: PageType| InterfaceConfig::get(cx).page_path.contains(&page);
         let is_import = page_type == PageType::Import;
-        let instances_active = page_type == PageType::Instances || is_import && opened_from(PageType::Instances);
+        let java_active = page_type == PageType::Quickplay || is_import && opened_from(PageType::Quickplay);
         // A project is part of the store that it was opened from
         let store = |page: &PageType| match page {
             PageType::Store { kind, .. } => Some(*kind),
@@ -604,10 +612,10 @@ impl Render for LauncherUI {
         // (show, title, icon, target page, active), a page that is still in the works has no target
         let page_groups: [(&'static str, Vec<(bool, &'static str, UnluckyIcon, Option<PageType>, bool)>); 3] = [
             (t::sidebar::game(), vec![
-                (show_quickplay_page, t::quickplay::title(), UnluckyIcon::Rocket, Some(PageType::Quickplay), page_type == PageType::Quickplay),
-                (true, t::java::title(), UnluckyIcon::Box, Some(PageType::Instances), instances_active),
+                (true, t::java::title(), UnluckyIcon::Box, Some(PageType::Quickplay), java_active),
                 (true, t::sidebar::modded(), UnluckyIcon::Archive, Some(PageType::Modpacks), modpacks_active),
                 (cfg!(windows), t::bedrock::title(), UnluckyIcon::Mountain, Some(PageType::Bedrock), page_type == PageType::Bedrock),
+                (cfg!(windows), t::spinoffs::title(), UnluckyIcon::Swords, Some(PageType::SpinOffs), page_type == PageType::SpinOffs),
             ]),
             (t::sidebar::content(), StoreGroup::ALL.into_iter().map(|group| {
                 let page = PageType::Store { kind: group.last_kind(cx), installing_for: None };
@@ -717,7 +725,7 @@ impl Render for LauncherUI {
 
 
         let wardrobe = Button::new("wardrobe")
-            .selected(page_type == PageType::Skins)
+            .selected(matches!(page_type, PageType::Skins | PageType::SkinEditor))
             .when_else(iconized_sidebar,
                 |button| button.icon(UnluckyIcon::Shirt).tooltip(t::sidebar::wardrobe()),
                 |button| button.w_full().label(t::sidebar::wardrobe()))
@@ -801,25 +809,6 @@ impl Render for LauncherUI {
             })
         };
 
-        let discord_invite = option_env!("DISCORD_INVITE").unwrap_or("");
-        let discord_button = div()
-            .id("discord-button")
-            .p_2()
-            .rounded(cx.theme().radius)
-            .hover(|this| {
-                this.bg(cx.theme().sidebar_accent)
-                    .text_color(cx.theme().sidebar_accent_foreground)
-            })
-            .child(UnluckyIcon::Discord)
-            .tooltip(move |window, cx| {
-                Tooltip::new(t::system::join_discord()).build(window, cx)
-            })
-            .on_click({
-                move |_, _, cx| {
-                    cx.open_url(discord_invite);
-                }
-            });
-
         let header_drag_state = window.use_keyed_state("sidebar-header-drag-state", cx, |_, _| TitleBarState::default());
         let header = h_flex()
             .id("sidebar-header")
@@ -865,11 +854,6 @@ impl Render for LauncherUI {
                     .w(px(168.))
                     .h(px(60.))
                     .object_fit(ObjectFit::Contain)));
-        let footer_buttons = h_flex()
-            .when(iconized_sidebar, |this| this.flex_col())
-            .when_else(iconized_sidebar, |this| this.justify_center(), |this| this.justify_end())
-            .w_full()
-            .child(discord_button);
         let footer = v_flex()
             .pb_3()
             .pt_2()
@@ -879,7 +863,6 @@ impl Render for LauncherUI {
             .min_w_full().max_w_full().w_full()
             .border_t_1()
             .border_color(cx.theme().sidebar_border)
-            .when(!discord_invite.is_empty(), |this| this.child(footer_buttons))
             .child(div().relative().w_full()
                 .child(self.account_menu.tab())
                 .child(self.account_menu.trigger(0, account_button).w_full())

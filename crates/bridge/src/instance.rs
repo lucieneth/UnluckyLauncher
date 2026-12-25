@@ -311,6 +311,7 @@ pub enum ModpackFileSource {
 pub enum ContentType {
     Unknown,
     Fabric,
+    Quilt,
     LegacyForge,
     Forge,
     NeoForge,
@@ -339,7 +340,7 @@ impl ContentType {
 
     pub fn content_folder(&self) -> Option<ContentFolder> {
         match self {
-            Self::Fabric | Self::Forge | Self::LegacyForge | Self::NeoForge | Self::JavaModule | Self::ModrinthModpack { .. } | Self::CurseforgeModpack { .. } => {
+            Self::Fabric | Self::Quilt | Self::Forge | Self::LegacyForge | Self::NeoForge | Self::JavaModule | Self::ModrinthModpack { .. } | Self::CurseforgeModpack { .. } => {
                 Some(ContentFolder::Mods)
             },
             ContentType::ResourcePack => {
@@ -365,6 +366,7 @@ impl ContentType {
     pub fn is_strict_loader(&self) -> bool {
         match self {
             Self::Fabric => true,
+            Self::Quilt => true,
             Self::LegacyForge => true,
             Self::Forge => true,
             Self::NeoForge => true,
@@ -372,20 +374,23 @@ impl ContentType {
         }
     }
 
-    pub fn modrinth_loaders(&self, fallback: ModrinthLoader) -> Arc<[ModrinthLoader]> {
+    /// `instance_loader` is used for content that can be for any loader
+    pub fn modrinth_loaders(&self, instance_loader: Loader) -> Arc<[ModrinthLoader]> {
         match self {
             ContentType::Fabric => [ModrinthLoader::Fabric].into(),
+            ContentType::Quilt => [ModrinthLoader::Quilt].into(),
             ContentType::Forge | ContentType::LegacyForge => [ModrinthLoader::Forge].into(),
             ContentType::NeoForge => [ModrinthLoader::NeoForge].into(),
             ContentType::ResourcePack => [ModrinthLoader::Minecraft].into(),
             ContentType::ShaderPack => [ModrinthLoader::Iris, ModrinthLoader::Optifine, ModrinthLoader::Canvas].into(),
-            ContentType::Unknown | ContentType::JavaModule | ContentType::ModrinthModpack { .. } | ContentType::CurseforgeModpack { .. } => [fallback].into(),
+            ContentType::Unknown | ContentType::JavaModule | ContentType::ModrinthModpack { .. } | ContentType::CurseforgeModpack { .. } => instance_loader.modrinth_loaders().into(),
         }
     }
 
     pub fn curseforge_loader(&self) -> Option<CurseforgeModLoaderType> {
         match self {
             ContentType::Fabric => Some(CurseforgeModLoaderType::Fabric),
+            ContentType::Quilt => Some(CurseforgeModLoaderType::Quilt),
             ContentType::Forge | ContentType::LegacyForge => Some(CurseforgeModLoaderType::Forge),
             ContentType::NeoForge => Some(CurseforgeModLoaderType::NeoForge),
             ContentType::Unknown | ContentType::JavaModule | ContentType::ModrinthModpack { .. } | ContentType::CurseforgeModpack { .. } | ContentType::ResourcePack | ContentType::ShaderPack => None,

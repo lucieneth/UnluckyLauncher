@@ -13,7 +13,7 @@ use ustr::Ustr;
 use uuid::Uuid;
 
 use crate::{
-    BackendState, CachedMinecraftProfile, LoginError, account::BackendAccount, arcfactory::ArcStrFactory, export::ExportError, fs::FolderChanges, instance::Instance, launch::{ArgumentExpansionKey, LaunchError}, log_reader, metadata::{items::{AssetsIndexMetadataItem, CurseforgeChangelogMetadataItem, CurseforgeGetModFilesMetadataItem, CurseforgeSearchMetadataItem, FabricLoaderManifestMetadataItem, ForgeInstallerMavenMetadataItem, MinecraftVersionManifestMetadataItem, MinecraftVersionMetadataItem, ModrinthChangelogMetadataItem, ModrinthProjectMetadataItem, ModrinthProjectVersionsMetadataItem, ModrinthSearchMetadataItem, ModrinthV3VersionUpdateMetadataItem, ModrinthVersionUpdateMetadataItem, MojangJavaRuntimeComponentMetadataItem, MojangJavaRuntimesMetadataItem, NeoforgeInstallerMavenMetadataItem, UnluckyClientReleasesMetadataItem, VersionUpdateParameters, VersionV3LoaderFields, VersionV3UpdateParameters}, manager::MetaLoadError}, mod_metadata::{ContentUpdateAction, ContentUpdateKey}, skin_manager::SkinManager
+    BackendState, CachedMinecraftProfile, LoginError, account::BackendAccount, arcfactory::ArcStrFactory, export::ExportError, fs::FolderChanges, instance::Instance, launch::{ArgumentExpansionKey, LaunchError}, log_reader, metadata::{items::{AssetsIndexMetadataItem, CurseforgeChangelogMetadataItem, CurseforgeGetModFilesMetadataItem, CurseforgeSearchMetadataItem, FabricLoaderManifestMetadataItem, ForgeInstallerMavenMetadataItem, MinecraftVersionManifestMetadataItem, MinecraftVersionMetadataItem, ModrinthChangelogMetadataItem, ModrinthProjectMetadataItem, ModrinthProjectVersionsMetadataItem, ModrinthSearchMetadataItem, ModrinthV3VersionUpdateMetadataItem, ModrinthVersionUpdateMetadataItem, MojangJavaRuntimeComponentMetadataItem, MojangJavaRuntimesMetadataItem, NeoforgeInstallerMavenMetadataItem, QuiltLoaderManifestMetadataItem, UnluckyClientReleasesMetadataItem, VersionUpdateParameters, VersionV3LoaderFields, VersionV3UpdateParameters}, manager::MetaLoadError}, mod_metadata::{ContentUpdateAction, ContentUpdateKey}, skin_manager::SkinManager
 };
 
 impl BackendState {
@@ -54,6 +54,10 @@ impl BackendState {
                         bridge::meta::MetadataRequest::MinecraftVersionManifest => {
                             let (result, handle) = meta.fetch_with_keepalive(MinecraftVersionManifestMetadataItem, force_reload).await;
                             (result.map(MetadataResult::MinecraftVersionManifest), handle)
+                        },
+                        bridge::meta::MetadataRequest::QuiltLoaderManifest => {
+                            let (result, handle) = meta.fetch_with_keepalive(QuiltLoaderManifestMetadataItem, force_reload).await;
+                            (result.map(MetadataResult::QuiltLoaderManifest), handle)
                         },
                         bridge::meta::MetadataRequest::FabricLoaderManifest => {
                             let (result, handle) = meta.fetch_with_keepalive(FabricLoaderManifestMetadataItem, force_reload).await;
@@ -130,6 +134,18 @@ impl BackendState {
                     crate::duplicate::duplicate_instance(backend, id, &name, modal_action).await;
                 });
             },
+            MessageToBackend::PlanInstancePort { id, minecraft_version, loader, channel, modal_action } => {
+                let backend = self.clone();
+                tokio::task::spawn(async move {
+                    _ = channel.send(backend.plan_instance_port(id, minecraft_version, loader, &modal_action).await);
+                });
+            },
+            MessageToBackend::PortInstance { id, request, modal_action } => {
+                let backend = self.clone();
+                tokio::task::spawn(async move {
+                    backend.port_instance(id, request, modal_action).await;
+                });
+            },
             MessageToBackend::ExportInstance { id, format, options, output, modal_action } => {
                 let backend = self.clone();
                 tokio::task::spawn(async move {
@@ -182,6 +198,13 @@ impl BackendState {
                     });
                 }
                 self.back_up_and_sync_instance(id).await;
+            },
+            MessageToBackend::SetInstanceBackUpWorlds { id, back_up_worlds } => {
+                if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
+                    instance.configuration.modify(|configuration| {
+                        configuration.back_up_worlds = back_up_worlds;
+                    });
+                }
             },
             MessageToBackend::SetInstanceSandboxing { id, sandbox } => {
                 if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
@@ -737,7 +760,7 @@ impl BackendState {
                                                     }).await
                                                 },
                                                 extra => {
-                                                    let loaders = extra.modrinth_loaders(instance_modrinth_loader);
+                                                    let loaders = extra.modrinth_loaders(loader);
                                                     meta.fetch(ModrinthVersionUpdateMetadataItem {
                                                         sha1: sha1.clone(),
                                                         params: VersionUpdateParameters {
@@ -1286,6 +1309,18 @@ impl BackendState {
                 self.set_syncing(target, is_file, value).await;
                 _ = done.send(());
             },
+            MessageToBackend::GetWorldBackups { id, channel } => {
+                _ = channel.send(self.world_backups(id).await);
+            },
+            MessageToBackend::CreateWorldBackups { id, world, reason, channel } => {
+                _ = channel.send(self.create_world_backups(id, world, reason).await);
+            },
+            MessageToBackend::RestoreWorldBackup { id, world, backup, as_copy, channel } => {
+                _ = channel.send(self.restore_world_backup(id, world, backup, as_copy).await);
+            },
+            MessageToBackend::DeleteWorldBackup { id, world, backup, channel } => {
+                _ = channel.send(self.delete_world_backup(id, world, backup).await);
+            },
             MessageToBackend::GetSyncBackups { channel } => {
                 if let Some(backups) = self.sync_backups().await {
                     _ = channel.send(backups);
@@ -1299,6 +1334,12 @@ impl BackendState {
             },
             MessageToBackend::DeleteSyncBackup { id, channel } => {
                 _ = channel.send(self.delete_sync_backup(id).await);
+            },
+            MessageToBackend::ScanStorage { channel } => {
+                _ = channel.send(self.scan_storage().await);
+            },
+            MessageToBackend::CleanStorage { files, channel } => {
+                _ = channel.send(self.clean_storage(files).await);
             },
             MessageToBackend::ScanSync { channel } => {
                 _ = channel.send(self.scan_sync().await);
@@ -1814,7 +1855,12 @@ impl BackendState {
                 SkinManager::remove_skin(&self, skin);
             },
             MessageToBackend::AddToSkinLibrary { source } => {
+                let mut saved_sender = None;
                 let (bytes, filename) = match source {
+                    bridge::message::UrlOrFile::Bytes { bytes, filename, saved } => {
+                        saved_sender = Some(saved);
+                        (bytes.to_vec(), filename)
+                    },
                     bridge::message::UrlOrFile::Url { url } => {
                         let url = match url::Url::parse(&*url) {
                             Ok(url) => url,
@@ -1896,6 +1942,8 @@ impl BackendState {
                 if let Err(err) = crate::fs::write_safe(&path, &bytes) {
                     log::error!("Error while saving skin: {:?}", err);
                     self.send.send_error("Error while saving skin, see logs for more details");
+                } else if let Some(saved) = saved_sender {
+                    _ = saved.send(());
                 }
             },
             MessageToBackend::CopyPlayerSkin { username } => {

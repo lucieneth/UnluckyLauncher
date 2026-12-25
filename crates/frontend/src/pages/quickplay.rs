@@ -32,7 +32,7 @@ use crate::{
     },
     icon::UnluckyIcon,
     interface_config::InterfaceConfig,
-    pages::{instances_page::VersionList, page::Page, store_page::StoreKind},
+    pages::{instances_page::{InstancesSection, VersionList}, page::Page, store_page::StoreKind},
     png_render_cache, root, ui,
 };
 
@@ -42,6 +42,7 @@ const SERVER_BATCH: usize = 5;
 pub struct QuickplayPage {
     world_limit: usize,
     server_limit: usize,
+    instances_section: Entity<InstancesSection>,
     data: DataEntities,
     backend_handle: BackendHandle,
     versions: Entity<FrontendMetadataState>,
@@ -84,6 +85,7 @@ impl QuickplayPage {
         let mut this = Self {
             world_limit: WORLD_BATCH,
             server_limit: SERVER_BATCH,
+            instances_section: cx.new(|cx| InstancesSection::new(data, window, cx)),
             data: data.clone(),
             backend_handle: data.backend_handle.clone(),
             versions,
@@ -206,7 +208,8 @@ impl Render for QuickplayPage {
                     .items_start()
                     .gap_8()
                     .child(v_flex().flex_1().min_w_0().child(self.render_worlds(&entry, cx)))
-                    .child(v_flex().flex_1().min_w_0().child(self.render_servers(&entry, cx))));
+                    .child(v_flex().flex_1().min_w_0().child(self.render_servers(&entry, cx))))
+                .child(self.instances_section.clone());
         }
 
         content.into_any_element()
@@ -947,9 +950,8 @@ impl RenderOnce for Preset {
 }
 
 
-/// The Play button while a launch is in progress: current step, a bar and a cancel button.
-pub(crate) fn render_launch_progress(launch: bridge::modal_action::ModalAction, cx: &App) -> AnyElement {
-    let theme = cx.theme();
+/// The current step of a launch, its bar and a cancel button. The id tells apart the places that show the same launch.
+fn launch_progress_parts(launch: &bridge::modal_action::ModalAction, id: &str) -> (SharedString, Div, Button) {
     let (title, amount) = launch.write_trackers(|trackers| {
         trackers.iter().rev()
             .find(|t| t.get_finished_at().is_none())
@@ -971,20 +973,26 @@ pub(crate) fn render_launch_progress(launch: bridge::modal_action::ModalAction, 
             .w(relative(0.3))
             .rounded_full()
             .bg(rgb(0xc4b5fd))
-            .with_animation("launch-indeterminate", Animation::new(Duration::from_millis(1400)).repeat()
+            .with_animation(SharedString::from(format!("launch-indeterminate-{id}")), Animation::new(Duration::from_millis(1400)).repeat()
                 .with_easing(ease_in_out), |this, t| this.left(relative(-0.3 + 1.3 * t)))
             .into_any_element(),
     };
+    let bar = div().relative().overflow_hidden().h(px(4.)).w_full().rounded_full().bg(gpui::white().opacity(0.15)).child(bar);
 
-    let cancel = {
-        let launch = launch.clone();
-        Button::new("quickplay-cancel-launch")
-            .small()
-            .ghost()
-            .icon(UnluckyIcon::Close)
-            .tooltip(t::quickplay::launch::cancel())
-            .on_click(move |_, _, _| launch.request_cancel.cancel())
-    };
+    let launch = launch.clone();
+    let cancel = Button::new(SharedString::from(format!("cancel-launch-{id}")))
+        .ghost()
+        .icon(UnluckyIcon::Close)
+        .tooltip(t::quickplay::launch::cancel())
+        .on_click(move |_, _, _| launch.request_cancel.cancel());
+
+    (title, bar, cancel)
+}
+
+/// The Play button while a launch is in progress: current step, a bar and a cancel button.
+pub(crate) fn render_launch_progress(launch: bridge::modal_action::ModalAction, cx: &App) -> AnyElement {
+    let theme = cx.theme();
+    let (title, bar, cancel) = launch_progress_parts(&launch, "hero");
 
     h_flex()
         .h(px(40.))
@@ -1001,9 +1009,26 @@ pub(crate) fn render_launch_progress(launch: bridge::modal_action::ModalAction, 
             .min_w_0()
             .gap_1()
             .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).truncate().child(title))
-            .child(div().relative().overflow_hidden().h(px(4.)).w_full().rounded_full().bg(gpui::white().opacity(0.15)).child(bar)))
-        .child(cancel)
+            .child(bar))
+        .child(cancel.small())
         .into_any_element()
+}
+
+/// The same progress in the space of the small Play button of an instance card or row.
+pub(crate) fn render_compact_launch_progress(launch: &bridge::modal_action::ModalAction, instance: InstanceID) -> Div {
+    let (title, bar, cancel) = launch_progress_parts(launch, &format!("instance-{}", instance.index));
+
+    h_flex()
+        .h_6()
+        .min_w_0()
+        .gap_1()
+        .child(v_flex()
+            .flex_1()
+            .min_w_0()
+            .gap_0p5()
+            .child(div().text_xs().line_height(px(14.)).truncate().child(title))
+            .child(bar))
+        .child(cancel.xsmall())
 }
 
 fn format_session(secs: u64) -> String {
