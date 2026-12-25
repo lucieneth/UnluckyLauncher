@@ -4,7 +4,7 @@
 
 **A fast, native Minecraft launcher written in Rust.**
 
-Java instances, Bedrock, spin-offs, mods, skins and servers in one window.<br>
+Java, Bedrock, the spin-offs, modpacks, skins and your own servers in one window.<br>
 No Electron, no web view: the interface is drawn on the GPU with [GPUI](https://www.gpui.rs/).
 
 [![Download](https://img.shields.io/github/v/release/lucieneth/UnluckyLauncher?style=for-the-badge&label=download&color=ec4899)](https://github.com/lucieneth/UnluckyLauncher/releases/latest)
@@ -13,7 +13,7 @@ No Electron, no web view: the interface is drawn on the GPU with [GPUI](https://
 ![Platform](https://img.shields.io/badge/platform-windows-38bdf8?style=for-the-badge)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)](LICENSE)
 
-<img src=".github/assets/quickplay.jpg" alt="Java page with worlds and servers" width="100%">
+<img src=".github/assets/java.jpg" alt="Java page with worlds, servers and instances" width="100%">
 
 </div>
 
@@ -39,44 +39,55 @@ It is a fork of [Pandora Launcher](https://github.com/Moulberry/PandoraLauncher)
 
 <table>
   <tr>
-    <td width="50%"><img src=".github/assets/java.jpg" alt="Java instances"></td>
+    <td width="50%"><img src=".github/assets/server.jpg" alt="Server resources"></td>
+    <td width="50%"><img src=".github/assets/skin-editor.jpg" alt="Skin editor"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Servers</b>: run your hosted servers from the launcher</td>
+    <td align="center"><b>Skin editor</b>: paint skins with layers, filters and presets</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src=".github/assets/wardrobe.jpg" alt="Wardrobe"></td>
+    <td width="50%"><img src=".github/assets/mods.jpg" alt="Mod browser"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Wardrobe</b>: skins and capes with a 3D preview</td>
+    <td align="center"><b>Gameplay</b>: mods and datapacks from Modrinth and CurseForge</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src=".github/assets/spinoffs.jpg" alt="Spin-offs"></td>
     <td width="50%"><img src=".github/assets/bedrock.jpg" alt="Bedrock Edition"></td>
   </tr>
   <tr>
-    <td align="center"><b>Java</b>: your instances, last played on top</td>
+    <td align="center"><b>Spin-offs</b>: Dungeons, Dungeons II, Legends and Story Mode</td>
     <td align="center"><b>Bedrock</b>: worlds, servers and add-ons</td>
   </tr>
   <tr>
-    <td width="50%"><img src=".github/assets/mods.jpg" alt="Mod browser"></td>
-    <td width="50%"><img src=".github/assets/wardrobe.jpg" alt="Wardrobe"></td>
+    <td width="50%"><img src=".github/assets/sync.jpg" alt="Syncing"></td>
+    <td width="50%"><img src=".github/assets/storage.jpg" alt="Storage settings"></td>
   </tr>
   <tr>
-    <td align="center"><b>Mods</b>: Modrinth and CurseForge</td>
-    <td align="center"><b>Wardrobe</b>: skins and capes with a 3D preview</td>
-  </tr>
-  <tr>
-    <td width="50%"><img src=".github/assets/sync.jpg" alt="Shared files"></td>
-    <td width="50%"><img src=".github/assets/import.jpg" alt="Import instances"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Sync</b>: share settings and worlds between instances</td>
-    <td align="center"><b>Import</b>: bring instances from other launchers</td>
+    <td align="center"><b>Syncing</b>: share settings and worlds between instances</td>
+    <td align="center"><b>Storage</b>: see what takes up space and clean it up</td>
   </tr>
 </table>
 
 <div align="center">
 <img src=".github/assets/instance.jpg" alt="Mods in an instance" width="100%">
-<br><b>Instance</b>: mods, resource packs, shaders and logs in one place
+<br><b>Instance</b>: mods, resource packs, shaders, world backups and logs in one place
 </div>
 
 ## Highlights
 
-- **Straight into the game.** The Java page lists your worlds and servers, with player counts and ping, and joins them in one click.
-- **Java and Bedrock together.** Bedrock for Windows has its own page with worlds, servers and add-on import.
-- **The spin-offs too.** Minecraft Dungeons, Dungeons II and Legends start from the same window, whether they came from Steam or the Microsoft Store (Windows only).
-- **Mods stored once.** Instances share identical mod files instead of keeping a copy each.
-- **Less work on every launch.** Files that were already verified and mods that didn't change are reused.
+- **Straight into the game.** The Java page lists your worlds and servers, with player counts and ping, and joins them in one click. Your instances are right below.
+- **Your servers in the launcher.** Sign in to Unlucky Hosting to get the console, players, mods, files and backups. Play starts a sleeping server, checks that your mods match and joins it.
+- **Move to a new Minecraft version safely.** Copy an instance to another version or mod loader. You see which mods have a matching version before anything is created, and the original stays as it was.
+- **A skin editor in the Wardrobe.** Paint on layers, add filters and put a Santa hat on any skin. Saving always makes a new skin.
+- **World backups.** Back up a world by hand or automatically before playing, and restore it over the current one or next to it.
+- **All of Minecraft together.** Java, Bedrock for Windows, Dungeons, Dungeons II, Legends and Story Mode start from the same window.
+- **Mods stored once.** Instances share identical mod files instead of keeping a copy each, and files that were already verified aren't checked again on every launch.
 - **Unlucky Client built in.** Install and update [our client mod](https://github.com/lucieneth/UnluckyUtilityMod) straight from its GitHub releases.
+- **It snows in winter.** From December to February, with a switch in the title bar.
 
 ## Features
 
@@ -85,9 +96,13 @@ It is a fork of [Pandora Launcher](https://github.com/Moulberry/PandoraLauncher)
 
 | Feature | What it does |
 | --- | --- |
-| Mod loaders | Vanilla, Fabric, Forge and NeoForge |
+| Mod loaders | Vanilla, Fabric, Quilt, Forge and NeoForge |
 | Quickplay | Join a world or a server directly |
+| Copy to another version | Copy an instance to another Minecraft version or loader, with a report of what fits first |
+| World backups | By hand or before playing. Changing the Minecraft version offers a backup too |
 | Duplicate and export | Copy an instance, or export it as a zip, Modrinth or CurseForge pack |
+| Share with friends | Save an instance as a small `.mrpack` with links to its mods and its configs. Accounts, worlds and screenshots are never included |
+| Import | Bring instances from Prism, MultiMC, CurseForge, Modrinth and ATLauncher |
 | Playtime | Total time and current session for each instance |
 | Logs | Live game output, old logs and log upload |
 | Per-instance settings | Memory, JVM flags, Java binary and wrapper command |
@@ -100,11 +115,29 @@ It is a fork of [Pandora Launcher](https://github.com/Moulberry/PandoraLauncher)
 
 | Feature | What it does |
 | --- | --- |
-| Modrinth and CurseForge | Browse mods, modpacks, resource packs and shaders |
+| Gameplay and Visuals | Browse mods, datapacks, resource packs and shaders on Modrinth and CurseForge |
+| Datapacks | Install them straight into the world you choose |
+| Modpacks | Install packs from Modrinth, CurseForge or an `.mrpack` file, or build your own. Each keeps its own mod settings |
+| Pack preview | See what is in a modpack before installing it, with a warning for mods from outside Modrinth and CurseForge |
 | Updates | Check installed content, with release, beta or alpha channels |
 | Toggles | Turn a mod off without deleting it |
-| Modpacks | Install packs, including `.mrpack` files, each with its own mod settings |
-| Share with friends | Save an instance as a small file with its mod list and configs. Mods from Modrinth and CurseForge are downloaded again, not copied |
+
+</details>
+
+<details>
+<summary><b>🖥️ Servers</b></summary>
+
+These need an account on an Unlucky Hosting server. The password isn't stored, and the sign-in token stays in the system keyring.
+
+| Feature | What it does |
+| --- | --- |
+| Play | Starts the server if it sleeps, compares your mods with it and joins |
+| Console and players | Read the console, send commands and manage players |
+| Resources | CPU and memory graphs, disk use and uptime |
+| Mods and files | Manage the server's mods and edit its files |
+| Unlucky Plugins | Add our own server mods to Fabric servers, downloaded from GitHub |
+| Backups and schedules | Automatic backups with a limit you choose, and scheduled tasks |
+| New servers | Create a server, import one, or send an instance from your computer |
 
 </details>
 
@@ -115,7 +148,22 @@ It is a fork of [Pandora Launcher](https://github.com/Moulberry/PandoraLauncher)
 | --- | --- |
 | Accounts | Several accounts, with sign-in tokens kept in the system keyring |
 | Wardrobe | Add skins from a file, a URL or another player |
+| Skin editor | Layers, undo, filters for the whole skin or one part, and presets such as Santa hat, Pumpkin head and Ghost. You can save your own presets |
 | Capes | Pick from the capes you own and preview them in 3D |
+
+</details>
+
+<details>
+<summary><b>⚔️ Bedrock and spin-offs</b></summary>
+
+These work on Windows only.
+
+| Feature | What it does |
+| --- | --- |
+| Bedrock | Worlds, servers and add-on import |
+| Spin-offs | Dungeons, Dungeons II, Legends and both seasons of Story Mode. Found automatically from Steam and the Microsoft Store, or point the launcher at the `.exe` |
+
+You need to own the games. Story Mode is no longer sold, so it only works if you already have a copy.
 
 </details>
 
@@ -124,21 +172,15 @@ It is a fork of [Pandora Launcher](https://github.com/Moulberry/PandoraLauncher)
 
 | Feature | What it does |
 | --- | --- |
-| Import | Prism, MultiMC, CurseForge, Modrinth and ATLauncher |
-| Sync | Share options, servers, worlds, configs, screenshots and mod data between instances |
-| Backups | Game and mod settings are backed up before every launch and can be restored |
+| Syncing | Share options, servers, worlds, configs, screenshots and mod data between instances |
+| Settings backups | Game and mod settings are backed up before every launch and can be restored |
+| Storage | See what takes up space and remove downloads that no instance uses. Files that can't be downloaded again go to the recycle bin |
+| Move the launcher's folder | Move everything to another drive. Files are checked before the old ones are deleted |
+| Updates | The launcher checks for signed updates at startup |
 | Notifications | A history of what the launcher told you |
-| Languages | English, Czech, Polish, German, Hungarian, Swedish, Russian, French, Italian and Turkish |
+| Languages | English and Czech. Polish, German, Hungarian, Swedish, Russian, French, Italian and Turkish are partly translated |
 
 </details>
-
-## Planned
-
-These are **not** in the launcher yet:
-
-- **Fork an instance onto another Minecraft version**, finding the right version of each mod for it.
-- **Storage cleaner** that shows what takes up space and can restore what it removed.
-- **Skin editor** inside the Wardrobe.
 
 ## Building from source
 
