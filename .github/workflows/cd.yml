@@ -1,9 +1,10 @@
 name: Release
 
-# Pushing a v* or preview-* tag builds the installer and puts it in a draft
-# release. Users get nothing until that draft is published by hand. Running this
-# workflow manually only builds, and leaves the files on the workflow run, unless
-# it is told to make the draft for a tag that already exists.
+# Pushing a v* or preview-* tag builds the Windows installer and the Linux
+# AppImage and puts them in a draft release. Users get nothing until that draft
+# is published by hand. Running this workflow manually only builds, and leaves the
+# files on the workflow run, unless it is told to make the draft for a tag that
+# already exists.
 on:
   push:
     tags: ["v*", "preview-*"]
@@ -104,10 +105,73 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  linux:
+    # Not ubuntu-latest: the AppImage needs at least the glibc it was built with
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    env:
+      VERSION: ${{ inputs.version || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.draft && format('refs/tags/{0}', inputs.version) || github.ref }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+
+      - name: Install libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libssl-dev libdbus-1-dev libx11-xcb-dev libxkbcommon-x11-dev pkg-config libseccomp-dev libfontconfig-dev libudev-dev
+
+      - name: Download dependencies
+        run: cargo fetch --locked
+
+      - name: Build
+        env:
+          UNLUCKY_MSA_CLIENT_ID: ${{ vars.UNLUCKY_MSA_CLIENT_ID }}
+          UNLUCKY_CURSEFORGE_API_KEY: ${{ secrets.UNLUCKY_CURSEFORGE_API_KEY }}
+          UNLUCKY_UPDATE_PUBKEY: ${{ vars.UNLUCKY_UPDATE_PUBKEY }}
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.SIGNER_SECRET_KEY }}
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.SIGNER_PASSWORD }}
+          DISCORD_INVITE: ${{ vars.DISCORD_INVITE }}
+          GITHUB_REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          if [[ "$VERSION" == preview-* ]]; then
+            # The same as for Windows
+            for name in UNLUCKY_MSA_CLIENT_ID UNLUCKY_CURSEFORGE_API_KEY; do
+              if [[ -z "${!name}" ]]; then unset "$name"; fi
+            done
+            bash scripts/build_linux.sh preview "${VERSION#preview-}"
+          else
+            bash scripts/build_linux.sh "$VERSION"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UnluckyLauncher-Linux
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  # Only when both builds worked, so that a release never lacks one of them
+  release:
+    needs: [windows, linux]
+    if: github.event_name == 'push' || inputs.draft
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version || github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
       - name: Create draft release
-        if: github.event_name == 'push' || inputs.draft
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           flags=(--draft --verify-tag)
           if [[ "$VERSION" == preview-* ]]; then
@@ -117,8 +181,9 @@ jobs:
           - TODO
 
           **Install**
-          - Download `UnluckyLauncher-Windows-x86_64-Setup.exe` below and run it. It doesn't need administrator rights, and you can pick the folder.
+          - **Windows:** download `UnluckyLauncher-Windows-x86_64-Setup.exe` below and run it. It doesn't need administrator rights, and you can pick the folder.
           - `UnluckyLauncher-Windows-x86_64-Portable.exe` runs without installing and keeps its data next to itself.
+          - **Linux and Steam Deck:** run `curl -fsSL https://raw.githubusercontent.com/lucieneth/UnluckyLauncher/unlucky/website/install.sh | bash` in a terminal (Konsole in Desktop Mode on the Deck), or download `UnluckyLauncher-Linux-x86_64.AppImage`.
           - Windows may show a SmartScreen warning, because the files aren't code-signed yet.
 
           **Good to know**
@@ -131,4 +196,4 @@ jobs:
             # beta download it by hand
             if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
           fi
-          gh release create "$VERSION" dist/*.exe dist/*.json "${flags[@]}"
+          gh release create "$VERSION" dist/*.exe dist/*.AppImage dist/*.json "${flags[@]}"
