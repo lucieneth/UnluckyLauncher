@@ -10,7 +10,7 @@ use schema::{curseforge::{CurseforgeClassId, CurseforgeModLoaderType, Curseforge
 use ustr::Ustr;
 
 use crate::{
-    component::{depth::{CardHover, lift, top_highlight}, fluid_menu::{Align, FluidMenu, Placement}, motion::SlidingHighlight, section::{CONTROL_HEIGHT, switch_bar, switch_tab}}, entity::DataEntities, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{curseforge_page::CurseforgeSearchPage, modrinth_page::ModrinthSearchPage, page::Page}, root, ui::PageType,
+    component::{depth::{CardHover, lift, top_highlight}, fluid_menu::{Align, FluidMenu, Placement}, motion::{SlidingHighlight, TabSwitch}, section::{CONTROL_HEIGHT, switch_bar, switch_tab}}, entity::DataEntities, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{curseforge_page::CurseforgeSearchPage, modrinth_page::ModrinthSearchPage, page::Page}, root, ui::PageType,
 };
 
 /// The orders that both providers can sort by
@@ -466,6 +466,7 @@ pub struct StorePage {
     install_for: Option<InstanceID>,
     data: DataEntities,
     kind_highlight: SlidingHighlight,
+    tab_switch: TabSwitch,
     modrinth: Entity<ModrinthSearchPage>,
     curseforge: Entity<CurseforgeSearchPage>,
     search_state: Entity<InputState>,
@@ -500,6 +501,7 @@ impl StorePage {
             install_for,
             data: data.clone(),
             kind_highlight: SlidingHighlight::default(),
+            tab_switch: TabSwitch::default(),
             modrinth: cx.new(|cx| ModrinthSearchPage::new(kind, install_for, data, cx)),
             curseforge: cx.new(|cx| CurseforgeSearchPage::new(kind, install_for, data, cx)),
             search_state,
@@ -843,6 +845,10 @@ impl Render for StorePage {
         let active_filters = self.render_active_filters(&page, window, cx);
         let install_options = self.render_install_options(cx);
 
+        let kind = self.kind.group().and_then(|group| group.kinds().iter().position(|kind| *kind == self.kind)).unwrap_or(0);
+        let results = if curseforge { self.curseforge.clone().into() } else { self.modrinth.clone().into() };
+        let results = self.tab_switch.render(results, kind * 2 + usize::from(curseforge), window, cx);
+
         let search = Input::new(&self.search_state)
             .prefix(Icon::new(UnluckyIcon::Search).small())
             .large()
@@ -864,11 +870,7 @@ impl Render for StorePage {
                 .items_start()
                 .child(div().flex_1().min_w_0().children(active_filters))
                 .children(install_options)))
-            .child(div().flex_1().min_h_0().w_full().map(|this| if curseforge {
-                this.child(self.curseforge.clone())
-            } else {
-                this.child(self.modrinth.clone())
-            }))
+            .child(results)
     }
 }
 
@@ -985,6 +987,9 @@ impl RenderOnce for CardAction {
         }
     }
 }
+
+/// How many loading cards fill a page before its first results
+pub(crate) const LOADING_CARDS: usize = 12;
 
 /// Takes the place of a [`ProjectCard`] that is still loading
 pub(crate) fn loading_card(index: usize, cx: &App) -> Div {

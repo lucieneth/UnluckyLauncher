@@ -7,7 +7,7 @@ use gpui_component::{ActiveTheme as _, Icon, Sizable, Theme, button::{Button, Bu
 use schema::hosting::{HostingRole, Server, ServerState, Software};
 
 use crate::{
-    component::{card_row, depth, motion::{self, SlidingHighlight}, section::lavender_button},
+    component::{card_row, depth, motion::{SlidingHighlight, TabSwitch}, section::lavender_button},
     entity::DataEntities,
     icon::UnluckyIcon,
     interface_config::HEADING_FONT,
@@ -82,6 +82,7 @@ pub struct ServerPage {
     tab: ServerTab,
     content: AnyView,
     highlight: SlidingHighlight,
+    tab_switch: TabSwitch,
     _subscription: Subscription,
     _clock: Task<()>,
 }
@@ -134,7 +135,7 @@ impl ServerPage {
             }
         });
         let content = cx.new(|cx| ConsoleTab::new(data, id.clone(), None, window, cx)).into();
-        Self { data: data.clone(), id, tab: ServerTab::Console, content, highlight: SlidingHighlight::default(), _subscription, _clock }
+        Self { data: data.clone(), id, tab: ServerTab::Console, content, highlight: SlidingHighlight::default(), tab_switch: TabSwitch::default(), _subscription, _clock }
     }
 
     fn open(&mut self, tab: ServerTab, window: &mut Window, cx: &mut Context<Self>) {
@@ -286,12 +287,13 @@ impl Render for ServerPage {
         let hero = self.render_hero(&server, cx);
         let messages = self.render_messages(&server, cx);
         let tabs = self.render_tabs(&server, window, cx);
+        let position = TABS.iter().position(|tab| *tab == self.tab).unwrap_or(TABS.len());
+        let content = self.tab_switch.render(self.content.clone(), position, window, cx);
         v_flex().size_full()
             .child(hero)
             .when(!messages.is_empty(), |page| page.child(v_flex().w_full().flex_none().px_6().pb_4().gap_2().children(messages)))
             .child(tabs)
-            .child(v_flex().flex_1().min_h_0().w_full()
-                .child(motion::page(("server-tab", self.tab as usize), self.content.clone().into_any_element())))
+            .child(content)
             .into_any_element()
     }
 }

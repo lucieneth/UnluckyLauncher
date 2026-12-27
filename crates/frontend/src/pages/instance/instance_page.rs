@@ -10,7 +10,7 @@ use gpui_component::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    component::{depth, motion::SlidingHighlight, instance_list::render_instance_icon, section::lavender_button},
+    component::{depth, motion::{SlidingHighlight, TabSwitch}, instance_list::render_instance_icon, section::lavender_button},
     entity::{DataEntities, instance::InstanceEntry}, game_output::GameOutputRoot, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{instance::{backups_subpage::InstanceBackupsSubpage, content_subpage::InstanceContentSubpage, logs_subpage::InstanceLogsSubpage, quickplay_subpage::InstanceQuickplaySubpage, settings_subpage::InstanceSettingsSubpage}, page::Page, quickplay::{render_launch_progress, render_running}}, root
 };
 
@@ -21,6 +21,7 @@ pub struct InstancePage {
     pub instance: Entity<InstanceEntry>,
     subpage: InstanceSubpage,
     tab_highlight: SlidingHighlight,
+    tab_switch: TabSwitch,
     _instance_subscription: Subscription,
 }
 
@@ -46,6 +47,7 @@ impl InstancePage {
 
         Self {
             tab_highlight: SlidingHighlight::default(),
+            tab_switch: TabSwitch::default(),
             _instance_subscription,
             data: data.clone(),
             instance,
@@ -337,9 +339,7 @@ impl Render for InstancePage {
             .size_full()
             .child(self.render_hero(cx))
             .child(self.render_tabs(window, cx))
-            .child(v_flex().flex_1().min_h_0().w_full().child(crate::component::motion::page(
-                ("instance-tab", self.subpage.page_type() as usize), self.subpage.clone().into_any_element(),
-            )))
+            .child(self.tab_switch.render(self.subpage.clone().into_view(), self.subpage.page_type().position(), window, cx))
     }
 }
 
@@ -358,6 +358,20 @@ pub enum InstanceSubpageType {
 }
 
 impl InstanceSubpageType {
+    /// The place of the tab in its row
+    fn position(self) -> usize {
+        match self {
+            Self::Quickplay => 0,
+            Self::Mods => 1,
+            Self::ResourcePacks => 2,
+            Self::Shaders => 3,
+            Self::Backups => 4,
+            Self::Logs => 5,
+            Self::LiveGameOutput => 6,
+            Self::Settings => 7,
+        }
+    }
+
     pub fn create(
         self,
         instance: &Entity<InstanceEntry>,
@@ -425,16 +439,16 @@ impl InstanceSubpage {
         }
     }
 
-    pub fn into_any_element(self) -> AnyElement {
+    pub fn into_view(self) -> AnyView {
         match self {
-            Self::Quickplay(entity) => entity.into_any_element(),
-            Self::Logs(entity) => entity.into_any_element(),
-            Self::Mods(entity) => entity.into_any_element(),
-            Self::ResourcePacks(entity) => entity.into_any_element(),
-            Self::Shaders(entity) => entity.into_any_element(),
-            Self::Backups(entity) => entity.into_any_element(),
-            Self::Settings(entity) => entity.into_any_element(),
-            Self::LiveGameOutput(entity) => entity.into_any_element(),
+            Self::Quickplay(entity) => entity.into(),
+            Self::Logs(entity) => entity.into(),
+            Self::Mods(entity) => entity.into(),
+            Self::ResourcePacks(entity) => entity.into(),
+            Self::Shaders(entity) => entity.into(),
+            Self::Backups(entity) => entity.into(),
+            Self::Settings(entity) => entity.into(),
+            Self::LiveGameOutput(entity) => entity.into(),
         }
     }
 }

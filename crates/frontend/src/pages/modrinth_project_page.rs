@@ -456,7 +456,7 @@ impl Render for ModrinthProjectPage {
                 .child(link_row)
                 .child(info_el)
                 .child(tabs_el)
-                .child(body_el)
+                .child(crate::component::motion::settle(("content-tab", active_tab), div().w_full().child(body_el)))
                 .into_any_element()
         } else {
             v_flex().p_4().gap_3().w_full()

@@ -1,6 +1,6 @@
 use std::{collections::VecDeque, sync::Arc};
 
-use crate::component::{backdrop::{background_artwork, BackdropSource}, fluid_menu::{Align, FluidMenu, Placement}, sidebar_avatar::SidebarAvatar, skin_sprite, motion};
+use crate::component::{backdrop::{self, background_artwork, background_crossfade, BackdropSource}, fluid_menu::{Align, FluidMenu, Placement}, sidebar_avatar::SidebarAvatar, skin_sprite, motion};
 
 use gpui::{prelude::*, *};
 use gpui_component::{
@@ -15,6 +15,14 @@ use crate::{
     }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{bedrock_page::BedrockPage, hosting::{account::AccountPage, addresses::AddressesPage, application::ApplicationPage, import::ImportServerPage, new_server::NewServerPage, ports::PortsPage, send::SendPage, server_page::ServerPage, servers_page::ServersPage, users::UsersPage}, import::ImportPage, instance::instance_page::InstancePage, modpacks_page::ModpacksPage, modrinth_project_page::ModrinthProjectPage, page::Page, quickplay::QuickplayPage, skin_editor_page::SkinEditorPage, skins_page::SkinsPage, spinoffs_page::SpinOffsPage, store_page::{StoreGroup, StoreKind, StorePage}, syncing_page::SyncingPage}, png_render_cache,
 };
 
+/// The page that was open before, while it makes place for the current one
+struct LeavingPage {
+    page: LauncherPage,
+    backdrop_source: BackdropSource,
+    navigation_id: usize,
+    switch: motion::Switch,
+}
+
 pub struct LauncherUI {
     data: DataEntities,
     page: LauncherPage,
@@ -27,7 +35,10 @@ pub struct LauncherUI {
     pending_page: Option<(PageType, Arc<[PageType]>)>,
     /// The picture behind the current page; shared between the two Mods providers.
     backdrop_source: BackdropSource,
+    /// Already loaded, for the next page
+    next_backdrop: BackdropSource,
     navigation_id: usize,
+    leaving: Option<LeavingPage>,
     pub(crate) title_menu: crate::component::title_menu::TitleMenu,
     account_panel: Option<Entity<crate::modals::accounts::Accounts>>,
     account_menu: FluidMenu,
@@ -151,14 +162,14 @@ impl LauncherPage {
             | LauncherPage::ImportServer(_))
     }
 
-    fn render(self, ui: &LauncherUI, window: &mut Window, cx: &mut Context<LauncherUI>) -> impl IntoElement {
+    /// The controls for the title bar, and the page itself.
+    fn render_parts(self, navigation_id: usize, window: &mut Window, cx: &mut App) -> (AnyElement, AnyElement) {
         fn process(entity: Entity<impl Page>, window: &mut Window, cx: &mut App) -> (bool, AnyElement, AnyElement) {
             entity.update(cx, |page, cx| {
                 (page.scrollable(cx), page.controls(window, cx).into_any_element(), page.render(window, cx).into_any_element())
             })
         }
 
-        let has_backdrop = self.has_backdrop();
         let (scrollable, controls, page) = match self {
             LauncherPage::Quickplay(entity) => process(entity, window, cx),
             LauncherPage::Bedrock(entity) => process(entity, window, cx),
@@ -183,6 +194,23 @@ impl LauncherPage {
             LauncherPage::InstancePage(entity) => process(entity, window, cx),
         };
 
+        let content = if scrollable {
+            div().flex_1().min_h_0().overflow_hidden().child(
+                v_flex().size_full().overflow_y_scrollbar().child(page),
+            ).into_any_element()
+        } else {
+            page
+        };
+        // The same id while it is open and while it leaves, so it keeps its scroll position.
+        (controls, v_flex().id(("page", navigation_id)).size_full().child(content).into_any_element())
+    }
+
+    fn render(self, ui: &LauncherUI, window: &mut Window, cx: &mut Context<LauncherUI>) -> impl IntoElement {
+        let has_backdrop = self.has_backdrop();
+        let (controls, content) = self.render_parts(ui.navigation_id, window, cx);
+        let leaving = ui.leaving.as_ref().filter(|leaving| !leaving.switch.has_left())
+            .map(|leaving| leaving.page.clone().render_parts(leaving.navigation_id, window, cx).1);
+
         let config = InterfaceConfig::get(cx);
         let page_path = PagePath::new(ui.data.clone(), config.main_page.clone(), config.page_path.clone());
         let title_bar = MainTitleBar {
@@ -194,17 +222,9 @@ impl LauncherPage {
             borderless: has_backdrop,
         };
 
-        let content = if scrollable {
-            div().flex_1().min_h_0().overflow_hidden().child(
-                v_flex().size_full().overflow_y_scrollbar().child(page),
-            ).into_any_element()
-        } else {
-            page
-        };
-
         v_flex().relative().size_full().overflow_hidden()
             .child(title_bar)
-            .child(motion::page(("page", ui.navigation_id), content))
+            .child(motion::Switch::render(ui.leaving.as_ref().map(|leaving| leaving.switch), content, leaving))
     }
 }
 
@@ -212,12 +232,36 @@ impl LauncherUI {
     /// What lies behind the page, next to the sidebar. The window draws it, so that the snow can fall
     /// between the picture and the page without the page being drawn again.
     pub fn backdrop(&self, front: impl IntoElement, cx: &mut App) -> Div {
-        let artwork = match &self.page {
-            LauncherPage::InstancePage(page) => {
-                let instance = page.read(cx).instance.clone();
-                Some(crate::component::backdrop::instance_artwork(&instance, cx))
+        fn artwork(page: &LauncherPage, source: &BackdropSource, cx: &mut App) -> Option<AnyElement> {
+            match page {
+                LauncherPage::InstancePage(page) => {
+                    let instance = page.read(cx).instance.clone();
+                    Some(backdrop::instance_artwork(&instance, cx))
+                },
+                page => page.has_backdrop().then(|| background_artwork(source, cx).into_any_element()),
+            }
+        }
+        let shared = |page: &LauncherPage| page.has_backdrop() && !matches!(page, LauncherPage::InstancePage(_));
+        let fade = |artwork: Option<AnyElement>, opacity: f32| artwork
+            .map(|artwork| div().absolute().inset_0().opacity(opacity).child(artwork).into_any_element());
+
+        // The taller picture fades and the other one lies still behind it, so the background never dips.
+        let artwork: Vec<AnyElement> = match &self.leaving {
+            None => artwork(&self.page, &self.backdrop_source, cx).into_iter().collect(),
+            Some(leaving) => {
+                let t = leaving.switch.backdrop();
+                if shared(&leaving.page) && shared(&self.page) {
+                    vec![background_crossfade(&leaving.backdrop_source, &self.backdrop_source, t, cx).into_any_element()]
+                } else {
+                    let old = artwork(&leaving.page, &leaving.backdrop_source, cx);
+                    let new = artwork(&self.page, &self.backdrop_source, cx);
+                    if shared(&self.page) || old.is_none() {
+                        old.into_iter().chain(fade(new, t)).collect()
+                    } else {
+                        new.into_iter().chain(fade(old, 1. - t)).collect()
+                    }
+                }
             },
-            page => page.has_backdrop().then(|| background_artwork(&self.backdrop_source, cx).into_any_element()),
         };
         div()
             .absolute()
@@ -301,6 +345,10 @@ impl LauncherUI {
             },
         };
 
+        let backdrop_source = BackdropSource::random(None, cx);
+        let next_backdrop = BackdropSource::random(Some(&backdrop_source), cx);
+        backdrop::preload(&next_backdrop, cx);
+
         let avatar = cx.new(|cx| SidebarAvatar::new(data.clone(), cx));
         // The account button shows its figure even when the sidebar is collapsed.
         cx.observe(&avatar, |_, _, cx| cx.notify()).detach();
@@ -315,7 +363,9 @@ impl LauncherUI {
             previous_pages: FxHashMap::default(),
             pending_page,
             navigation_id: 0,
-            backdrop_source: BackdropSource::random(None, cx),
+            backdrop_source,
+            next_backdrop,
+            leaving: None,
             title_menu: Default::default(),
             account_panel: None,
             account_menu: FluidMenu::default(),
@@ -468,10 +518,30 @@ impl LauncherUI {
         if self.switch_store_tab(&page, &page_path, window, cx) {
             return;
         }
+        let last_navigation_id = self.navigation_id;
         self.navigation_id = self.navigation_id.wrapping_add(1);
         self.account_menu.close(window, cx);
 
-        self.backdrop_source = BackdropSource::random(Some(&self.backdrop_source), cx);
+        // Settings and the folder can have changed since the next picture was picked.
+        if !self.next_backdrop.is_current(cx) {
+            self.next_backdrop = BackdropSource::random(Some(&self.backdrop_source), cx);
+        }
+        let last_backdrop = std::mem::replace(&mut self.backdrop_source, self.next_backdrop.clone());
+        self.next_backdrop = BackdropSource::random(Some(&self.backdrop_source), cx);
+        backdrop::preload(&self.next_backdrop, cx);
+
+        // Deeper pages come from the right, going back comes from the left, and other pages rise.
+        let from = match page_path.len().cmp(&InterfaceConfig::get(cx).page_path.len()) {
+            std::cmp::Ordering::Greater => point(28., 0.),
+            std::cmp::Ordering::Less => point(-28., 0.),
+            std::cmp::Ordering::Equal => point(0., 20.),
+        };
+        self.leaving = (!cx.reduce_motion()).then(|| LeavingPage {
+            page: self.page.clone(),
+            backdrop_source: last_backdrop,
+            navigation_id: last_navigation_id,
+            switch: motion::Switch::new(from),
+        });
 
         let config = InterfaceConfig::get_mut(cx);
         let previous_page_type = std::mem::replace(&mut config.main_page, page.clone());
@@ -582,6 +652,12 @@ impl Render for LauncherUI {
             (config.main_page.clone(), !config.hide_skins, config.sidebar_collapsed(), config.show_sidebar_icons)
         };
         if cx.reduce_motion() { self.sidebar_transition = None; }
+        if self.leaving.as_ref().is_some_and(|leaving| leaving.switch.is_done()) {
+            self.leaving = None;
+        }
+        if self.leaving.is_some() {
+            window.request_animation_frame();
+        }
         let sidebar_width = self.sidebar_width(cx);
         let sidebar_target = if iconized_sidebar { ICONIZED_SIDEBAR_WIDTH } else { FULL_SIDEBAR_WIDTH };
         if sidebar_width == sidebar_target {

@@ -9,7 +9,7 @@ use rustc_hash::FxHashSet;
 use tokio::sync::oneshot;
 
 use crate::{
-    component::{depth::{lift, top_highlight}, empty_state::EmptyState, motion::SlidingHighlight, responsive_grid::ResponsiveGrid, section::{hero_action, page_header, panel, section_header, switch_bar, switch_tab}},
+    component::{depth::{lift, top_highlight}, empty_state::EmptyState, motion::{self, SlidingHighlight}, responsive_grid::ResponsiveGrid, section::{hero_action, page_header, panel, section_header, switch_bar, switch_tab}},
     entity::DataEntities, icon::UnluckyIcon, notifications::{ago, notify}, pages::page::Page,
 };
 
@@ -711,6 +711,6 @@ impl Render for SyncingPage {
             .child(page_header(t::syncing::title(), actions))
             .child(self.render_health(cx))
             .child(h_flex().child(switch_bar(&self.tab_highlight, cx.theme()).children(tabs)))
-            .child(content)
+            .child(motion::settle(("syncing-tab", self.tab as usize), content))
     }
 }

@@ -14,7 +14,7 @@ use ustr::Ustr;
 use crate::{
     component::error_alert::ErrorAlert, entity::{
         DataEntities, instance::ContentStates, metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult}
-    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::store_page::{searched_loaders, ProjectCard, StoreKind, card_rows, category_badges, loader_badges, loading_card}, format_downloads
+    }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::store_page::{LOADING_CARDS, searched_loaders, ProjectCard, StoreKind, card_rows, category_badges, loader_badges, loading_card}, format_downloads
 };
 
 pub struct CurseforgeSearchPage {
@@ -26,6 +26,7 @@ pub struct CurseforgeSearchPage {
     loading: Option<Subscription>,
     pending_reload: bool,
     pending_clear: bool,
+    arrival: crate::component::motion::Arrival,
     total_hits: u64,
     _delayed_clear_task: Task<()>,
     _meta_reload_task: Task<()>,
@@ -178,6 +179,7 @@ impl CurseforgeSearchPage {
             loading: None,
             pending_reload: false,
             pending_clear: false,
+            arrival: Default::default(),
             total_hits: 1,
             sort_field: CurseforgeSortField::default(),
             _delayed_clear_task: Task::ready(()),
@@ -375,6 +377,10 @@ impl CurseforgeSearchPage {
             self._delayed_clear_task = Task::ready(());
         }
 
+        if self.hits.is_empty() && self.loading.is_some() {
+            self.arrival = crate::component::motion::Arrival::now();
+        }
+
         self.hits.extend(search_result.data.iter().map(|hit| {
             let mut hit = hit.clone();
             hit.summary = hit.summary.replace("\n", " ").into();
@@ -383,8 +389,12 @@ impl CurseforgeSearchPage {
         self.total_hits = search_result.pagination.total_count;
     }
 
-    /// The results, and one more place while there is something to load or an error to show
+    /// The results, and one more place while there is something to load or an error to show.
+    /// Before the first results, enough places to fill the page.
     fn item_count(&self) -> usize {
+        if self.hits.is_empty() && self.total_hits > 0 && self.search_error.is_none() {
+            return LOADING_CARDS;
+        }
         let can_load_more = self.total_hits > self.hits.len() as u64;
         self.hits.len() + if can_load_more || self.search_error.is_some() { 1 } else { 0 }
     }
@@ -627,7 +637,7 @@ impl PrimaryAction {
 }
 
 impl Render for CurseforgeSearchPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let scroll_handle = self.scroll_handle.clone();
         let item_count = self.item_count();
 
@@ -654,7 +664,7 @@ impl Render for CurseforgeSearchPage {
 
         let no_results = self.total_hits == 0 && self.hits.is_empty() && self.search_error.is_none();
 
-        div().size_full().map(|this| {
+        self.arrival.render(div().size_full(), window, cx).map(|this| {
             if no_results {
                 this.pr_3().pt_3().child(
                     crate::component::empty_state::EmptyState::new(UnluckyIcon::Search, t::common::no_results())

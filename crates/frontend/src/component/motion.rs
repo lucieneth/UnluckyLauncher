@@ -18,12 +18,115 @@ pub fn progress(start: Instant, duration: Duration, reduced: bool) -> f32 {
     if reduced { 1. } else { (start.elapsed().as_secs_f32() / duration.as_secs_f32()).min(1.) }
 }
 
+/// Content of a set height behind a tab, which fades in where it is.
+pub fn settle(id: impl Into<ElementId>, content: Div) -> impl IntoElement {
+    content.relative().with_animation(id, Animation::new(SWAP).with_easing(ease_out), |view, t| {
+        view.opacity(t).top(px(10. * (1. - t)))
+    })
+}
+
 /// Keep navigation and window controls stationary while the content settles.
 pub fn page(id: impl Into<ElementId>, content: impl IntoElement) -> impl IntoElement {
     gpui_component::v_flex().flex_1().min_h_0().w_full().relative().child(content)
         .with_animation(id, Animation::new(PANEL).with_easing(ease_out), |view, t| {
             view.opacity(0.25 + 0.75 * t).top(px(6. * (1. - t)))
         })
+}
+
+/// How the content in a window or behind a tab makes place for other content. The old content fades out
+/// quickly while the new content slides in over it, so nothing is ever cut off or blank.
+#[derive(Clone, Copy)]
+pub struct Switch {
+    started: Instant,
+    from: Point<f32>,
+}
+
+impl Switch {
+    const LEAVE: Duration = Duration::from_millis(120);
+    const ENTER: Duration = Duration::from_millis(300);
+    const BACKDROP: Duration = Duration::from_millis(380);
+
+    /// `from` is where the new content starts, in pixels from its own place.
+    pub fn new(from: Point<f32>) -> Self {
+        Self { started: Instant::now(), from }
+    }
+
+    pub fn is_done(&self) -> bool {
+        self.started.elapsed() >= Self::BACKDROP
+    }
+
+    pub fn has_left(&self) -> bool {
+        self.started.elapsed() >= Self::LEAVE
+    }
+
+    /// How visible the new picture behind a page is
+    pub fn backdrop(&self) -> f32 {
+        smooth(progress(self.started, Self::BACKDROP, false))
+    }
+
+    /// `switch` is none when nothing moves. The leaving content does not react to the mouse.
+    pub fn render(switch: Option<Self>, content: impl IntoElement, leaving: Option<AnyElement>) -> Div {
+        let layer = |content: AnyElement| gpui_component::v_flex().absolute().size_full().top_0().left_0().child(content);
+        let has_leaving = leaving.is_some();
+        div().relative().flex_1().min_h_0().size_full()
+            .children(switch.zip(leaving).map(|(switch, leaving)| {
+                layer(leaving).opacity(1. - smooth(progress(switch.started, Self::LEAVE, false)))
+            }))
+            .child(layer(content.into_any_element())
+                .when_some(switch, |layer, switch| {
+                    let t = progress(switch.started, Self::ENTER, false);
+                    let rest = (1. - t).powi(4);
+                    layer.opacity(1. - (1. - t).powi(3)).left(px(switch.from.x * rest)).top(px(switch.from.y * rest))
+                })
+                .when(has_leaving, |layer| layer.occlude()))
+    }
+}
+
+/// The view behind a row of tabs. Another view slides in from the side that its tab is on.
+#[derive(Default)]
+pub struct TabSwitch {
+    shown: Option<(AnyView, usize)>,
+    leaving: Option<AnyView>,
+    switch: Option<Switch>,
+}
+
+impl TabSwitch {
+    /// `position` is the place of the tab in its row.
+    pub fn render(&mut self, view: AnyView, position: usize, window: &mut Window, cx: &App) -> Div {
+        if let Some((shown, from)) = self.shown.replace((view.clone(), position)) && shown != view {
+            let side = if position < from { -24. } else { 24. };
+            self.leaving = Some(shown);
+            self.switch = Some(Switch::new(point(side, 0.)));
+        }
+        if cx.reduce_motion() || self.switch.is_some_and(|switch| switch.is_done()) {
+            self.switch = None;
+        }
+        if self.switch.is_none_or(|switch| switch.has_left()) {
+            self.leaving = None;
+        }
+        if self.switch.is_some() {
+            window.request_animation_frame();
+        }
+        Switch::render(self.switch, view, self.leaving.clone().map(IntoElement::into_any_element))
+    }
+}
+
+/// Fades in content that was loaded while its placeholders were on screen.
+#[derive(Clone, Copy, Default)]
+pub struct Arrival(Option<Instant>);
+
+impl Arrival {
+    pub fn now() -> Self {
+        Self(Some(Instant::now()))
+    }
+
+    pub fn render(self, content: Div, window: &mut Window, cx: &App) -> Div {
+        let t = self.0.map_or(1., |start| progress(start, SWAP, cx.reduce_motion()));
+        if t < 1. {
+            window.request_animation_frame();
+        }
+        content.opacity(ease_out(t))
+    }
 }
 
 /// Bound the delay even for long lists. The first items appear together with the page.

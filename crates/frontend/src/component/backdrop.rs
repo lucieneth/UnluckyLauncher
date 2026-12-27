@@ -47,6 +47,24 @@ impl BackdropSource {
         let index = rand::Rng::gen_range(&mut rand::thread_rng(), 0..pool.len());
         pool.swap_remove(index)
     }
+
+    /// Whether a picture that was picked earlier can still be shown
+    pub fn is_current(&self, cx: &App) -> bool {
+        let custom = InterfaceConfig::get(cx).custom_backgrounds;
+        match self {
+            BackdropSource::Bundled(_) => !custom,
+            BackdropSource::Custom(path) => custom && path.exists(),
+        }
+    }
+}
+
+/// Loads a picture before it is shown, so that it can fade in.
+pub(crate) fn preload(source: &BackdropSource, cx: &mut App) {
+    let resource = match source {
+        BackdropSource::Bundled(index) => Resource::Embedded(BACKDROPS[*index].into()),
+        BackdropSource::Custom(path) => Resource::Path(path.clone()),
+    };
+    drop(cx.fetch_asset::<ImgResourceLoader>(&resource));
 }
 
 fn image_layer(source: &BackdropSource) -> Img {
@@ -63,6 +81,11 @@ fn artwork() -> Div {
 
 pub(crate) fn background_artwork(source: &BackdropSource, cx: &App) -> impl IntoElement {
     artwork().child(image_layer(source)).child(shading(cx))
+}
+
+/// One picture turning into another under the same shading. `t` is how visible the new one is.
+pub(crate) fn background_crossfade(from: &BackdropSource, to: &BackdropSource, t: f32, cx: &App) -> impl IntoElement {
+    artwork().child(image_layer(from)).child(image_layer(to).opacity(t)).child(shading(cx))
 }
 
 /// The instance's own cover behind its page, shorter than the shared backdrops so lists stay calm.
