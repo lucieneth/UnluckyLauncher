@@ -5544,6 +5544,14 @@ cs = "Vše (${count: usize})"
 en = "Select"
 cs = "Vybrat"
 
+[deck.hint.tab]
+en = "Tab"
+cs = "Karta"
+
+[deck.hint.search]
+en = "Search"
+cs = "Hledat"
+
 [deck.hint.back]
 en = "Back"
 cs = "Zpět"

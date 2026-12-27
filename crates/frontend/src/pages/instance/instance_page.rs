@@ -247,7 +247,7 @@ impl InstancePage {
                 .bg(theme.foreground.opacity(0.1))
                 .when_some(count, |this, count| this.child(count.to_string()))
                 .when(count.is_none(), |this| this.child("\u{2013}"))))
-            .on_press(cx.listener(move |_, _, _, cx| {
+            .on_press_tab("instance", selected, cx.listener(move |_, _, _, cx| {
                 InterfaceConfig::get_mut(cx).instance_subpage = tab;
                 cx.notify();
             }))

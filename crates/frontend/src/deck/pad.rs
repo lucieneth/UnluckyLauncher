@@ -11,11 +11,15 @@ use std::{
 };
 
 use gpui::{prelude::*, *};
-use gpui_component::ActiveTheme;
+use gpui_component::{ActiveTheme, slider::{SliderEvent, SliderState, SliderValue}};
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
-/// Follows Deck mode, for elements that are built without access to the settings.
+/// Whether Deck mode is on, for elements that are built without access to the settings.
+pub(crate) fn is_active() -> bool {
+    ACTIVE.load(Ordering::Relaxed)
+}
+
 pub(super) fn set_active(active: bool) {
     ACTIVE.store(active, Ordering::Relaxed);
 }
@@ -36,9 +40,30 @@ impl Direction {
 
 type Rect = Bounds<Pixels>;
 
+/// What a place is for, apart from being pressed.
+#[derive(Debug, Clone, Default)]
+pub enum Kind {
+    #[default]
+    Press,
+    /// One of the tabs in the bar of this name
+    Tab { bar: &'static str, selected: bool },
+    Search,
+    /// Left and right change its value
+    Slider(WeakEntity<SliderState>),
+}
+
+/// What the page has buttons of their own for
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Offers {
+    pub press: bool,
+    pub tabs: bool,
+    pub search: bool,
+}
+
 #[derive(Debug, Clone)]
 struct Place {
     id: GlobalElementId,
+    kind: Kind,
     bounds: Rect,
     /// The part that isn't scrolled away
     visible: Rect,
@@ -63,6 +88,10 @@ struct Places {
     focus: Option<(GlobalElementId, Rect)>,
     /// Where it was before it opened something, to go back there
     trail: Vec<(GlobalElementId, Rect)>,
+    /// Where on the screen the focused element was before the right stick scrolled it away
+    left_at: Option<Point<Pixels>>,
+    /// Of the frame before
+    offers: Offers,
 }
 
 thread_local! {
@@ -99,6 +128,46 @@ fn inside_view(path: &[ElementId]) -> &[ElementId] {
 }
 
 impl Places {
+    fn focus_on(&mut self, place: &Place) {
+        self.focus = Some((place.id.clone(), place.bounds));
+        self.left_at = None;
+    }
+
+    /// After the page was scrolled under it, the controller goes on from what is there now.
+    fn catch_up(&mut self) -> Option<Place> {
+        let at = self.left_at.take()?;
+        if self.focused().is_some_and(|place| place.is_visible()) {
+            return None;
+        }
+        let distance = |place: &Place| {
+            let offset = place.visible.center() - at;
+            (offset.x.abs() + offset.y.abs()).as_f32()
+        };
+        let place = self.all.iter().filter(|place| place.is_visible()).min_by(|a, b| distance(a).total_cmp(&distance(b)))?.clone();
+        self.focus_on(&place);
+        Some(place)
+    }
+
+    fn offers(&self) -> Offers {
+        Offers {
+            press: !self.all.is_empty(),
+            tabs: self.all.iter().any(|place| matches!(place.kind, Kind::Tab { .. })),
+            search: self.all.iter().any(|place| matches!(place.kind, Kind::Search)),
+        }
+    }
+
+    /// The tab next to the open one, in the first bar on the page. It goes around at the ends.
+    fn next_tab(&self, by: isize) -> Option<&Place> {
+        let first = self.all.iter().find_map(|place| match place.kind { Kind::Tab { bar, .. } => Some(bar), _ => None })?;
+        let tabs: Vec<(&Place, bool)> = self.all.iter().filter_map(|place| match place.kind {
+            Kind::Tab { bar, selected } if bar == first => Some((place, selected)),
+            _ => None,
+        }).collect();
+        let open = tabs.iter().position(|(_, selected)| *selected)? as isize;
+        let next = (open + by).rem_euclid(tabs.len() as isize);
+        (next != open).then(|| tabs[next as usize].0)
+    }
+
     fn focused(&mut self) -> Option<Place> {
         let (id, last) = self.focus.as_mut()?;
         let place = find(&self.all, id, last)?.clone();
@@ -139,6 +208,7 @@ impl Places {
         }
         let first = first(&self.all).map(|place| (place.id.clone(), place.bounds));
         self.focus = first;
+        self.left_at = None;
     }
 }
 
@@ -211,14 +281,14 @@ pub(crate) fn clear(window: &Window) {
     }
 }
 
-fn note(id: &GlobalElementId, bounds: Rect, window: &Window) {
+fn note(id: &GlobalElementId, kind: &Kind, bounds: Rect, window: &Window) {
     if !ACTIVE.load(Ordering::Relaxed) || CLOSING.get() || bounds.size.width < px(4.) || bounds.size.height < px(4.) {
         return;
     }
     let visible = bounds.intersect(&window.content_mask().bounds);
     PLACES.with_borrow_mut(|places| {
         if places.window == Some(window.window_handle().window_id()) {
-            places.all.push(Place { id: id.clone(), bounds, visible });
+            places.all.push(Place { id: id.clone(), kind: kind.clone(), bounds, visible });
         }
     });
 }
@@ -258,6 +328,7 @@ pub(crate) fn has_focus() -> bool {
 pub(crate) fn forget() {
     PLACES.with_borrow_mut(|places| {
         places.focus = None;
+        places.left_at = None;
         places.trail.clear();
     });
 }
@@ -288,7 +359,14 @@ pub(crate) fn return_on_trail() -> bool {
 
 /// Goes one step. False when there is nothing in that direction.
 pub(crate) fn go(direction: Direction, window: &mut Window, cx: &mut App) -> bool {
+    if !direction.is_vertical() && let Some(slider) = focused_slider() {
+        slide(&slider, direction, window, cx);
+        return true;
+    }
     let step = PLACES.with_borrow_mut(|places| {
+        if let Some(to) = places.catch_up() {
+            return Some((to.clone(), to));
+        }
         let Some(from) = places.focused() else {
             places.settle();
             return places.focused().map(|to| (to.clone(), to));
@@ -298,7 +376,7 @@ pub(crate) fn go(direction: Direction, window: &mut Window, cx: &mut App) -> boo
             .filter(|(_, place)| place.is_visible() || direction.is_vertical())
             .map(|(index, place)| (index, place.bounds));
         let to = places.all[nearest(&from.bounds, candidates, direction)?].clone();
-        places.focus = Some((to.id.clone(), to.bounds));
+        places.focus_on(&to);
         Some((from, to))
     });
     let Some((from, to)) = step else { return false };
@@ -348,6 +426,76 @@ pub(crate) fn scroll_on(direction: Direction, window: &mut Window, cx: &mut App)
     }
 }
 
+/// Scrolls the page with the right stick, which leaves the controller where it is on the screen.
+pub(crate) fn scroll_page(direction: Direction, window: &mut Window, cx: &mut App) {
+    /// For every repeat of the held stick
+    const STEP: Pixels = px(22.);
+    let focused = PLACES.with_borrow_mut(|places| {
+        let focused = places.focused().filter(Place::is_visible).map(|place| place.visible.center());
+        // Not where it is being scrolled to
+        places.left_at = places.left_at.or(focused);
+        places.left_at
+    });
+    let screen = window.viewport_size();
+    // The column that the controller is in, away from what stays at the top
+    let across = focused.map_or((screen.width + px(super::SIDEBAR_WIDTH)) / 2., |focused| focused.x);
+    wheel(point(across, screen.height / 2.), if direction == Direction::Up { STEP } else { -STEP }, window, cx);
+}
+
+fn focused_slider() -> Option<Entity<SliderState>> {
+    match PLACES.with_borrow_mut(|places| places.focused())?.kind {
+        Kind::Slider(slider) => slider.upgrade(),
+        _ => None,
+    }
+}
+
+/// One step further, of which there are at most twenty.
+fn slide(slider: &Entity<SliderState>, direction: Direction, window: &mut Window, cx: &mut App) {
+    slider.update(cx, |slider, cx| {
+        let SliderValue::Single(value) = slider.value() else { return };
+        let value = slid(value, slider.min_value(), slider.max_value(), slider.step_value(), direction == Direction::Right);
+        slider.set_value(value, window, cx);
+        // Like dragging it does, so that whoever listens notices
+        cx.emit(SliderEvent::Change(value.into()));
+        cx.emit(SliderEvent::Release(value.into()));
+    });
+}
+
+fn slid(value: f32, min: f32, max: f32, step: f32, up: bool) -> f32 {
+    let step = step.max(f32::EPSILON);
+    let by = ((max - min) / 20. / step).round().max(1.) * step;
+    let value = if up { value + by } else { value - by };
+    ((value / step).round() * step).clamp(min, max)
+}
+
+/// Opens the next tab. False when the page has none.
+pub(crate) fn turn_tab(by: isize, window: &mut Window, cx: &mut App) -> bool {
+    let tab = PLACES.with_borrow(|places| places.next_tab(by).cloned());
+    let found = tab.is_some();
+    if let Some(tab) = tab {
+        click_at(tab.bounds.center(), window, cx);
+    }
+    found
+}
+
+/// Starts typing in the search field of the page. False when there is none.
+pub(crate) fn search(window: &mut Window, cx: &mut App) -> bool {
+    let field = PLACES.with_borrow_mut(|places| {
+        let field = places.all.iter().find(|place| matches!(place.kind, Kind::Search) && place.is_visible())?.clone();
+        places.focus_on(&field);
+        Some(field)
+    });
+    let found = field.is_some();
+    if let Some(field) = field {
+        click_at(field.visible.center(), window, cx);
+    }
+    found
+}
+
+pub(crate) fn offers() -> Offers {
+    PLACES.with_borrow(|places| places.offers)
+}
+
 /// Clicks the focused element. False when there is none.
 pub(crate) fn click(window: &mut Window, cx: &mut App) -> bool {
     let place = PLACES.with_borrow_mut(|places| {
@@ -356,14 +504,22 @@ pub(crate) fn click(window: &mut Window, cx: &mut App) -> bool {
         Some(place)
     });
     let Some(place) = place else { return false };
+    // A click would move a slider to where it lands
+    if matches!(place.kind, Kind::Slider(_)) {
+        return true;
+    }
     // A card can have a button in its middle, then the click goes to the left of it
     let position = PLACES.with_borrow(|places| free_spot(&place, &places.all));
+    click_at(position, window, cx);
+    true
+}
+
+fn click_at(position: Point<Pixels>, window: &mut Window, cx: &mut App) {
     let (button, modifiers, click_count) = (MouseButton::Left, Modifiers::default(), 1);
     CLICKING.set(true);
     window.dispatch_event(PlatformInput::MouseDown(MouseDownEvent { button, position, modifiers, click_count, first_mouse: false }), cx);
     window.dispatch_event(PlatformInput::MouseUp(MouseUpEvent { button, position, modifiers, click_count }), cx);
     CLICKING.set(false);
-    true
 }
 
 /// A point of the element that no other one inside it covers.
@@ -389,7 +545,16 @@ pub(crate) fn is_clicking() -> bool {
 /// Drawn over everything, around the focused element.
 pub(crate) fn ring() -> impl IntoElement {
     deferred(canvas(|_, _, _| {}, |_, _, window, cx| {
-        let Some(place) = PLACES.with_borrow_mut(|places| places.focused()).filter(Place::is_visible) else { return };
+        let (place, changed) = PLACES.with_borrow_mut(|places| {
+            let offers = places.offers();
+            let changed = std::mem::replace(&mut places.offers, offers) != offers;
+            (places.focused(), changed)
+        });
+        if changed {
+            // The hints under the page were drawn before
+            window.on_next_frame(|window, _| window.refresh());
+        }
+        let Some(place) = place.filter(Place::is_visible) else { return };
         let color = cx.theme().ring;
         window.paint_quad(quad(place.visible.dilate(px(5.)), px(12.), transparent_black(), px(3.), color, BorderStyle::Solid));
     }).absolute().size_0()).with_priority(1000)
@@ -399,11 +564,19 @@ pub(crate) fn ring() -> impl IntoElement {
 pub struct Reachable {
     id: ElementId,
     enabled: bool,
+    kind: Kind,
     child: AnyElement,
 }
 
+impl Reachable {
+    pub fn kind(mut self, kind: Kind) -> Self {
+        self.kind = kind;
+        self
+    }
+}
+
 pub fn reachable(id: impl Into<ElementId>, enabled: bool, child: impl IntoElement) -> Reachable {
-    Reachable { id: ElementId::NamedChild(std::sync::Arc::new(id.into()), "pad".into()), enabled, child: child.into_any_element() }
+    Reachable { id: ElementId::NamedChild(std::sync::Arc::new(id.into()), "pad".into()), enabled, kind: Kind::Press, child: child.into_any_element() }
 }
 
 impl IntoElement for Reachable {
@@ -437,7 +610,7 @@ impl Element for Reachable {
         window: &mut Window, cx: &mut App,
     ) {
         if let Some(id) = id && self.enabled {
-            note(id, bounds, window);
+            note(id, &self.kind, bounds, window);
         }
         self.child.prepaint(window, cx);
     }
@@ -451,7 +624,7 @@ impl Element for Reachable {
 }
 
 /// Makes the element that it is a child of reachable.
-pub fn marker(id: impl Into<ElementId>) -> impl IntoElement {
+pub fn marker(id: impl Into<ElementId>) -> Reachable {
     reachable(id, true, div().absolute().inset_0())
 }
 
@@ -460,6 +633,12 @@ pub trait OnPress: StatefulInteractiveElement + ParentElement + Sized {
     fn on_press(self, listener: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         let element = self.on_click(listener);
         if ACTIVE.load(Ordering::Relaxed) { element.child(marker("press")) } else { element }
+    }
+
+    /// [`OnPress::on_press`] for a tab. L2 and R2 go through those with the same `bar`.
+    fn on_press_tab(self, bar: &'static str, selected: bool, listener: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        let element = self.on_click(listener);
+        if ACTIVE.load(Ordering::Relaxed) { element.child(marker("press").kind(Kind::Tab { bar, selected })) } else { element }
     }
 }
 
@@ -508,7 +687,7 @@ mod tests {
     }
 
     fn place(bounds: Rect, visible: Rect) -> Place {
-        Place { id: GlobalElementId::default(), bounds, visible }
+        Place { id: GlobalElementId::default(), kind: Kind::Press, bounds, visible }
     }
 
     #[test]
@@ -534,7 +713,7 @@ mod tests {
         let named = |view: u64, name: &'static str, x: f32| {
             let mut id = GlobalElementId::default();
             *id = std::sync::Arc::from([ElementId::View(EntityId::from(view)), ElementId::from(name)]);
-            Place { id, bounds: rect(x, 100., 50., 50.), visible: rect(x, 100., 50., 50.) }
+            Place { id, kind: Kind::Press, bounds: rect(x, 100., 50., 50.), visible: rect(x, 100., 50., 50.) }
         };
         let (card, install) = (named(1, "card", 100.), named(2, "install", 0.));
         let mut places = Places { all: vec![install.clone()], ..Default::default() };
@@ -549,6 +728,45 @@ mod tests {
         assert!(places.return_on_trail());
         assert_eq!(places.focused().unwrap().id, card.id);
         assert!(places.trail.is_empty());
+    }
+
+    #[test]
+    fn goes_around_the_first_bar_of_tabs() {
+        let tab = |bar: &'static str, x: f32, selected: bool| {
+            Place { kind: Kind::Tab { bar, selected }, ..place(rect(x, 0., 50., 40.), rect(x, 0., 50., 40.)) }
+        };
+        let left = |places: &Places, by: isize| places.next_tab(by).map(|place| place.bounds.left().as_f32());
+        let places = Places { all: vec![tab("a", 0., false), tab("a", 50., true), tab("b", 200., true), tab("b", 250., false)], ..Default::default() };
+        assert_eq!(left(&places, 1), Some(0.));
+        assert_eq!(left(&places, -1), Some(0.));
+        let places = Places { all: vec![tab("a", 0., true), tab("a", 50., false), tab("a", 100., false)], ..Default::default() };
+        assert_eq!((left(&places, 1), left(&places, -1)), (Some(50.), Some(100.)));
+        let places = Places { all: vec![tab("a", 0., true)], ..Default::default() };
+        assert_eq!(left(&places, 1), None);
+    }
+
+    #[test]
+    fn slides_in_steps_and_stops_at_the_ends() {
+        assert_eq!(slid(0., 0., 360., 1., true), 18.);
+        assert_eq!(slid(350., 0., 360., 1., true), 360.);
+        assert_eq!(slid(1., 0., 4., 1., false), 0.);
+        // Never less than one step
+        assert_eq!(slid(1024., 512., 2048., 512., true), 1536.);
+    }
+
+    #[test]
+    fn goes_on_from_what_was_scrolled_to() {
+        let named = |name: &'static str, y: f32, visible: f32| {
+            let mut id = GlobalElementId::default();
+            *id = std::sync::Arc::from([ElementId::from(name)]);
+            Place { id, ..place(rect(0., y, 100., 50.), rect(0., y, 100., visible)) }
+        };
+        let (gone, near, far) = (named("gone", -300., 0.), named("near", 310., 50.), named("far", 100., 50.));
+        let mut places = Places { all: vec![gone.clone(), far, near.clone()], ..Default::default() };
+        places.focus_on(&gone);
+        places.left_at = Some(point(px(50.), px(325.)));
+        assert_eq!(places.catch_up().unwrap().id, near.id);
+        assert!(places.catch_up().is_none());
     }
 
     #[test]

@@ -1,9 +1,9 @@
 use std::rc::Rc;
 
 use gpui::*;
-use crate::component::controls::{Button, Switch};
+use crate::component::controls::{Button, Slider, Switch};
 use crate::component::select::{Select, SelectEvent};
-use gpui_component::{ActiveTheme, Disableable, ThemeRegistry, h_flex, slider::{Slider, SliderEvent, SliderState}};
+use gpui_component::{ActiveTheme, Disableable, ThemeRegistry, h_flex, slider::{SliderEvent, SliderState}};
 
 use crate::{FrontendDirectories, deck::DeckMode, component::{named_dropdown::{DropdownName, NamedDropdown, NamedDropdownItem, SearchableNamedDropdown}, snow}, icon::UnluckyIcon, interface_config::InterfaceConfig, settings::{SettingGroup, SettingItem, SettingItemWidget, SettingPage}};
 
@@ -94,7 +94,7 @@ pub(super) fn create_page(window: &mut Window, cx: &mut App) -> SettingPage {
                         title: t::settings::appearance::theme::font_size,
                         description: t::settings::appearance::theme::font_size_desc,
                         widget: SettingItemWidget::Integer {
-                            get: |cx| cx.theme().font_size.as_f32().round() as i32,
+                            get: |cx| InterfaceConfig::get(cx).font_size.unwrap_or(crate::interface_config::DEFAULT_FONT_SIZE),
                             set: |val, cx| {
                                 InterfaceConfig::get_mut(cx).set_font_size(val);
                                 InterfaceConfig::apply_theme(cx, true);

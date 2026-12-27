@@ -55,6 +55,11 @@ pub(crate) fn mode_changed(config: &InterfaceConfig) {
     pad::set_active(is_on(config));
 }
 
+/// Pages are made for a screen that is twice as far away. The font size of the user still counts.
+pub fn text_scale(config: &InterfaceConfig) -> f32 {
+    if is_on(config) { 1.25 } else { 1. }
+}
+
 /// Heights in the sidebar. Everything is always visible: the character gives way first, then the rows.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SidebarLayout {
@@ -64,6 +69,7 @@ pub struct SidebarLayout {
 }
 
 pub const SIDEBAR_WIDTH: f32 = 240.;
+pub const TITLE_BAR_HEIGHT: f32 = 57.;
 pub const HINTS_HEIGHT: f32 = 48.;
 const PADDING_TOP: f32 = 14.;
 const PADDING_BOTTOM: f32 = 12.;

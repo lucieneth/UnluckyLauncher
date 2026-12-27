@@ -4,14 +4,14 @@ use bridge::message::{MessageToBackend, UrlOrFile};
 use gpui::{prelude::*, *};
 use gpui_component::{
     ActiveTheme as _, Disableable, Icon, Sizable, button::ButtonVariants, color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState}, h_flex,
-    input::InputState, notification::NotificationType, scroll::ScrollableElement, skeleton::Skeleton, slider::{Slider, SliderEvent, SliderState, SliderValue}, v_flex,
+    input::InputState, notification::NotificationType, scroll::ScrollableElement, skeleton::Skeleton, slider::{SliderEvent, SliderState, SliderValue}, v_flex,
 };
 use image::RgbaImage;
 use schema::{minecraft_profile::SkinVariant, unique_bytes::UniqueBytes};
 use tokio::sync::oneshot;
 
 use crate::deck::pad::OnPress;
-use crate::component::controls::{Button, Input};
+use crate::component::controls::{Button, Input, Slider};
 use crate::{
     FrontendDirectories,
     component::{motion::SlidingHighlight, player_model_widget::PlayerModelWidget, section::{button_text, panel, section_header, switch_bar, switch_tab}},

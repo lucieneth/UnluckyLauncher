@@ -245,7 +245,7 @@ impl InterfaceConfig {
             } else {
                 theme.font_family = holder.config.font_family.clone().unwrap_or(SharedString::new_static(DEFAULT_FONT));
             }
-            theme.font_size = gpui::px(holder.config.font_size.unwrap_or(DEFAULT_FONT_SIZE).clamp(8, 32) as f32);
+            theme.font_size = gpui::px(holder.config.font_size.unwrap_or(DEFAULT_FONT_SIZE).clamp(8, 32) as f32 * crate::deck::text_scale(&holder.config));
             theme.scrollbar_mode = gpui_component::scroll::ScrollbarMode::Always;
         });
         gpui_component::Theme::sync_base(cx);

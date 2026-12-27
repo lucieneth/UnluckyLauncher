@@ -24,12 +24,14 @@ impl RenderOnce for TitleBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = window.use_keyed_state("title-bar-state", cx, |_, _| TitleBarState::default());
 
+        // The larger text of Deck mode fits as well
+        let height: AbsoluteLength = if crate::deck::is_active(cx) { px(crate::deck::TITLE_BAR_HEIGHT).into() } else { rems(3.5625).into() };
         let base = h_flex()
             .id("bar")
             .w_full()
-            .min_h(rems(3.5625))
-            .max_h(rems(3.5625))
-            .h(rems(3.5625))
+            .min_h(height)
+            .max_h(height)
+            .h(height)
             .p_4()
             .when(!self.borderless, |this| this.border_b_1().border_color(cx.theme().border))
             .text_xl();

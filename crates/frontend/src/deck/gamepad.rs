@@ -13,14 +13,25 @@ pub enum PadButton {
     A,
     B,
     X,
+    Y,
     L1,
     R1,
+    L2,
+    R2,
+    /// The right stick
+    ScrollUp,
+    ScrollDown,
     Menu,
 }
 
 impl PadButton {
-    fn repeats(self) -> bool {
-        matches!(self, PadButton::Up | PadButton::Down | PadButton::Left | PadButton::Right)
+    /// How long it is held until it counts again, and after that
+    fn repeats(self) -> Option<(Duration, Duration)> {
+        match self {
+            PadButton::Up | PadButton::Down | PadButton::Left | PadButton::Right => Some((Duration::from_millis(380), Duration::from_millis(110))),
+            PadButton::ScrollUp | PadButton::ScrollDown => Some((Duration::from_millis(16), Duration::from_millis(16))),
+            _ => None,
+        }
     }
 }
 
@@ -43,6 +54,8 @@ struct Decoder {
 
 impl Decoder {
     const BTN_SOUTH: u16 = 0x130;
+    const BTN_TL2: u16 = 0x138;
+    const BTN_TR2: u16 = 0x139;
 
     fn new(buttons: Vec<u16>, axes: Vec<u8>) -> Self {
         let pushed = vec![0; axes.len()];
@@ -63,8 +76,11 @@ impl Decoder {
                     Self::BTN_SOUTH => PadButton::A,
                     0x131 => PadButton::B,
                     0x133 => PadButton::X,
+                    0x134 => PadButton::Y,
                     0x136 => PadButton::L1,
                     0x137 => PadButton::R1,
+                    Self::BTN_TL2 => PadButton::L2,
+                    Self::BTN_TR2 => PadButton::R2,
                     0x13b => PadButton::Menu,
                     0x220 => PadButton::Up,
                     0x221 => PadButton::Down,
@@ -75,10 +91,15 @@ impl Decoder {
                 Some(if value != 0 { Change::Pressed(button) } else { Change::Released(button) })
             },
             AXIS => {
-                // The left stick and the D-pad
-                let (negative, positive) = match *self.axes.get(number)? {
+                let axis = *self.axes.get(number)?;
+                if let 0x02 | 0x05 = axis {
+                    return self.decode_trigger(number, axis, value);
+                }
+                // The left stick, the D-pad and the right stick
+                let (negative, positive) = match axis {
                     0x00 | 0x10 => (PadButton::Left, PadButton::Right),
                     0x01 | 0x11 => (PadButton::Up, PadButton::Down),
+                    0x04 => (PadButton::ScrollUp, PadButton::ScrollDown),
                     _ => return None,
                 };
                 let before = self.pushed[number];
@@ -96,6 +117,22 @@ impl Decoder {
             _ => None,
         }
     }
+
+    /// A trigger rests at the lowest value. Controllers that have buttons for them as well are done with those.
+    fn decode_trigger(&mut self, number: usize, axis: u8, value: i16) -> Option<Change> {
+        if self.buttons.contains(&Self::BTN_TL2) {
+            return None;
+        }
+        let button = if axis == 0x02 { PadButton::L2 } else { PadButton::R2 };
+        let before = self.pushed[number] != 0;
+        let now = value > if before { -16_000 } else { 0 };
+        self.pushed[number] = now.into();
+        match (before, now) {
+            (false, true) => Some(Change::Pressed(button)),
+            (true, false) => Some(Change::Released(button)),
+            _ => None,
+        }
+    }
 }
 
 /// Repeats a held direction, and drops the second copy of a press when Steam's virtual controller and
@@ -107,8 +144,6 @@ struct Presses {
 }
 
 impl Presses {
-    const REPEAT_AFTER: Duration = Duration::from_millis(380);
-    const REPEAT_EVERY: Duration = Duration::from_millis(110);
     const SAME_PRESS: Duration = Duration::from_millis(40);
 
     fn change(&mut self, change: Change, pad: usize, now: Instant) -> Option<PadButton> {
@@ -118,7 +153,7 @@ impl Presses {
                     return None;
                 }
                 self.last = Some((button, pad, now));
-                self.held = button.repeats().then(|| (button, pad, now + Self::REPEAT_AFTER));
+                self.held = button.repeats().map(|(after, _)| (button, pad, now + after));
                 Some(button)
             },
             Change::Released(button) => {
@@ -141,7 +176,7 @@ impl Presses {
         if now < *at {
             return None;
         }
-        *at = now + Self::REPEAT_EVERY;
+        *at = now + button.repeats().map_or(Duration::MAX, |(_, every)| every);
         Some(*button)
     }
 
@@ -330,10 +365,35 @@ mod tests {
         assert_eq!(pad.decode(BUTTON, 7, 1), Some(Change::Pressed(PadButton::Menu)));
         assert_eq!(pad.decode(AXIS, 7, 32767), Some(Change::Pressed(PadButton::Down)));
         assert_eq!(pad.decode(AXIS, 7, 0), Some(Change::Released(PadButton::Down)));
-        // A trigger, the state at the start and a number that doesn't exist
-        assert_eq!(pad.decode(AXIS, 2, 32767), None);
+        // The state at the start and a number that doesn't exist
         assert_eq!(pad.decode(BUTTON | 0x80, 0, 1), None);
         assert_eq!(pad.decode(BUTTON, 40, 1), None);
+    }
+
+    #[test]
+    fn triggers_count_once() {
+        let mut pad = xbox();
+        assert_eq!(pad.decode(AXIS, 2, i16::MIN), None);
+        assert_eq!(pad.decode(AXIS, 2, 9_000), Some(Change::Pressed(PadButton::L2)));
+        assert_eq!(pad.decode(AXIS, 2, 32767), None);
+        assert_eq!(pad.decode(AXIS, 2, -2_000), None);
+        assert_eq!(pad.decode(AXIS, 2, i16::MIN), Some(Change::Released(PadButton::L2)));
+        assert_eq!(pad.decode(AXIS, 5, 32767), Some(Change::Pressed(PadButton::R2)));
+
+        // A controller that has the triggers as buttons too
+        let mut pad = Decoder::new(vec![0x130, 0x138, 0x139], vec![0x00, 0x01, 0x02]);
+        assert_eq!(pad.decode(AXIS, 2, 32767), None);
+        assert_eq!(pad.decode(BUTTON, 1, 1), Some(Change::Pressed(PadButton::L2)));
+    }
+
+    #[test]
+    fn right_stick_scrolls_while_held() {
+        let start = Instant::now();
+        let mut pad = xbox();
+        let mut presses = Presses::default();
+        let change = pad.decode(AXIS, 4, 32767).unwrap();
+        assert_eq!(presses.change(change, 1, start), Some(PadButton::ScrollDown));
+        assert_eq!(presses.repeat(start + Duration::from_millis(16)), Some(PadButton::ScrollDown));
     }
 
     #[test]

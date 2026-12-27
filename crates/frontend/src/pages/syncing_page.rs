@@ -697,7 +697,7 @@ impl Render for SyncingPage {
             (Tab::Backups, UnluckyIcon::Archive, t::syncing::tab::backups()),
         ].into_iter().enumerate().map(|(index, (tab, icon, label))| {
             switch_tab(&self.tab_highlight, index, self.tab == tab, icon, label, cx.theme())
-                .on_press(cx.listener(move |page, _, _, cx| {
+                .on_press_tab("syncing", self.tab == tab, cx.listener(move |page, _, _, cx| {
                     page.tab = tab;
                     cx.notify();
                 }))

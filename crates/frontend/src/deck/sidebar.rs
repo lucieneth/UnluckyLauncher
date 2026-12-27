@@ -182,6 +182,7 @@ impl LauncherUI {
     /// What the buttons do, under the page.
     pub(crate) fn deck_hints(&self, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
         let in_page = has_control(window, cx);
+        let offers = pad::offers();
         let can_play = in_page && self.can_play(cx);
         let theme = cx.theme();
         let (glyph, on_glyph) = (theme.foreground, theme.sidebar);
@@ -196,7 +197,9 @@ impl LauncherUI {
             .text_size(px(16.)).line_height(px(20.)).text_color(theme.muted_foreground)
             .when(can_play, |hints| hints.child(hint("X", t::instance::play())))
             .when(in_page, |hints| hints.child(hint("L1 R1", t::deck::hint::page())))
-            .when(in_page || pad::has_places(), |hints| hints.child(hint("A", t::deck::hint::select())))
+            .when(offers.tabs, |hints| hints.child(hint("L2 R2", t::deck::hint::tab())))
+            .when(offers.search, |hints| hints.child(hint("Y", t::deck::hint::search())))
+            .when(in_page || offers.press, |hints| hints.child(hint("A", t::deck::hint::select())))
             .child(hint("B", t::deck::hint::back()))
     }
 }
@@ -273,13 +276,17 @@ fn press(button: PadButton, ui: &Entity<LauncherUI>, root_focus: &FocusHandle, w
             PadButton::Right => "right",
             PadButton::A => "enter",
             PadButton::B => "escape",
-            PadButton::X | PadButton::L1 | PadButton::R1 | PadButton::Menu => return,
+            _ => return,
         };
         window.dispatch_keystroke(Keystroke { key: key.into(), ..Default::default() }, cx);
         return;
     }
 
-    if window.has_focused_input(cx) && button != PadButton::A {
+    if window.has_focused_input(cx) {
+        if button == PadButton::A {
+            window.dispatch_keystroke(Keystroke { key: "enter".into(), ..Default::default() }, cx);
+            return;
+        }
         // Done with typing
         root_focus.focus(window, cx);
         if button == PadButton::B {
@@ -289,6 +296,27 @@ fn press(button: PadButton, ui: &Entity<LauncherUI>, root_focus: &FocusHandle, w
     if let Some(direction) = direction {
         go(ui, direction, window, cx);
         return;
+    }
+    // These work in pages as well as in menus
+    match button {
+        PadButton::ScrollUp => return pad::scroll_page(Direction::Up, window, cx),
+        PadButton::ScrollDown => return pad::scroll_page(Direction::Down, window, cx),
+        PadButton::L2 | PadButton::R2 => {
+            if pad::turn_tab(if button == PadButton::L2 { -1 } else { 1 }, window, cx) {
+                settle_soon(ui, window, cx);
+            }
+            return;
+        },
+        PadButton::Y => {
+            if pad::search(window, cx) {
+                ui.update(cx, |ui, cx| {
+                    ui.deck_cursor = None;
+                    cx.notify();
+                });
+            }
+            return;
+        },
+        _ => {},
     }
     if covered {
         match button {
@@ -332,7 +360,7 @@ fn press(button: PadButton, ui: &Entity<LauncherUI>, root_focus: &FocusHandle, w
             ui.update(cx, |ui, cx| ui.title_menu.open_settings(window, cx));
             settle_soon(ui, window, cx);
         },
-        PadButton::Up | PadButton::Down | PadButton::Left | PadButton::Right => {},
+        _ => {},
     }
 }
 

@@ -180,7 +180,7 @@ impl Render for SettingsRoot {
             .child(h_flex().flex_none().px_5().pt_4().pb_3().gap_3()
                 .child(div().font_family(crate::interface_config::HEADING_FONT).text_xl().child(t::settings::title()))
                 .child(div().flex_1().min_w_0().truncate().text_xs().text_color(cx.theme().muted_foreground).child(version))
-                .child(Input::new(&self.search_state).prefix(UnluckyIcon::Search).cleanable(true).w(px(220.))))
+                .child(Input::new(&self.search_state).search().prefix(UnluckyIcon::Search).cleanable(true).w(px(220.))))
             .child(self.render_tabs(cx))
             .child(v_flex().flex_1().min_h_0().w_full().pt_1().pb_2().child(crate::component::motion::page(
                 ("settings-tab", self.settings.selected_page.unwrap_or(usize::MAX)), self.render_page(window, cx),
@@ -263,7 +263,7 @@ impl SettingsRoot {
                 .when(selected, |this| this.child(self.tab_highlight.marker(page_ix)))
                 .child(page.icon.clone())
                 .child((page.title)())
-                .on_press(cx.listener(move |root, _, window, cx| root.select_page(page_ix, window, cx)))
+                .on_press_tab("settings", selected, cx.listener(move |root, _, window, cx| root.select_page(page_ix, window, cx)))
         }).collect();
         let theme = cx.theme();
         h_flex()

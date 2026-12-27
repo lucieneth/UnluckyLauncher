@@ -4,10 +4,10 @@ use gpui::{prelude::*, *};
 use gpui_component::{
     Disableable, FocusableExt, Icon, RoleOverride, Selectable, Sizable, Size,
     button::{self, ButtonRounded, ButtonVariant, ButtonVariants},
-    checkbox, input, radio, spinner::Spinner, switch,
+    checkbox, input, radio, slider, spinner::Spinner, switch,
 };
 
-use crate::deck::pad::{marker, reachable};
+use crate::deck::pad::{Kind, marker, reachable};
 
 /// Methods that only pass their arguments on.
 macro_rules! pass_on {
@@ -154,11 +154,18 @@ pub struct Input {
     id: ElementId,
     inner: input::Input,
     disabled: bool,
+    is_search: bool,
 }
 
 impl Input {
     pub fn new(state: &Entity<input::InputState>) -> Self {
-        Self { id: ElementId::View(state.entity_id()), inner: input::Input::new(state), disabled: false }
+        Self { id: ElementId::View(state.entity_id()), inner: input::Input::new(state), disabled: false, is_search: false }
+    }
+
+    /// The field that Y goes to
+    pub fn search(mut self) -> Self {
+        self.is_search = true;
+        self
     }
 
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -189,7 +196,31 @@ impl Input {
 
 impl RenderOnce for Input {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        reachable(self.id, !self.disabled, self.inner)
+        reachable(self.id, !self.disabled, self.inner).kind(if self.is_search { Kind::Search } else { Kind::Press })
+    }
+}
+
+#[derive(IntoElement)]
+pub struct Slider {
+    state: Entity<slider::SliderState>,
+    disabled: bool,
+}
+
+impl Slider {
+    pub fn new(state: &Entity<slider::SliderState>) -> Self {
+        Self { state: state.clone(), disabled: false }
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+impl RenderOnce for Slider {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        reachable(ElementId::View(self.state.entity_id()), !self.disabled, slider::Slider::new(&self.state).disabled(self.disabled))
+            .kind(Kind::Slider(self.state.downgrade()))
     }
 }
 

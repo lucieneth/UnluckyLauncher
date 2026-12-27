@@ -5,7 +5,7 @@ use std::{sync::Arc, time::Duration};
 use gpui::{prelude::*, *};
 use gpui_component::{
     ActiveTheme as _, Disableable, Icon, Sizable, StyledExt, button::ButtonVariants, h_flex,
-    input::{InputState, TextareaState}, slider::{Slider, SliderState}, spinner::Spinner, v_flex,
+    input::{InputState, TextareaState}, slider::SliderState, spinner::Spinner, v_flex,
 };
 use schema::hosting::{DeletedServerBackup, Detection, HostingError, HostingMethod, ImportBody, ImportFolder, ImportResult, JobStarted, MemorySource, PortOverview, Software, SystemInfo};
 use serde::Serialize;
@@ -14,7 +14,7 @@ use super::{
     Tone, actions::EULA_URL, ask, confirm, every, format_memory, format_time, new_server::back_button, notice, servers_page::open_server,
     settings::network::port_items, shared, success,
 };
-use crate::component::controls::{Button, Checkbox, Input, Textarea};
+use crate::component::controls::{Button, Checkbox, Input, Slider, Textarea};
 use crate::{
     component::{
         named_dropdown::{DropdownName, NamedDropdown, NamedDropdownItem}, section::{lavender_button, panel, section_header}, select::{Select, SelectState},

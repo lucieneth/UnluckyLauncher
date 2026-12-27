@@ -126,7 +126,13 @@ impl RenderOnce for TitleMenuButtons {
             .children(notification_bell::badge(cx));
         let gear = button(SETTINGS, "settings-button", t::settings::title().into(), UnluckyIcon::Settings, cx);
 
-        let placement = Placement::new(Align::WindowEnd).width(px(WIDTH)).max_height(px(SETTINGS_HEIGHT));
+        // The larger text of the Deck needs more of the screen
+        let (width, settings_height, around) = if crate::deck::is_active(cx) {
+            (780., 720., AROUND + crate::deck::HINTS_HEIGHT - 12.)
+        } else {
+            (WIDTH, SETTINGS_HEIGHT, AROUND)
+        };
+        let placement = Placement::new(Align::WindowEnd).width(px(width)).max_height(px(settings_height));
         let layer = menu.menu.layer(placement, window, cx, |key, window, cx| {
             if key == BELL {
                 return notification_bell::panel(&menu.menu, cx).into_any_element();
@@ -137,7 +143,7 @@ impl RenderOnce for TitleMenuButtons {
             if menu.show_storage.take() {
                 settings.update(cx, |settings, cx| settings.show_storage(window, cx));
             }
-            let height = (window.viewport_size().height - px(AROUND)).clamp(px(200.), px(SETTINGS_HEIGHT));
+            let height = (window.viewport_size().height - px(around)).clamp(px(200.), px(settings_height));
             div().w_full().h(height).child(settings).into_any_element()
         });
 

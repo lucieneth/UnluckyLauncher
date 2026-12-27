@@ -252,7 +252,7 @@ impl ServerPage {
             .child(tab.label(server.software))
             .children(updates.map(|updates| h_flex().justify_center().min_w(px(22.)).px_1p5().rounded_full().text_xs()
                 .bg(theme.primary.opacity(0.2)).text_color(theme.primary).child(updates.to_string())))
-            .on_press(cx.listener(move |page, _, window, cx| if page.tab != tab {
+            .on_press_tab("server", selected, cx.listener(move |page, _, window, cx| if page.tab != tab {
                 page.open(tab, window, cx);
             }))
     }

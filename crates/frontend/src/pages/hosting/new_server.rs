@@ -6,13 +6,13 @@ use bridge::handle::BackendHandle;
 use gpui::{prelude::*, *};
 use gpui_component::{
     ActiveTheme as _, Icon, Sizable, StyledExt, button::ButtonVariants, h_flex,
-    input::{InputEvent, InputState}, notification::NotificationType, slider::{Slider, SliderState}, spinner::Spinner, v_flex,
+    input::{InputEvent, InputState}, notification::NotificationType, slider::SliderState, spinner::Spinner, v_flex,
 };
 use schema::hosting::{GameVersion, HostingError, HostingMethod, NewServerBody, NewServerDefaults, NewServerStarted, PortOverview, Software, SystemInfo};
 
 use super::{Tone, actions::EULA_URL, format_memory, job_progress, notice, servers_page::open_server, settings::network::port_items, shared};
 use crate::deck::pad::OnPress;
-use crate::component::controls::{Button, Checkbox, Input};
+use crate::component::controls::{Button, Checkbox, Input, Slider};
 use crate::{
     component::{
         named_dropdown::{DropdownName, NamedDropdown, NamedDropdownItem, SearchableNamedDropdown},

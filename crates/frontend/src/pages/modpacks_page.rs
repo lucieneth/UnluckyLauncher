@@ -112,8 +112,74 @@ impl ModpacksPage {
         }))
     }
 
+    /// The same choices over the whole width of the Deck, each large enough to be the target of a thumb
+    fn render_deck_empty(&self, cx: &App) -> AnyElement {
+        let theme = cx.theme();
+        let radius = theme.radius_lg;
+        let choices = AddModpack::ALL.into_iter().enumerate().map(|(index, choice)| {
+            let data = self.data.clone();
+            let card = v_flex()
+                .relative()
+                .size_full()
+                .p(px(22.))
+                .rounded(radius)
+                .border_1()
+                .border_color(theme.border)
+                .bg(theme.popover)
+                .child(h_flex()
+                    .flex_none()
+                    .justify_center()
+                    .size(px(68.))
+                    .rounded(px(16.))
+                    .bg(theme.primary.opacity(0.18))
+                    .text_color(theme.primary)
+                    .child(Icon::new(choice.icon()).size(px(34.))))
+                .child(div().flex_1())
+                .child(div().text_size(px(24.)).line_height(px(32.)).font_weight(FontWeight::SEMIBOLD).child(choice.title()))
+                .child(div().mt_1().text_size(px(18.)).line_height(px(25.)).text_color(theme.muted_foreground).child(choice.description()))
+                .child(top_highlight(radius));
+            div()
+                .id(("empty-add-modpack", index))
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .cursor_pointer()
+                .child(lift(("empty-add-modpack-card", index), card))
+                .on_press(move |_, window, cx| choice.run(&data, window, cx))
+        });
+
+        v_flex()
+            .size_full()
+            .p_6()
+            .gap_6()
+            .child(h_flex().w_full().h(px(310.)).items_stretch().gap(px(14.)).children(choices))
+            .child(v_flex()
+                .w_full()
+                .flex_1()
+                .min_h_0()
+                .items_center()
+                .justify_center()
+                .gap_2()
+                .p_4()
+                .rounded(radius)
+                .border_1()
+                .border_dashed()
+                .border_color(theme.border)
+                .text_center()
+                .child(div()
+                    .font_family(crate::interface_config::HEADING_FONT)
+                    .font_weight(FontWeight::BOLD)
+                    .text_size(px(26.))
+                    .child(t::modpacks::empty()))
+                .child(div().max_w(px(640.)).text_size(px(18.)).line_height(px(25.)).text_color(theme.muted_foreground).child(t::modpacks::empty_desc())))
+            .into_any_element()
+    }
+
     /// Without any modpack the choices of the menu are the page itself
     fn render_empty(&self, cx: &App) -> AnyElement {
+        if crate::deck::is_active(cx) {
+            return self.render_deck_empty(cx);
+        }
         let theme = cx.theme();
         let radius = theme.radius_lg;
         let choices = AddModpack::ALL.into_iter().enumerate().map(|(index, choice)| {
