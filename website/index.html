@@ -9,7 +9,9 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="Unlucky Launcher">
 <meta property="og:description" content="Java, Bedrock, the spin-offs, mods, skins and your own servers in one window. Free and open source.">
-<meta property="og:image" content="assets/og.jpg">
+<meta property="og:image" content="https://unlucky.life/launcher/assets/og.jpg">
+<meta property="og:url" content="https://unlucky.life/launcher/">
+<link rel="canonical" href="https://unlucky.life/launcher/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon-48.png" sizes="48x48">
 <link rel="apple-touch-icon" href="assets/icon-256.png">
@@ -25,6 +27,7 @@
       <a href="#servers">Servers</a>
       <a href="#skins">Skins</a>
       <a href="#mods">Mods</a>
+      <a href="#deck">Steam Deck</a>
       <a href="#questions">Questions</a>
       <a href="https://github.com/lucieneth/UnluckyLauncher">GitHub</a>
       <a href="https://discord.com/invite/gbsmnt">Discord</a>
@@ -42,9 +45,9 @@
       <p class="lead">Pick a world or a server on the first page and you are playing. Java, Bedrock and the spin-offs start from the same place, in a native app with no web browser inside.</p>
       <div class="actions">
         <a class="button" href="https://github.com/lucieneth/UnluckyLauncher/releases/latest/download/UnluckyLauncher-Windows-x86_64-Setup.exe">Download for Windows</a>
-        <a class="button quiet" href="https://github.com/lucieneth/UnluckyLauncher">View the source</a>
+        <a class="button quiet" href="#linux">Linux and Steam Deck</a>
       </div>
-      <p class="fine"><span data-release>Preview 7, 19 MB</span>. Free and open source.</p>
+      <p class="fine"><span data-release>Preview 8, 19 MB</span>. Free and open source.</p>
 
       <div class="showcase" data-showcase="tour">
         <img src="assets/shots/java.jpg" width="1380" height="830" fetchpriority="high" alt="The Java page of the launcher with recent worlds, servers with player counts, and a button to create an instance">
@@ -107,6 +110,32 @@
     </div>
   </section>
 
+  <section id="deck">
+    <div class="wrap">
+      <div class="text">
+        <h2>Made to fit the Steam Deck</h2>
+        <p>In Gaming Mode the launcher fills the screen, uses larger text and works with the controller. Try it here: press the buttons on the Deck, or connect a controller.</p>
+      </div>
+      <div class="deck">
+        <div class="deck-body">
+          <img src="assets/deck/deck.webp" width="2000" height="760" loading="lazy" alt="">
+          <div class="screen"><canvas tabindex="0" role="application" aria-label="Steam Deck running Unlucky Launcher. Arrow keys move, Enter opens a page, Escape goes back, Q and E change the page, M opens settings."></canvas></div>
+        </div>
+        <span class="unseen" aria-live="polite"></span>
+      </div>
+      <div class="keys" role="group" aria-label="Steam Deck buttons">
+        <button type="button" data-press="up"><kbd>&#9650;</kbd>Up</button>
+        <button type="button" data-press="down"><kbd>&#9660;</kbd>Down</button>
+        <button type="button" data-press="a"><kbd>A</kbd>Open</button>
+        <button type="button" data-press="b"><kbd>B</kbd>Back</button>
+        <button type="button" data-press="l1"><kbd>L1</kbd>Previous page</button>
+        <button type="button" data-press="r1"><kbd>R1</kbd>Next page</button>
+        <button type="button" data-press="menu"><kbd>&#9776;</kbd>Settings</button>
+      </div>
+      <p class="fine"><a href="#linux">Install it on your Steam Deck</a></p>
+    </div>
+  </section>
+
   <section class="deep">
     <div class="wrap">
       <h2>Shared settings, less wasted space</h2>
@@ -149,7 +178,7 @@
         <details><summary>Why does the Microsoft sign-in say PandoraLauncher?</summary><p>Unlucky Launcher is a fork of Pandora Launcher and uses Pandora's app ID until its own is approved.</p></details>
         <details><summary>Do I need to own Minecraft?</summary><p>Yes. You sign in with the Microsoft account that owns the game. The spin-offs also need to be owned.</p></details>
         <details><summary>Can anyone use the server page?</summary><p>You need an account on an Unlucky Hosting server. Any other server works from the server list on the Java page.</p></details>
-        <details><summary>Is there a Mac or Linux version?</summary><p data-linux="no">No, only Windows for now.</p><p data-linux="yes" hidden>There is <a href="#linux">a Linux version</a>, also for the Steam Deck. There is no Mac version.</p></details>
+        <details><summary>Is there a Mac or Linux version?</summary><p>There is <a href="#linux">a Linux version</a>, also for the Steam Deck. There is no Mac version.</p></details>
       </div>
     </div>
   </section>
@@ -157,17 +186,17 @@
   <section id="download" class="download">
     <div class="wrap">
       <h2>Get Unlucky Launcher</h2>
-      <p>Run the installer and pick a folder. It doesn't need administrator rights, and it can bring your instances over from other launchers.</p>
+      <p>On Windows, run the installer and pick a folder. It doesn't need administrator rights, and it can bring your instances over from other launchers.</p>
       <div class="actions">
         <a class="button" href="https://github.com/lucieneth/UnluckyLauncher/releases/latest/download/UnluckyLauncher-Windows-x86_64-Setup.exe">Download for Windows</a>
         <a class="button quiet" href="https://github.com/lucieneth/UnluckyLauncher/releases/latest">Portable version and notes</a>
       </div>
-      <p class="fine"><span data-release>Preview 7, 19 MB</span>. For 64-bit Windows.</p>
-      <div id="linux" class="linux" data-linux="yes" hidden>
+      <p class="fine"><span data-release>Preview 8, 19 MB</span>. For 64-bit Windows.</p>
+      <div id="linux" class="linux">
         <h3>Arch, Steam Deck and other Linux</h3>
         <p>Paste this into a terminal. On a Steam Deck, switch to Desktop Mode and open Konsole. It installs for your user only and never asks for a password.</p>
         <div class="command">
-          <code tabindex="0">curl -fsSL https://launcher.unlucky.life/install.sh | bash</code>
+          <code tabindex="0">curl -fsSL https://unlucky.life/launcher/install.sh | bash</code>
           <button type="button" class="button">Copy</button>
         </div>
         <p class="fine"><a href="install.sh">Read the script</a> before you run it.</p>
@@ -181,6 +210,7 @@
     <div>
       <p>Made by <a href="https://unlucky.life">Lucien</a>. Built on <a href="https://github.com/Moulberry/PandoraLauncher">Pandora Launcher</a> by Moulberry, and not affiliated with or endorsed by it.</p>
       <p>Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</p>
+      <p>Steam Deck is a trademark of Valve Corporation. Not affiliated with or endorsed by Valve. Steam Deck image &copy; Valve Corporation.</p>
     </div>
     <nav aria-label="Footer">
       <a href="https://github.com/lucieneth/UnluckyLauncher">GitHub</a>
@@ -191,5 +221,6 @@
 </footer>
 
 <script src="showcase.js"></script>
+<script src="deck.js"></script>
 </body>
 </html>

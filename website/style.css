@@ -78,6 +78,30 @@ section { padding: clamp(52px, 7vw, 104px) var(--gutter); }
 .text li { padding: 11px 0; border-top: 1px solid #3b4d7780; }
 .deep { background: var(--deep); }
 
+/* Steam Deck */
+#deck { background: radial-gradient(60% 55% at 50% 58%, #2f2a63 0, #11182e00 100%); overflow: clip; }
+#deck .text { max-width: 40em; }
+.deck { position: relative; left: 50%; width: min(100vw, 1480px); margin: 28px 0 20px; translate: -50%; perspective: 1800px; }
+.deck-body { position: relative; will-change: transform; }
+.deck-body > img { width: 100%; height: auto; -webkit-user-drag: none; user-select: none; }
+.deck .screen { position: absolute; left: 25.45%; top: 9.87%; width: 49.1%; height: 80.79%; background: #060912 url(assets/deck/java.jpg) center / 100% 100%; }
+.deck canvas { display: block; width: 100%; height: 100%; outline-offset: 2px; }
+.part { position: absolute; background-image: url(assets/deck/deck.webp); cursor: pointer; touch-action: manipulation; user-select: none; -webkit-tap-highlight-color: transparent; transition: transform .09s ease-out, filter .09s; }
+.part:hover { filter: brightness(1.25); }
+.part.down { filter: brightness(.72); transform: scale(.94); }
+.part.cross { clip-path: polygon(31% 0, 69% 0, 69% 31%, 100% 31%, 100% 69%, 69% 69%, 69% 100%, 31% 100%, 31% 69%, 0 69%, 0 31%, 31% 31%); }
+.part.cross.down { filter: brightness(1.15); transform: perspective(300px) rotateX(calc(var(--y, 0) * -11deg)) rotateY(calc(var(--x, 0) * 11deg)); }
+.part.stick, .part.stick.down { filter: none; transform: translate(calc(var(--x, 0) * 7%), calc(var(--y, 0) * 7%)); }
+.part.pad.down { filter: brightness(.88); transform: scale(.99); }
+.part.edge { background: none !important; }
+.keys { display: none; }
+.keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.keys button { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 14px 0 8px; border: 0; border-radius: 8px; background: none; color: var(--soft); font: inherit; font-size: 15px; cursor: pointer; touch-action: manipulation; }
+.keys button:hover { background: #202b4a; color: var(--ink); }
+.keys kbd { min-width: 28px; padding: 0 8px; border-radius: 14px; background: var(--ink); color: var(--deep); font: 700 13px/28px Inter, sans-serif; text-align: center; }
+#deck .fine { text-align: center; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(24px, 3vw, 44px); margin-top: clamp(28px, 3.5vw, 48px); }
 .pair .crop { aspect-ratio: 16 / 10; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); background-size: 172%; background-repeat: no-repeat; }
 .pair figcaption { margin-top: 18px; color: var(--soft); }

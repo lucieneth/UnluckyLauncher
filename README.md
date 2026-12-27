@@ -27,7 +27,17 @@ It is a fork of [Pandora Launcher](https://github.com/Moulberry/PandoraLauncher)
 
 ## Download
 
-**[Download the latest version for Windows](https://github.com/lucieneth/UnluckyLauncher/releases/latest)**, run the `Setup.exe` and pick a folder. It doesn't need administrator rights.
+**Windows:** [download the installer](https://github.com/lucieneth/UnluckyLauncher/releases/latest/download/UnluckyLauncher-Windows-x86_64-Setup.exe), run it and pick a folder. It doesn't need administrator rights.
+
+**Linux and Steam Deck:** paste this into a terminal. On the Deck, switch to Desktop Mode and open Konsole.
+
+```bash
+curl -fsSL https://unlucky.life/launcher/install.sh | bash
+```
+
+It installs for your user only, without `sudo`, and adds the launcher to your application menu. If you would rather not use the script, there is an AppImage under [Releases](https://github.com/lucieneth/UnluckyLauncher/releases/latest).
+
+See what it looks like on [unlucky.life/launcher](https://unlucky.life/launcher/).
 
 > [!WARNING]
 > This is an early preview.
@@ -87,6 +97,7 @@ It is a fork of [Pandora Launcher](https://github.com/Moulberry/PandoraLauncher)
 - **All of Minecraft together.** Java, Bedrock for Windows, Dungeons, Dungeons II, Legends and Story Mode start from the same window.
 - **Mods stored once.** Instances share identical mod files instead of keeping a copy each, and files that were already verified aren't checked again on every launch.
 - **Unlucky Client built in.** Install and update [our client mod](https://github.com/lucieneth/UnluckyUtilityMod) straight from its GitHub releases.
+- **Fits the Steam Deck.** In Gaming Mode it fills the screen, uses larger text and works with the controller.
 - **It snows in winter.** From December to February, with a switch in the title bar.
 
 ## Features

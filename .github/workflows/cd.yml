@@ -183,7 +183,7 @@ jobs:
           **Install**
           - **Windows:** download `UnluckyLauncher-Windows-x86_64-Setup.exe` below and run it. It doesn't need administrator rights, and you can pick the folder.
           - `UnluckyLauncher-Windows-x86_64-Portable.exe` runs without installing and keeps its data next to itself.
-          - **Linux and Steam Deck:** run `curl -fsSL https://raw.githubusercontent.com/lucieneth/UnluckyLauncher/unlucky/website/install.sh | bash` in a terminal (Konsole in Desktop Mode on the Deck), or download `UnluckyLauncher-Linux-x86_64.AppImage`.
+          - **Linux and Steam Deck:** run `curl -fsSL https://unlucky.life/launcher/install.sh | bash` in a terminal (Konsole in Desktop Mode on the Deck), or download `UnluckyLauncher-Linux-x86_64.AppImage`.
           - Windows may show a SmartScreen warning, because the files aren't code-signed yet.
 
           **Good to know**

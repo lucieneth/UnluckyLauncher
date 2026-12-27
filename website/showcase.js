@@ -388,8 +388,7 @@
     fit.observe(snow); watch.observe(snow);
   }
 
-  // ---- Linux: shown once the newest release has a file for it, or with #linux in the address ----
-  const showLinux = () => document.querySelectorAll('[data-linux]').forEach(el => { el.hidden = el.dataset.linux === 'no'; });
+  // ---- The Linux install command ----
   const command = document.querySelector('.command code'), copy = document.querySelector('.command button');
   command.textContent = `curl -fsSL ${new URL('install.sh', document.baseURI)} | bash`;
   copy.addEventListener('click', () => {
@@ -400,13 +399,11 @@
     copy.textContent = 'Copied';
     setTimeout(() => { copy.textContent = 'Copy'; }, 1800);
   });
-  if (location.hash === '#linux') { showLinux(); document.getElementById('linux').scrollIntoView(); }
 
   // ---- Newest version and size next to the download buttons ----
   fetch('https://api.github.com/repos/lucieneth/UnluckyLauncher/releases/latest')
     .then(r => r.ok ? r.json() : Promise.reject())
     .then(release => {
-      if (release.assets.some(a => a.name === 'UnluckyLauncher-Linux-x86_64.AppImage')) showLinux();
       const setup = release.assets.find(a => a.name.endsWith('-Setup.exe'));
       if (!setup) return;
       const name = release.tag_name.replace('-', ' ');
