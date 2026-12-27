@@ -2585,6 +2585,15 @@ fn get_scale_factor(
         DpiMode::NotSet => {}
     }
 
+    // Unlucky: the size in millimeters makes the small screen of the Steam Deck more than 2x
+    if in_gaming_mode(|name| std::env::var(name).ok())
+        && let Some(screen) = connection.setup().roots.get(screen_index)
+    {
+        let scale = gaming_mode_scale(screen.width_in_pixels, screen.height_in_pixels);
+        log::info!("Using scale factor for Gaming Mode: {}", scale);
+        return scale;
+    }
+
     // TODO: Use scale factor from XSettings here
 
     if let Some(dpi) = resource_database
@@ -2604,6 +2613,18 @@ fn get_scale_factor(
 
     log::info!("Using default scale factor: 1.0");
     1.0
+}
+
+/// Same rule as Deck mode in `crates/frontend/src/deck/mod.rs`.
+fn in_gaming_mode(var: impl Fn(&str) -> Option<String>) -> bool {
+    let is = |name: &str, value: &str| var(name).is_some_and(|found| found == value);
+    !is("SteamDeck", "0") && (is("SteamGamepadUI", "1") || is("XDG_CURRENT_DESKTOP", "gamescope"))
+}
+
+/// Deck mode is laid out for 1280x800. A bigger screen, like a TV, shows the same layout larger.
+fn gaming_mode_scale(width: u16, height: u16) -> f32 {
+    let fit = (width as f32 / 1280.0).min(height as f32 / 800.0);
+    ((fit * 12.0).floor() / 12.0).max(1.0)
 }
 
 fn get_randr_scale_factor(connection: &XCBConnection, screen_index: usize) -> Option<f32> {
