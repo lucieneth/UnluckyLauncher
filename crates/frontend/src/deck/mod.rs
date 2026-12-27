@@ -88,12 +88,12 @@ const MIN_ROW: f32 = 34.;
 const CHARACTER: f32 = 130.;
 
 impl SidebarLayout {
-    /// `groups` is how many rows each group has. Wardrobe and Settings are rows as well.
+    /// `groups` is how many rows each group has. Wardrobe is a row as well.
     pub fn new(height: Pixels, groups: &[usize]) -> Self {
-        let rows = groups.iter().sum::<usize>() + 2;
+        let rows = groups.iter().sum::<usize>() + 1;
         let row_gaps = groups.iter().map(|rows| rows.saturating_sub(1)).sum::<usize>();
-        // The logo, the groups, Wardrobe, Settings and the account
-        let gaps = groups.len() + 3;
+        // The logo, the groups, Wardrobe and the account
+        let gaps = groups.len() + 2;
         let around = PADDING_TOP + LOGO + ACCOUNT + PADDING_BOTTOM + ROW_GAP * row_gaps as f32 + GAP * gaps as f32;
         let free = height.as_f32() - around;
 
@@ -115,18 +115,17 @@ mod tests {
     const WINDOWS: [usize; 3] = [4, 2, 2];
 
     fn used(layout: SidebarLayout, groups: &[usize]) -> f32 {
-        let rows = groups.iter().sum::<usize>() + 2;
+        let rows = groups.iter().sum::<usize>() + 1;
         let row_gaps: usize = groups.iter().map(|rows| rows - 1).sum();
-        PADDING_TOP + LOGO + ACCOUNT + PADDING_BOTTOM + GAP * (groups.len() + 3) as f32 + ROW_GAP * row_gaps as f32
+        PADDING_TOP + LOGO + ACCOUNT + PADDING_BOTTOM + GAP * (groups.len() + 2) as f32 + ROW_GAP * row_gaps as f32
             + layout.label.as_f32() * groups.len() as f32 + layout.row.as_f32() * rows as f32
     }
 
     #[test]
     fn everything_fits_the_deck_at_full_size() {
-        // Two more pages on Windows cost a pixel per row
-        for (groups, row) in [(LINUX, ROW), (WINDOWS, 49.)] {
+        for groups in [LINUX, WINDOWS] {
             let layout = SidebarLayout::new(px(800.), &groups);
-            assert_eq!((layout.row, layout.label), (px(row), px(LABEL)));
+            assert_eq!((layout.row, layout.label), (px(ROW), px(LABEL)));
             assert!(used(layout, &groups) <= 800.);
         }
         assert!(SidebarLayout::new(px(800.), &LINUX).show_character);

@@ -22,7 +22,6 @@ use crate::{
 #[derive(Debug, Clone, PartialEq)]
 pub enum Entry {
     Page { page: PageType, active: bool },
-    Settings,
     Account,
 }
 
@@ -38,7 +37,7 @@ fn entries(groups: &[PageGroup], show_skins: bool, wardrobe_active: bool) -> Vec
         .filter(|entry| entry.show)
         .map(|entry| Entry::Page { page: entry.page.clone(), active: entry.active })
         .chain(show_skins.then_some(Entry::Page { page: PageType::Skins, active: wardrobe_active }))
-        .chain([Entry::Settings, Entry::Account])
+        .chain([Entry::Account])
         .collect()
 }
 
@@ -85,7 +84,6 @@ impl LauncherUI {
             // The open page is there already, so go into it
             Some(Entry::Page { active: true, .. }) => self.deck_enter_page(cx),
             Some(Entry::Page { page, .. }) => self.switch_page(page, &[], window, cx),
-            Some(Entry::Settings) => self.title_menu.open_settings(window, cx),
             Some(Entry::Account) => self.account_menu.open(0, window, cx),
             None => self.deck_move(0, cx),
         }
@@ -123,7 +121,7 @@ impl LauncherUI {
         let mut index = 0;
         let mut next = || { index += 1; cursor == Some(index - 1) };
 
-        let mut parts: Vec<AnyElement> = Vec::with_capacity(groups.len() + 2);
+        let mut parts: Vec<AnyElement> = Vec::with_capacity(groups.len() + 1);
         for group in groups {
             let mut rows = Vec::new();
             for entry in group.pages.iter().filter(|entry| entry.show) {
@@ -163,10 +161,6 @@ impl LauncherUI {
         } else {
             parts.push(div().flex_1().into_any_element());
         }
-
-        parts.push(row(t::settings::title(), UnluckyIcon::Settings, self.title_menu.is_showing_settings(), next(), layout.row, cx)
-            .on_click(cx.listener(|ui, _, window, cx| ui.title_menu.open_settings(window, cx)))
-            .into_any_element());
         parts
     }
 
@@ -186,15 +180,18 @@ impl LauncherUI {
         let can_play = in_page && self.can_play(cx);
         let theme = cx.theme();
         let (glyph, on_glyph) = (theme.foreground, theme.sidebar);
-        let hint = move |button: &'static str, label: &'static str| {
+        let labelled = move |button: AnyElement, label: &'static str| {
             h_flex().gap_2()
                 .child(h_flex().justify_center().h(px(26.)).min_w(px(26.)).px(px(7.)).rounded_full()
                     .bg(glyph).text_color(on_glyph).font_weight(FontWeight::BOLD).child(button))
                 .child(label)
         };
+        let hint = move |button: &'static str, label: &'static str| labelled(button.into_any_element(), label);
         h_flex().flex_none().w_full().h(px(HINTS_HEIGHT)).px_5().gap_6().justify_end()
             .border_t_1().border_color(theme.border).bg(theme.sidebar)
             .text_size(px(16.)).line_height(px(20.)).text_color(theme.muted_foreground)
+            .when(in_page, |hints| hints.child(
+                labelled(Icon::new(UnluckyIcon::Menu).size(px(16.)).into_any_element(), t::settings::title())))
             .when(can_play, |hints| hints.child(hint("X", t::instance::play())))
             .when(in_page, |hints| hints.child(hint("L1 R1", t::deck::hint::page())))
             .when(offers.tabs, |hints| hints.child(hint("L2 R2", t::deck::hint::tab())))
@@ -466,7 +463,7 @@ mod tests {
     fn menu(open: PageType) -> Vec<Entry> {
         [PageType::Quickplay, PageType::Modpacks, PageType::Servers, PageType::Skins].into_iter()
             .map(|page| Entry::Page { active: page == open, page })
-            .chain([Entry::Settings, Entry::Account])
+            .chain([Entry::Account])
             .collect()
     }
 
@@ -476,7 +473,7 @@ mod tests {
         assert_eq!(step(&entries, None, 1), 2);
         assert_eq!(step(&entries, None, 0), 1);
         assert_eq!(step(&entries, Some(0), -1), 0);
-        assert_eq!(step(&entries, Some(5), 1), 5);
+        assert_eq!(step(&entries, Some(4), 1), 4);
         // A page that isn't in the sidebar
         assert_eq!(step(&menu(PageType::Import), None, 1), 1);
     }
