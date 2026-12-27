@@ -4,9 +4,10 @@ use bridge::{
     install::{ContentDownload, ContentInstall, ContentInstallFile, InstallTarget}, instance::{ContentType, InstanceContentSummary, InstanceID, InstancePath}, meta::MetadataRequest
 };
 use gpui::{prelude::*, *};
+use crate::component::controls::{Button, Checkbox};
 use crate::component::select::{SearchableVec, Select, SelectItem, SelectState};
 use gpui_component::{
-    ActiveTheme, Disableable, Sizable, button::{Button, ButtonVariants}, checkbox::Checkbox, dialog::Dialog, h_flex, list::ListState, notification::NotificationType, skeleton::Skeleton, spinner::Spinner, text::TextView, v_flex, IndexPath, WindowExt
+    ActiveTheme, Disableable, Sizable, button::ButtonVariants, dialog::Dialog, h_flex, list::ListState, notification::NotificationType, skeleton::Skeleton, spinner::Spinner, text::TextView, v_flex, IndexPath, WindowExt
 };
 use parking_lot::Mutex;
 use rustc_hash::FxHashSet;

@@ -1,8 +1,9 @@
 use bridge::handle::BackendHandle;
 use gpui::{prelude::*, *};
+use crate::component::controls::Button;
 use crate::component::select::{Select, SelectDelegate, SelectEvent, SelectItem, SelectState};
 use gpui_component::{
-    ActiveTheme, IndexPath, button::{Button, ButtonVariants}, h_flex, v_flex, table::{DataTable, TableState}
+    ActiveTheme, IndexPath, button::ButtonVariants, h_flex, v_flex, table::{DataTable, TableState}
 };
 use strum::IntoEnumIterator;
 

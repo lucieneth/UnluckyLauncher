@@ -2,8 +2,9 @@ use std::path::PathBuf;
 
 use bridge::{handle::BackendHandle, message::MessageToBackend, modal_action::ModalAction, share::{PackPreview, ShareSource}};
 use gpui::{prelude::*, *};
-use gpui_component::{Disableable, WindowExt, button::{Button, ButtonVariants}, dialog::Dialog, h_flex, spinner::Spinner, v_flex};
+use gpui_component::{Disableable, WindowExt, button::ButtonVariants, dialog::Dialog, h_flex, spinner::Spinner, v_flex};
 
+use crate::component::controls::Button;
 use crate::{component::{error_alert::ErrorAlert, pack_contents::{describe_game, describe_source, hint, row}}, modals::generic, pages::syncing_page::format_size};
 
 enum State {

@@ -4,9 +4,11 @@ use bridge::{
     handle::BackendHandle, instance::InstanceID, message::{EmbeddedOrRaw, MessageToBackend, WorldBackupReason}, meta::MetadataRequest
 };
 use gpui::{prelude::*, *};
+use crate::deck::pad::OnPress;
+use crate::component::controls::{Button, Checkbox, Input, NumberInput, Switch, Textarea};
 use crate::component::select::{SearchableVec, Select, SelectEvent, SelectState};
 use gpui_component::{
-    ActiveTheme as _, Disableable, Icon, IndexPath, StyledExt, Theme, button::{Button, ButtonVariants}, checkbox::Checkbox, h_flex, input::{Input, InputEvent, InputState, NumberInput, NumberInputEvent, Textarea, TextareaState}, notification::NotificationType, scroll::ScrollableElement, skeleton::Skeleton, switch::Switch, tooltip::Tooltip, v_flex
+    ActiveTheme as _, Disableable, Icon, IndexPath, StyledExt, Theme, button::ButtonVariants, h_flex, input::{InputEvent, InputState, NumberInputEvent, TextareaState}, notification::NotificationType, scroll::ScrollableElement, skeleton::Skeleton, tooltip::Tooltip, v_flex
 };
 use schema::{fabric_loader_manifest::FabricLoaderManifest, forge::{ForgeMavenManifest, NeoforgeMavenManifest}, instance::{AUTO_LIBRARY_PATH_GLFW, AUTO_LIBRARY_PATH_OPENAL, InstanceJvmBinaryConfiguration, InstanceJvmFlagsConfiguration, InstanceMemoryConfiguration, InstanceSystemLibrariesConfiguration, InstanceWrapperCommandConfiguration, LwjglLibraryPath, UpdateChannel}, loader::Loader, quilt::QuiltLoaderManifest, version_manifest::MinecraftVersionManifest};
 #[cfg(target_os = "linux")]
@@ -905,7 +907,7 @@ impl InstanceSettingsSubpage {
                 .bg(theme.secondary)
                 .cursor_pointer()
                 .tooltip(|window, cx| Tooltip::new(t::instance::settings_page::change_icon()).build(window, cx))
-                .on_click(select_icon)
+                .on_press(select_icon)
                 .child(icon)
                 .child(div()
                     .absolute()

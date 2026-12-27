@@ -2,8 +2,9 @@ use std::{collections::HashSet, path::PathBuf, sync::Arc};
 
 use bridge::{manual_download::{ManualCurseforgeDownload, ManualCurseforgeDownloadRequest}, notify_signal::KeepAliveNotifySignal};
 use gpui::{prelude::*, *};
-use gpui_component::{ActiveTheme, Disableable, WindowExt, button::{Button, ButtonVariants}, dialog::Dialog, h_flex, scroll::ScrollableElement, v_flex};
+use gpui_component::{ActiveTheme, Disableable, WindowExt, button::ButtonVariants, dialog::Dialog, h_flex, scroll::ScrollableElement, v_flex};
 
+use crate::component::controls::Button;
 use crate::{component::{path_label::PathLabel, shrinking_text::ShrinkingText}, icon::UnluckyIcon};
 
 struct ManualCurseforgeDownloadsDialog {

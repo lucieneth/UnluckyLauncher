@@ -4,9 +4,11 @@ use std::sync::Arc;
 
 use bridge::message::MessageToBackend;
 use gpui::{prelude::*, *};
-use gpui_component::{ActiveTheme as _, Icon, Sizable, button::{Button, ButtonVariants}, h_flex, spinner::Spinner, tooltip::Tooltip, v_flex, Theme};
+use gpui_component::{ActiveTheme as _, Icon, Sizable, button::ButtonVariants, h_flex, spinner::Spinner, tooltip::Tooltip, v_flex, Theme};
 use schema::hosting::{HostingConnection, HostingRole, HostingState, Server, ServerState};
 
+use crate::deck::pad::OnPress;
+use crate::component::controls::Button;
 use crate::{
     component::{
         depth, empty_state::EmptyState, instance_list::banner_colors, motion::stagger_in, reorderable::SimpleDragPreview, responsive_grid::ResponsiveGrid,
@@ -187,7 +189,7 @@ impl ServersPage {
         let head = h_flex().id("open").relative().w_full().gap_3().p_4().cursor_pointer()
             .bg(linear_gradient(180., linear_color_stop(tint.opacity(0.5), 0.), linear_color_stop(tint.opacity(0.), 1.)))
             .rounded_t(theme.radius_lg)
-            .on_click(move |_, window, cx| open_server(&id, window, cx))
+            .on_press(move |_, window, cx| open_server(&id, window, cx))
             .child(icon)
             .child(v_flex().flex_1().min_w_0()
                 .child(div().font_family(HEADING_FONT).font_weight(FontWeight::BOLD).text_lg().truncate().child(shared(&server.name)))
@@ -302,7 +304,7 @@ impl Page for ServersPage {
                 .child(div().font_weight(FontWeight::SEMIBOLD).child(shared(name)))
                 .child(div().text_color(theme.muted_foreground).child(shared(address)))
                 .tooltip(|window, cx| Tooltip::new(t::hosting::account::title()).build(window, cx))
-                .on_click(|_, window, cx| root::switch_page(PageType::HostingAccount, &[PageType::Servers], window, cx)))
+                .on_press(|_, window, cx| root::switch_page(PageType::HostingAccount, &[PageType::Servers], window, cx)))
             .when(self.data.hosting.read(cx).is_admin(), |this| this.child(Button::new("manage").small().ghost().icon(UnluckyIcon::Settings2).label(t::hosting::manage::button())
                 .on_click(|_, window, cx| root::switch_page(PageType::HostingUsers, &[PageType::Servers], window, cx))))
             .child(Button::new("disconnect").small().ghost().label(t::hosting::disconnect())

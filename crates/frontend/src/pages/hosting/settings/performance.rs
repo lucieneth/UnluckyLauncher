@@ -5,12 +5,13 @@ use std::sync::Arc;
 use bridge::handle::BackendHandle;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, StyledExt, Disableable, WindowExt, button::{Button, ButtonVariants}, h_flex, input::{InputEvent, Textarea, TextareaState}, notification::NotificationType,
-    radio::Radio, slider::{Slider, SliderState}, switch::Switch, v_flex,
+    ActiveTheme as _, StyledExt, Disableable, WindowExt, button::ButtonVariants, h_flex, input::{InputEvent, TextareaState}, notification::NotificationType,
+    slider::{Slider, SliderState}, v_flex,
 };
 use schema::hosting::{HostingMethod, PerformanceBody, ServerPerformance, ServerSettings, ServerState, SleepBody, WhoCanWake};
 
 use super::{control, java_flags, row};
+use crate::component::controls::{Button, Radio, Switch, Textarea};
 use crate::{
     component::{
         named_dropdown::{DropdownName, NamedDropdown, NamedDropdownItem}, section::{panel, section_header}, select::{Select, SelectEvent, SelectState},

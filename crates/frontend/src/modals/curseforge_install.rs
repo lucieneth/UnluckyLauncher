@@ -3,9 +3,10 @@ use std::{cmp::Ordering, sync::Arc};
 use bridge::{install::{ContentDownload, ContentInstall, ContentInstallFile, InstallTarget}, instance::{InstanceID, InstancePath}, meta::MetadataRequest, safe_path::SafePath};
 use enumset::EnumSet;
 use gpui::{prelude::*, *};
+use crate::component::controls::{Button, Checkbox};
 use crate::component::select::{SearchableVec, Select, SelectItem, SelectState};
 use gpui_component::{
-    button::{Button, ButtonVariants}, checkbox::Checkbox, dialog::Dialog, h_flex, ActiveTheme, Disableable, notification::NotificationType, v_flex, IndexPath, WindowExt
+    button::ButtonVariants, dialog::Dialog, h_flex, ActiveTheme, Disableable, notification::NotificationType, v_flex, IndexPath, WindowExt
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 use schema::{

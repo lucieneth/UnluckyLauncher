@@ -1,6 +1,7 @@
 use gpui::{prelude::*, *};
 use gpui_component::{Icon, Sizable, Theme, h_flex, v_flex};
 
+use crate::deck::pad::OnPress;
 use crate::{component::motion::SlidingHighlight, icon::UnluckyIcon};
 
 /// The height of a [`switch_bar`] and of the controls next to it
@@ -55,7 +56,7 @@ pub(crate) fn lavender_button(
             .cursor_pointer()
             .hover(|this| this.bg(rgb(0xddd6fe)))
             .active(|this| this.bg(rgb(0xa78bfa)))
-            .on_click(on_click)
+            .on_press(on_click)
     } else {
         button.opacity(0.4)
     }

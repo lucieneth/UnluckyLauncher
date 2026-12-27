@@ -4,10 +4,11 @@ use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use bridge::handle::BackendHandle;
 use gpui::{prelude::*, *};
-use gpui_component::{ActiveTheme as _, Disableable, WindowExt, button::{Button, ButtonVariants}, checkbox::Checkbox, h_flex, v_flex};
+use gpui_component::{ActiveTheme as _, Disableable, WindowExt, button::ButtonVariants, h_flex, v_flex};
 use schema::hosting::{EulaBody, HostingMethod, Server, ServerState, StartBody};
 use serde::de::IgnoredAny;
 
+use crate::component::controls::{Button, Checkbox};
 use crate::{entity::{DataEntities, hosting::{Nothing, call, json, show_error}}, icon::UnluckyIcon, pages::hosting::confirm};
 
 const FORCE_STOP_AFTER_MS: i64 = 60_000;

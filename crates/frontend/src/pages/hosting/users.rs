@@ -4,13 +4,14 @@ use std::sync::Arc;
 
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Disableable, Sizable, StyledExt, WindowExt, button::Button, h_flex, input::{Input, InputState}, spinner::Spinner,
-    switch::Switch, v_flex,
+    ActiveTheme as _, Disableable, Sizable, StyledExt, WindowExt, h_flex, input::InputState, spinner::Spinner,
+    v_flex,
 };
 use schema::hosting::{AuditEntry, Grant, HostingError, HostingMethod, HostingRole, HostingState, Invite, Server, User, UserBody, UserStatus};
 use serde::{Serialize, de::{DeserializeOwned, IgnoredAny}};
 
 use super::{Tone, admin_controls, confirm, form_footer, format_time, notice, shared};
+use crate::component::controls::{Button, Input, Switch};
 use crate::{
     component::{
         named_dropdown::{DropdownName, NamedDropdown, NamedDropdownItem}, section::{panel, section_header}, select::{Select, SelectState},

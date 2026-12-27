@@ -1,8 +1,9 @@
 use std::{cell::RefCell, rc::Rc};
 
 use gpui::*;
-use gpui_component::{button::Button, h_flex, notification::NotificationType};
+use gpui_component::{h_flex, notification::NotificationType};
 
+use crate::component::controls::Button;
 use crate::{FrontendDirectories, component::path_label::PathLabel, settings::{SettingGroup, SettingItem, SettingItemWidget, SettingPage}};
 
 pub(super) fn create_page(window: &mut Window, cx: &mut App) -> SettingPage {

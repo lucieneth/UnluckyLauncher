@@ -3,11 +3,12 @@ use std::rc::Rc;
 use gpui::*;
 use gpui_component::{
     Disableable,
-    input::{Input, InputEvent, InputState, NumberInput, NumberInputEvent, StepAction},
-    switch::Switch,
+    input::{InputEvent, InputState, NumberInputEvent, StepAction},
+    
 };
 use schema::instance::InstanceJvmBinaryConfiguration;
 
+use crate::component::controls::{Input, NumberInput, Switch};
 use crate::{
     component::path_label::PathLabel,
     settings::{SettingGroup, SettingItem, SettingItemWidget, SettingPage},

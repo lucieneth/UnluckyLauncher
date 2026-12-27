@@ -6,12 +6,13 @@ use std::{collections::HashMap, path::{Path, PathBuf}, time::{Duration, Instant}
 use gpui::{prelude::*, *};
 use gpui_component::{
     ActiveTheme as _, Icon, Sizable,
-    button::{Button, ButtonCustomVariant, ButtonVariants},
+    button::{ButtonCustomVariant, ButtonVariants},
     h_flex,
     notification::NotificationType,
     v_flex,
 };
 
+use crate::component::controls::Button;
 use crate::{
     bedrock::{self, Saved, Server, ServerStatus, World},
     component::{

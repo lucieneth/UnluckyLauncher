@@ -11,7 +11,7 @@ use bridge::{
 };
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Icon, Sizable, StyledExt, WindowExt, button::{Button, ButtonVariants}, h_flex, notification::NotificationType,
+    ActiveTheme as _, Icon, Sizable, StyledExt, WindowExt, button::ButtonVariants, h_flex, notification::NotificationType,
     scroll::ScrollableElement, spinner::Spinner, v_flex,
 };
 use schema::{
@@ -21,6 +21,8 @@ use schema::{
 };
 use serde::de::IgnoredAny;
 
+use crate::deck::pad::OnPress;
+use crate::component::controls::Button;
 use crate::{
     component::error_alert::ErrorAlert,
     entity::{DataEntities, hosting::{call, download, encode, json}, instance::{InstanceAddedEvent, InstanceEntry}},
@@ -509,11 +511,11 @@ impl Join {
         let is_empty = fitting.is_empty();
         let instances = fitting.into_iter().map(|(_, id, name, detail)| {
             row(ElementId::Name(format!("pick-{}", name).into()), UnluckyIcon::Play, name, detail.into())
-                .on_click(cx.listener(move |join, _, window, cx| join.use_instance(id, window, cx)))
+                .on_press(cx.listener(move |join, _, window, cx| join.use_instance(id, window, cx)))
         }).collect::<Vec<_>>();
         let create = server.mc_version.is_some().then(|| {
             row("create".into(), UnluckyIcon::Plus, t::hosting::join::create().into(), t::hosting::join::create_hint().into())
-                .on_click(cx.listener(|join, _, _, cx| join.create_instance(cx)))
+                .on_press(cx.listener(|join, _, _, cx| join.create_instance(cx)))
         });
         let text = if is_empty { t::hosting::join::pick_none(&software_line(&server)) } else { t::hosting::join::pick_text().to_string() };
         v_flex().gap_4()

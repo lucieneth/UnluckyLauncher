@@ -2,10 +2,11 @@ use std::sync::Arc;
 
 use bridge::{handle::BackendHandle, message::{MessageToBackend, SyncFailure}, storage::{StorageCleanResult, StorageReport, UnusedFile}};
 use gpui::{prelude::*, *};
-use gpui_component::{ActiveTheme as _, Disableable, Sizable, button::{Button, ButtonVariants}, checkbox::Checkbox, h_flex, notification::NotificationType, spinner::Spinner, v_flex};
+use gpui_component::{ActiveTheme as _, Disableable, Sizable, button::ButtonVariants, h_flex, notification::NotificationType, spinner::Spinner, v_flex};
 use rustc_hash::FxHashSet;
 use tokio::sync::oneshot;
 
+use crate::component::controls::{Button, Checkbox};
 use crate::{
     component::{depth::top_highlight, empty_state::EmptyState, responsive_grid::ResponsiveGrid, error_alert::ErrorAlert, section::{panel, section_header}},
     icon::UnluckyIcon, notifications::notify,

@@ -4,6 +4,7 @@ use std::sync::Arc;
 use gpui::{prelude::*, *};
 use gpui_component::{ActiveTheme, StyledExt, WindowExt, h_flex, v_flex};
 
+use crate::deck::pad::OnPress;
 use crate::{component::covers, entity::instance::InstanceEntry, interface_config::InterfaceConfig};
 
 /// Pick which of the instance's screenshots is used as its cover.
@@ -102,7 +103,7 @@ fn tile(
         .cursor_pointer()
         .hover(|this| this.border_color(primary.opacity(0.7)))
         .child(picture)
-        .on_click(move |_, window, cx| {
+        .on_press(move |_, window, cx| {
             let covers = &mut InterfaceConfig::get_mut(cx).instance_covers;
             match &file {
                 Some(file) => covers.insert(instance.clone(), file.clone()),

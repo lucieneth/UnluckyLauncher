@@ -67,7 +67,7 @@ impl AssetSource for Assets {
     }
 }
 
-actions!([Quit, CloseWindow, OpenSettings, Forwards, Backwards, Confirm, OpenPalette, Dismiss, ToggleSidebar, MoveUp, MoveDown]);
+actions!([Quit, CloseWindow, OpenSettings, Forwards, Backwards, Confirm, OpenPalette, Dismiss, ToggleSidebar, MoveUp, MoveDown, MoveLeft, MoveRight]);
 
 pub fn init_launcher_dir(cx: &mut App, launcher_dir: Arc<Path>) {
     InterfaceConfig::init(cx, launcher_dir.join("interface.json").into());
@@ -194,6 +194,8 @@ pub fn start(
             KeyBinding::new("escape", Dismiss, Some("LauncherRoot")),
             KeyBinding::new("up", MoveUp, Some("LauncherRoot")),
             KeyBinding::new("down", MoveDown, Some("LauncherRoot")),
+            KeyBinding::new("left", MoveLeft, Some("LauncherRoot")),
+            KeyBinding::new("right", MoveRight, Some("LauncherRoot")),
         ]);
 
         cx.on_action(|_: &Quit, cx| close_all_windows(cx));

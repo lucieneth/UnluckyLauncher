@@ -1,8 +1,10 @@
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, Icon, button::{Button, ButtonVariants}, h_flex, table::TableState, v_flex
+    ActiveTheme, Icon, button::ButtonVariants, h_flex, table::TableState, v_flex
 };
 
+use crate::deck::pad::OnPress;
+use crate::component::controls::Button;
 use crate::{
     component::{depth::{lift, top_highlight}, fluid_menu::{Align, FluidMenu, FluidPopover, Placement}, instance_list::InstanceList, instance_tools::InstanceTools, section::section_header}, entity::DataEntities, icon::UnluckyIcon, interface_config::InterfaceConfig, modals::create_instance::open_create_modpack, pages::{page::Page, store_page::StoreKind}, root, ui::PageType,
 };
@@ -103,7 +105,7 @@ impl ModpacksPage {
                 .hover(move |this| this.bg(accent))
                 .child(choice.render_icon(cx))
                 .child(choice.render_text(cx))
-                .on_click(move |_, window, cx| {
+                .on_press(move |_, window, cx| {
                     menu.close(window, cx);
                     choice.run(&data, window, cx);
                 })
@@ -134,7 +136,7 @@ impl ModpacksPage {
                 .min_w_0()
                 .cursor_pointer()
                 .child(lift(("empty-add-modpack-card", index), card))
-                .on_click(move |_, window, cx| choice.run(&data, window, cx))
+                .on_press(move |_, window, cx| choice.run(&data, window, cx))
         });
 
         v_flex()

@@ -1,8 +1,10 @@
 //! Unread badge of the bell in the title bar and the list of past notifications.
 
 use gpui::{prelude::*, *};
-use gpui_component::{ActiveTheme, IconName, Sizable, button::{Button, ButtonVariants}, h_flex, notification::NotificationType, v_flex};
+use gpui_component::{ActiveTheme, IconName, Sizable, button::ButtonVariants, h_flex, notification::NotificationType, v_flex};
 
+use crate::deck::pad::OnPress;
+use crate::component::controls::Button;
 use crate::{
     component::{fluid_menu::FluidMenu, motion},
     icon::UnluckyIcon,
@@ -58,7 +60,7 @@ pub(crate) fn panel(menu: &FluidMenu, cx: &mut App) -> Div {
                     .text_color(theme.muted_foreground)
                     .hover(|this| this.bg(theme.secondary).text_color(theme.foreground))
                     .child(t::notifications::clear())
-                    .on_click(|_, window, cx| {
+                    .on_press(|_, window, cx| {
                         NotificationCenter::clear(cx);
                         window.refresh();
                     }),
@@ -154,7 +156,7 @@ pub(crate) fn panel(menu: &FluidMenu, cx: &mut App) -> Div {
                             .text_color(theme.muted_foreground)
                             .hover(|this| this.bg(theme.secondary_hover).text_color(theme.foreground))
                             .child(gpui_component::Icon::new(IconName::Close).size_3p5())
-                            .on_click(move |_, window, cx| {
+                            .on_press(move |_, window, cx| {
                                 NotificationCenter::remove(id, cx);
                                 window.refresh();
                             }),

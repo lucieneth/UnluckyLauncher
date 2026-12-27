@@ -3,11 +3,13 @@ use std::{cell::RefCell, rc::Rc, sync::Arc, time::SystemTime};
 use bridge::{handle::BackendHandle, message::{MessageToBackend, SyncBackup, SyncBackupReason, SyncBackupScope, SyncBackups, SyncFailure, SyncFileFix, SyncIssue, SyncIssueKind, SyncState}, safe_path::SafePath};
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Disableable, Icon, Sizable, WindowExt, button::{Button, ButtonVariants}, checkbox::Checkbox, h_flex, input::{Input, InputState}, notification::NotificationType, spinner::Spinner, switch::Switch, tooltip::Tooltip, v_flex
+    ActiveTheme as _, Disableable, Icon, Sizable, WindowExt, button::ButtonVariants, h_flex, input::InputState, notification::NotificationType, spinner::Spinner, tooltip::Tooltip, v_flex
 };
 use rustc_hash::FxHashSet;
 use tokio::sync::oneshot;
 
+use crate::deck::pad::OnPress;
+use crate::component::controls::{Button, Checkbox, Input, Switch};
 use crate::{
     component::{depth::{lift, top_highlight}, empty_state::EmptyState, motion::SlidingHighlight, responsive_grid::ResponsiveGrid, section::{hero_action, page_header, panel, section_header, switch_bar, switch_tab}},
     entity::DataEntities, icon::UnluckyIcon, notifications::{ago, notify}, pages::page::Page,
@@ -695,7 +697,7 @@ impl Render for SyncingPage {
             (Tab::Backups, UnluckyIcon::Archive, t::syncing::tab::backups()),
         ].into_iter().enumerate().map(|(index, (tab, icon, label))| {
             switch_tab(&self.tab_highlight, index, self.tab == tab, icon, label, cx.theme())
-                .on_click(cx.listener(move |page, _, _, cx| {
+                .on_press(cx.listener(move |page, _, _, cx| {
                     page.tab = tab;
                     cx.notify();
                 }))

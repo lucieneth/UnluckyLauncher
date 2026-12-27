@@ -3,10 +3,11 @@ use std::{cell::Cell, rc::Rc, sync::Arc};
 use bridge::{handle::BackendHandle, instance::InstanceID, message::{MessageToBackend, SyncFailure, WorldBackup, WorldBackupReason, WorldBackupWorld, WorldBackups}};
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Disableable, Sizable, button::{Button, ButtonVariants}, checkbox::Checkbox, h_flex, notification::NotificationType, scroll::ScrollableElement, spinner::Spinner, switch::Switch, v_flex
+    ActiveTheme as _, Disableable, Sizable, button::ButtonVariants, h_flex, notification::NotificationType, scroll::ScrollableElement, spinner::Spinner, v_flex
 };
 use tokio::sync::oneshot;
 
+use crate::component::controls::{Button, Checkbox, Switch};
 use crate::{
     component::{depth::lift, empty_state::EmptyState, section::{panel, section_header}},
     entity::instance::InstanceEntry, icon::UnluckyIcon, notifications::{ago, notify},

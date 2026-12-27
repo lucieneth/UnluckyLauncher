@@ -6,12 +6,13 @@ use std::path::Path;
 use gpui::{prelude::*, *};
 use gpui_component::{
     ActiveTheme as _, Icon, Selectable, Sizable,
-    button::{Button, ButtonVariants},
+    button::ButtonVariants,
     h_flex,
     notification::NotificationType,
     v_flex,
 };
 
+use crate::component::controls::Button;
 use crate::{
     component::{
         depth,

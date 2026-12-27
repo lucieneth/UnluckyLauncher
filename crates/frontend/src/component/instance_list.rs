@@ -3,11 +3,12 @@ use std::sync::Arc;
 use bridge::{instance::InstanceStatus, message::MessageToBackend};
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, Icon, Sizable, StyledExt, button::{Button, ButtonVariants}, h_flex, separator::Separator, table::{Column, ColumnSort, TableDelegate, TableState}, v_flex
+    ActiveTheme, Icon, Sizable, StyledExt, button::ButtonVariants, h_flex, separator::Separator, table::{Column, ColumnSort, TableDelegate, TableState}, v_flex
 };
 use indexmap::IndexMap;
 
 use super::fluid_menu::{Align, FluidPopover, MenuRow, Placement, menu_rows};
+use crate::component::controls::Button;
 use crate::{
     component::{clipped_element::AnimatedClippedElement, reorderable::{Reorderable, ReorderableDragInfo, ReorderableState, SimpleDragPreview}, responsive_grid::ResponsiveGrid}, entity::{
         DataEntities, instance::{InstanceAddedEvent, InstanceEntry, InstanceModifiedEvent, InstanceRemovedEvent}

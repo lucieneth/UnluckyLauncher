@@ -4,12 +4,14 @@ use bridge::{message::{AccountCapesResult, AccountSkinResult, MessageToBackend, 
 use futures::FutureExt;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, Disableable, Icon, Sizable, tooltip::Tooltip, button::{Button, ButtonVariants}, h_flex, input::{Input, InputState}, notification::NotificationType, scroll::ScrollableElement, skeleton::Skeleton, spinner::Spinner, v_flex}
+    ActiveTheme, Disableable, Icon, Sizable, tooltip::Tooltip, button::ButtonVariants, h_flex, input::InputState, notification::NotificationType, scroll::ScrollableElement, skeleton::Skeleton, v_flex}
 ;
 use once_cell::sync::Lazy;
 use rustc_hash::FxHashMap;
 use schema::{minecraft_profile::{SkinState, SkinVariant}, unique_bytes::UniqueBytes};
 use uuid::Uuid;
+use crate::deck::pad::OnPress;
+use crate::component::controls::{Button, Input};
 use crate::component::fluid_menu::{Align, FluidMenu, Placement};
 use crate::{
     component::{player_model_widget::PlayerModelWidget, shrinking_text::ShrinkingText}, data_asset_loader::DataAssetLoader, entity::{DataEntities, account::AccountExt}, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::page::Page, component::section::section_header, png_render_cache::ImageTransformation, skin_thumbnail_cache::SkinThumbnailCache, skin_renderer::determine_skin_variant,
@@ -273,7 +275,7 @@ impl Render for SkinsPage {
                         .flex_1()
                         .label(t::common::apply_changes())
                         .primary()
-                        .icon(Spinner::new())
+                        .spinner()
                         .loading(true))
                     .into_any_element();
             } else {
@@ -385,7 +387,7 @@ impl Render for SkinsPage {
                                 .cursor_pointer()
                                 .child(section_header(UnluckyIcon::Flag, t::skins::capes(), Some(capes.len()), cx.theme()))
                                 .child(Icon::new(UnluckyIcon::ChevronLeft).text_color(muted_fg))
-                                .on_click(|_, _, cx| {
+                                .on_press(|_, _, cx| {
                                     InterfaceConfig::get_mut(cx).collapse_capes_in_skins_page = false;
                                 })
                             )
@@ -437,7 +439,7 @@ impl Render for SkinsPage {
                                     let alias = SharedString::from(cape.alias.clone());
                                     move |window, cx| Tooltip::new(alias.clone()).build(window, cx)
                                 })
-                                .on_click({
+                                .on_press({
                                     let cape_url = cape.url.clone();
                                     let uuid = cape.id;
                                     cx.listener(move |page, _, _, cx| {
@@ -469,7 +471,7 @@ impl Render for SkinsPage {
                                 .cursor_pointer()
                                 .child(capes_header)
                                 .child(Icon::new(UnluckyIcon::ChevronDown).text_color(muted_fg))
-                                .on_click(|_, _, cx| {
+                                .on_press(|_, _, cx| {
                                     InterfaceConfig::get_mut(cx).collapse_capes_in_skins_page = true;
                                 }))
                             .child(h_flex().w_full().gap_2().flex_wrap().children(cape_buttons));
@@ -688,7 +690,7 @@ impl Render for SkinsPage {
                             })
                         )
                     })
-                    .on_click({
+                    .on_press({
                         let skin = skin.clone();
                         cx.listener(move |page, _, _, cx| {
                             let variant = if active && let Some(active_skin_variant) = active_skin_variant {

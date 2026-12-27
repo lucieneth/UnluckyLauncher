@@ -10,6 +10,7 @@ use crate::interface_config::InterfaceConfig;
 // Only Linux has a way to read controllers so far.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub mod gamepad;
+pub mod pad;
 pub mod sidebar;
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
@@ -47,6 +48,11 @@ pub fn is_active(cx: &App) -> bool {
 
 pub fn is_on(config: &InterfaceConfig) -> bool {
     config.deck_mode.is_on()
+}
+
+/// Called whenever the settings are applied.
+pub(crate) fn mode_changed(config: &InterfaceConfig) {
+    pad::set_active(is_on(config));
 }
 
 /// Heights in the sidebar. Everything is always visible: the character gives way first, then the rows.

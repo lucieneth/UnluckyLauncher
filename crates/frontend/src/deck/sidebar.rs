@@ -1,4 +1,6 @@
-//! The sidebar of Deck mode and moving through it with a controller or the arrow keys.
+//! The sidebar of Deck mode, and what the controller and the arrow keys do.
+
+use std::time::Duration;
 
 use gpui::{prelude::*, *};
 use gpui_component::{ActiveTheme, Icon, WindowExt, h_flex, v_flex};
@@ -7,6 +9,7 @@ use super::{
     ACCOUNT, GAP, HINTS_HEIGHT, LOGO, PADDING_BOTTOM, PADDING_TOP, ROW_GAP, SidebarLayout,
     gamepad::{self, PadButton},
     is_active,
+    pad::{self, Direction},
 };
 use crate::{
     component::fluid_menu,
@@ -71,37 +74,41 @@ impl LauncherUI {
         entries(&self.page_groups(cx), !config.hide_skins, config.main_page.in_wardrobe())
     }
 
-    /// Whether an arrow key was used up. Text fields keep theirs.
-    pub fn deck_arrow(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if !has_control(window, cx) || window.has_focused_input(cx) {
-            return false;
-        }
-        self.deck_move(by, cx);
-        true
-    }
-
     fn deck_move(&mut self, by: isize, cx: &mut Context<Self>) {
         self.deck_cursor = Some(step(&self.deck_entries(cx), self.deck_cursor, by));
         cx.notify();
     }
 
-    /// Opens what the cursor is on. Whether there was a cursor.
-    pub fn deck_select(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.deck_cursor.is_none() || !has_control(window, cx) || window.has_focused_input(cx) {
-            return false;
-        }
+    /// Opens what the cursor is on.
+    fn deck_select(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.deck_cursor.and_then(|cursor| self.deck_entries(cx).into_iter().nth(cursor)) {
-            Some(Entry::Page { page, active: false }) => self.switch_page(page, &[], window, cx),
+            // The open page is there already, so go into it
+            Some(Entry::Page { active: true, .. }) => self.deck_enter_page(cx),
+            Some(Entry::Page { page, .. }) => self.switch_page(page, &[], window, cx),
             Some(Entry::Settings) => self.title_menu.open_settings(window, cx),
             Some(Entry::Account) => self.account_menu.open(0, window, cx),
-            Some(Entry::Page { active: true, .. }) | None => {},
+            None => self.deck_move(0, cx),
         }
-        true
+    }
+
+    fn deck_enter_page(&mut self, cx: &mut Context<Self>) {
+        if pad::enter() {
+            self.deck_cursor = None;
+            cx.notify();
+        }
+    }
+
+    /// Back from the page to its entry in the sidebar.
+    fn deck_leave_page(&mut self, cx: &mut Context<Self>) {
+        pad::forget();
+        self.deck_cursor = None;
+        self.deck_move(0, cx);
     }
 
     fn deck_turn_page(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
         if let Some((index, page)) = neighbour(&self.deck_entries(cx), by) {
-            self.deck_cursor = self.deck_cursor.map(|_| index);
+            pad::forget();
+            self.deck_cursor = Some(index);
             self.switch_page(page, &[], window, cx);
         }
     }
@@ -174,8 +181,8 @@ impl LauncherUI {
 
     /// What the buttons do, under the page.
     pub(crate) fn deck_hints(&self, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
-        let in_sidebar = has_control(window, cx);
-        let can_play = in_sidebar && self.can_play(cx);
+        let in_page = has_control(window, cx);
+        let can_play = in_page && self.can_play(cx);
         let theme = cx.theme();
         let (glyph, on_glyph) = (theme.foreground, theme.sidebar);
         let hint = move |button: &'static str, label: &'static str| {
@@ -188,8 +195,8 @@ impl LauncherUI {
             .border_t_1().border_color(theme.border).bg(theme.sidebar)
             .text_size(px(16.)).line_height(px(20.)).text_color(theme.muted_foreground)
             .when(can_play, |hints| hints.child(hint("X", t::instance::play())))
-            .when(in_sidebar, |hints| hints.child(hint("L1 R1", t::deck::hint::page())))
-            .when(in_sidebar, |hints| hints.child(hint("A", t::deck::hint::select())))
+            .when(in_page, |hints| hints.child(hint("L1 R1", t::deck::hint::page())))
+            .when(in_page || pad::has_places(), |hints| hints.child(hint("A", t::deck::hint::select())))
             .child(hint("B", t::deck::hint::back()))
     }
 }
@@ -249,8 +256,16 @@ fn press(button: PadButton, ui: &Entity<LauncherUI>, root_focus: &FocusHandle, w
     if !window.is_window_active() || !is_active(cx) {
         return;
     }
-    if !has_control(window, cx) {
-        // Menus and dialogs already work with the keyboard
+    let direction = match button {
+        PadButton::Up => Some(Direction::Up),
+        PadButton::Down => Some(Direction::Down),
+        PadButton::Left => Some(Direction::Left),
+        PadButton::Right => Some(Direction::Right),
+        _ => None,
+    };
+    let covered = !has_control(window, cx);
+    if covered && !pad::has_places() {
+        // The lists in menus have a cursor of their own
         let key = match button {
             PadButton::Up => "up",
             PadButton::Down => "down",
@@ -258,36 +273,160 @@ fn press(button: PadButton, ui: &Entity<LauncherUI>, root_focus: &FocusHandle, w
             PadButton::Right => "right",
             PadButton::A => "enter",
             PadButton::B => "escape",
-            // Closes the settings that it opened
-            PadButton::Menu if ui.read(cx).title_menu.is_showing_settings() => "escape",
             PadButton::X | PadButton::L1 | PadButton::R1 | PadButton::Menu => return,
         };
         window.dispatch_keystroke(Keystroke { key: key.into(), ..Default::default() }, cx);
         return;
     }
+
+    if window.has_focused_input(cx) && button != PadButton::A {
+        // Done with typing
+        root_focus.focus(window, cx);
+        if button == PadButton::B {
+            return;
+        }
+    }
+    if let Some(direction) = direction {
+        go(ui, direction, window, cx);
+        return;
+    }
+    if covered {
+        match button {
+            PadButton::A => if !confirm(ui, window, cx) {
+                pad::enter();
+                window.refresh();
+            },
+            PadButton::B => escape(ui, window, cx),
+            // Closes the settings that it opened
+            PadButton::Menu if ui.read(cx).title_menu.is_showing_settings() => escape(ui, window, cx),
+            _ => {},
+        }
+        return;
+    }
     // Something clicked before must not hold on to the keys
-    root_focus.focus(window, cx);
-    ui.update(cx, |ui, cx| match button {
-        PadButton::Up => ui.deck_move(-1, cx),
-        PadButton::Down => ui.deck_move(1, cx),
-        PadButton::A => {
-            if !ui.deck_select(window, cx) {
-                ui.deck_move(0, cx);
-            }
+    if button != PadButton::A {
+        root_focus.focus(window, cx);
+    }
+    match button {
+        PadButton::A => if !confirm(ui, window, cx) {
+            ui.update(cx, |ui, cx| ui.deck_move(0, cx));
         },
-        PadButton::B => {
+        PadButton::B => ui.update(cx, |ui, cx| {
+            // From a page opened inside another one it goes there, and otherwise to the sidebar first
+            let nested = !InterfaceConfig::get(cx).page_path.is_empty() && ui.can_go_back();
+            if pad::has_focus() && !nested {
+                ui.deck_leave_page(cx);
+                return;
+            }
             ui.nav_backwards(window, cx);
+            return_soon(cx.entity(), window, cx);
             // The cursor goes back with the page
             if ui.deck_cursor.take().is_some() {
                 ui.deck_move(0, cx);
             }
+        }),
+        PadButton::X => ui.update(cx, |ui, cx| { ui.confirm(window, cx); }),
+        PadButton::L1 => ui.update(cx, |ui, cx| ui.deck_turn_page(-1, window, cx)),
+        PadButton::R1 => ui.update(cx, |ui, cx| ui.deck_turn_page(1, window, cx)),
+        PadButton::Menu => {
+            ui.update(cx, |ui, cx| ui.title_menu.open_settings(window, cx));
+            settle_soon(ui, window, cx);
         },
-        PadButton::X => { ui.confirm(window, cx); },
-        PadButton::L1 => ui.deck_turn_page(-1, window, cx),
-        PadButton::R1 => ui.deck_turn_page(1, window, cx),
-        PadButton::Menu => ui.title_menu.open_settings(window, cx),
-        PadButton::Left | PadButton::Right => {},
+        PadButton::Up | PadButton::Down | PadButton::Left | PadButton::Right => {},
+    }
+}
+
+fn escape(ui: &Entity<LauncherUI>, window: &mut Window, cx: &mut App) {
+    window.dispatch_keystroke(Keystroke { key: "escape".into(), ..Default::default() }, cx);
+    settle_soon(ui, window, cx);
+}
+
+/// An arrow key. Text fields and lists keep theirs.
+pub(crate) fn arrow(ui: &Entity<LauncherUI>, direction: Direction, window: &mut Window, cx: &mut App) {
+    let own = !is_active(cx) || window.has_focused_input(cx) || !has_control(window, cx) && !pad::has_places();
+    if own {
+        cx.propagate();
+    } else {
+        go(ui, direction, window, cx);
+    }
+}
+
+/// Enter or A. Whether there was something to press.
+pub(crate) fn confirm(ui: &Entity<LauncherUI>, window: &mut Window, cx: &mut App) -> bool {
+    if !is_active(cx) || window.has_focused_input(cx) {
+        return false;
+    }
+    if pad::has_focus() && pad::click(window, cx) {
+        settle_soon(ui, window, cx);
+        return true;
+    }
+    if !has_control(window, cx) {
+        return false;
+    }
+    if ui.read(cx).deck_cursor.is_none() {
+        return false;
+    }
+    ui.update(cx, |ui, cx| ui.deck_select(window, cx));
+    settle_soon(ui, window, cx);
+    true
+}
+
+fn go(ui: &Entity<LauncherUI>, direction: Direction, window: &mut Window, cx: &mut App) {
+    let covered = !has_control(window, cx);
+    if covered || pad::has_focus() {
+        if pad::go(direction, window, cx) {
+            return;
+        }
+        if direction.is_vertical() {
+            // There may be more further down that isn't drawn yet
+            pad::scroll_on(direction, window, cx);
+        } else if direction == Direction::Left && !covered {
+            ui.update(cx, |ui, cx| ui.deck_leave_page(cx));
+        }
+        return;
+    }
+    ui.update(cx, |ui, cx| match direction {
+        Direction::Up => ui.deck_move(-1, cx),
+        Direction::Down => ui.deck_move(1, cx),
+        Direction::Right => ui.deck_enter_page(cx),
+        Direction::Left => ui.deck_move(0, cx),
     });
+}
+
+/// After going back a page. A list can take a moment to come back.
+fn return_soon(ui: Entity<LauncherUI>, window: &mut Window, cx: &mut App) {
+    window.spawn(cx, async move |cx| {
+        for _ in 0..6 {
+            cx.background_executor().timer(Duration::from_millis(200)).await;
+            let done = cx.update(|window, _| {
+                let done = !pad::has_focus() || pad::return_on_trail();
+                window.refresh();
+                done
+            });
+            if done.unwrap_or(true) {
+                return;
+            }
+        }
+        _ = cx.update(|window, cx| settle_soon(&ui, window, cx));
+    }).detach();
+}
+
+/// A click can open a menu or replace the page. Once that is drawn, the controller goes there.
+fn settle_soon(ui: &Entity<LauncherUI>, window: &mut Window, cx: &mut App) {
+    let ui = ui.clone();
+    window.spawn(cx, async move |cx| {
+        cx.background_executor().timer(Duration::from_millis(250)).await;
+        _ = cx.update(|window, cx| {
+            let covered = !has_control(window, cx);
+            if !covered && ui.read(cx).deck_cursor.is_some() {
+                // What was opened from the sidebar has closed
+                pad::forget();
+            } else if (covered || pad::has_focus()) && !window.has_focused_input(cx) {
+                pad::enter();
+            }
+            window.refresh();
+        });
+    }).detach();
 }
 
 #[cfg(test)]

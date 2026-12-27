@@ -3,10 +3,11 @@ use std::sync::Arc;
 use bridge::message::EmbeddedOrRaw;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    button::Button, v_flex, Icon, Sizable, WindowExt
+    v_flex, Icon, Sizable, WindowExt
 };
 use parking_lot::RwLock;
 
+use crate::component::controls::Button;
 use crate::{icon::UnluckyIcon};
 
 pub fn open_select_icon(

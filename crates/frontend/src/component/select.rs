@@ -7,11 +7,13 @@ use std::rc::Rc;
 
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, Disableable, Icon, IconName, IndexPath, Sizable, Size, StyleSized, StyledExt, button::{Button, ButtonVariants}, dialog::Cancel, h_flex, list::{List, ListDelegate, ListState}, select::SelectListItem
+    ActiveTheme, Disableable, Icon, IconName, IndexPath, Sizable, Size, StyleSized, StyledExt, button::ButtonVariants, dialog::Cancel, h_flex, list::{List, ListDelegate, ListState}, select::SelectListItem
 };
 pub use gpui_component::select::{SearchableVec, SelectDelegate, SelectItem};
 
 use super::fluid_menu::{Align, FluidMenu, Placement};
+use crate::deck::pad::OnPress;
+use crate::component::controls::Button;
 
 type Value<D> = <<D as SelectDelegate>::Item as SelectItem>::Value;
 
@@ -293,7 +295,7 @@ impl<D: SelectDelegate> Render for SelectState<D> {
             } else {
                 this.cursor_pointer()
                     .when(!open, |this| this.hover(|this| this.border_color(hover)))
-                    .on_click(cx.listener(|this, _, window, cx| this.toggle(window, cx)))
+                    .on_press(cx.listener(|this, _, window, cx| this.toggle(window, cx)))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                         if matches!(event.keystroke.key.as_str(), "down" | "up") && !this.menu.is_open() {
                             this.toggle(window, cx);

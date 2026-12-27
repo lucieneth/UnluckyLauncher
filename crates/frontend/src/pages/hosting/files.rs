@@ -5,9 +5,9 @@ use std::{ops::Range, path::{Path, PathBuf}, sync::Arc};
 use bridge::handle::BackendHandle;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Disableable, Icon, Sizable, WindowExt, button::{Button, ButtonVariants}, checkbox::Checkbox, h_flex,
-    input::{Editor, EditorState, Input, InputEvent, InputState}, notification::NotificationType, radio::Radio, scroll::ScrollableElement,
-    spinner::Spinner, switch::Switch, v_flex,
+    ActiveTheme as _, Disableable, Icon, Sizable, WindowExt, button::ButtonVariants, h_flex,
+    input::{Editor, EditorState, InputEvent, InputState}, notification::NotificationType, scroll::ScrollableElement,
+    spinner::Spinner, v_flex,
 };
 use rustc_hash::FxHashSet;
 use schema::hosting::{
@@ -16,6 +16,8 @@ use schema::hosting::{
 };
 use serde::Serialize;
 
+use crate::deck::pad::OnPress;
+use crate::component::controls::{Button, Checkbox, Input, Radio, Switch};
 use crate::{
     component::{empty_state::EmptyState, error_alert::ErrorAlert, fluid_menu::{Align, FluidPopover, MenuRow, Placement, menu_rows}},
     entity::{DataEntities, hosting::{self, FileDraft, HostingNews, HostingView, encode, json, show_error}},
@@ -73,7 +75,7 @@ fn crumb_row(prefix: &'static str, root: &str, path: &str, cx: &App, open: impl 
             .when(!last, |this| this.text_color(theme.muted_foreground))
             .hover(|this| this.bg(theme.accent).text_color(theme.accent_foreground)).cursor_pointer()
             .child(label)
-            .on_click(move |_, window, cx| open(to.clone(), window, cx))
+            .on_press(move |_, window, cx| open(to.clone(), window, cx))
     };
     let parts = crumbs(path);
     let count = parts.len();
@@ -657,7 +659,7 @@ impl FilesTab {
                 .child(div().flex_1().min_w_0().truncate().font_weight(FontWeight::MEDIUM).child(shared(&entry.name)))
                 .child(div().flex_none().text_sm().text_color(theme.muted_foreground).child(detail))
                 .when(opens, |this| this.cursor_pointer().hover(|this| this.text_color(cx.theme().primary))
-                    .on_click(cx.listener(move |page, _, window, cx| match kind {
+                    .on_press(cx.listener(move |page, _, window, cx| match kind {
                         FileKind::Folder => page.go(open.clone(), window, cx),
                         _ if editable => page.open_file(open.clone(), window, cx),
                         _ => page.ask_unpack(open.clone(), window, cx),
@@ -815,7 +817,7 @@ impl Render for FolderPicker {
                             .hover(|this| this.bg(theme.accent))
                             .child(Icon::new(UnluckyIcon::Folder).text_color(theme.primary))
                             .child(div().min_w_0().truncate().child(name_of(path).to_string()))
-                            .on_click(cx.listener(move |picker, _, window, cx| picker.go(to.clone(), window, cx)))
+                            .on_press(cx.listener(move |picker, _, window, cx| picker.go(to.clone(), window, cx)))
                     })),
                 }))
     }

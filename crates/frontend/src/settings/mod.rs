@@ -2,12 +2,14 @@ use std::{path::Path, rc::Rc, sync::Arc};
 
 use bridge::{handle::BackendHandle, message::MessageToBackend};
 use gpui::{*, prelude::*};
-use gpui_component::{ActiveTheme, StyledExt, h_flex, input::{Input, InputEvent, InputState}, notification::NotificationType, scroll::ScrollableElement, spinner::Spinner, switch::Switch, v_flex};
+use gpui_component::{ActiveTheme, StyledExt, h_flex, input::{InputEvent, InputState}, notification::NotificationType, scroll::ScrollableElement, spinner::Spinner, v_flex};
 use schema::{
     backend_config::{BackendConfig, ProxyConfig},
     instance::{InstanceJvmBinaryConfiguration, InstanceJvmFlagsConfiguration, InstanceMemoryConfiguration},
 };
 
+use crate::deck::pad::OnPress;
+use crate::component::controls::{Input, NumberInput, Switch};
 use crate::{component::{motion::SlidingHighlight, setting_component::SettingComponent}, entity::DataEntities, icon::UnluckyIcon, interface_config::InterfaceConfig};
 
 mod appearance;
@@ -261,7 +263,7 @@ impl SettingsRoot {
                 .when(selected, |this| this.child(self.tab_highlight.marker(page_ix)))
                 .child(page.icon.clone())
                 .child((page.title)())
-                .on_click(cx.listener(move |root, _, window, cx| root.select_page(page_ix, window, cx)))
+                .on_press(cx.listener(move |root, _, window, cx| root.select_page(page_ix, window, cx)))
         }).collect();
         let theme = cx.theme();
         h_flex()
@@ -379,7 +381,7 @@ impl SettingsRoot {
                                     }
                                 }).detach();
                             }
-                            gpui_component::input::NumberInput::new(&state).w(px(200.0)).into_any_element()
+                            NumberInput::new(&state).w(px(200.0)).into_any_element()
                         },
                         SettingItemWidget::Backend(func) => {
                             let Some(backend_config) = root.backend_config() else {

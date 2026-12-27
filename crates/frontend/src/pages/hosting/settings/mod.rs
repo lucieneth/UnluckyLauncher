@@ -10,9 +10,10 @@ use std::sync::Arc;
 
 use bridge::handle::BackendHandle;
 use gpui::{prelude::*, *};
-use gpui_component::{Icon, StyledExt, Selectable, Theme, button::{Button, ButtonVariants}, h_flex, spinner::Spinner, v_flex};
+use gpui_component::{Icon, StyledExt, Selectable, Theme, button::ButtonVariants, h_flex, spinner::Spinner, v_flex};
 use schema::hosting::ServerSettings;
 
+use crate::component::controls::Button;
 use crate::{
     component::error_alert::ErrorAlert,
     entity::{DataEntities, hosting::HostingView},

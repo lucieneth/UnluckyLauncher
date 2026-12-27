@@ -2,9 +2,10 @@
 use bridge::{handle::BackendHandle, modal_action::ModalAction};
 use gpui::{prelude::*, *};
 use gpui_component::{
-    WindowExt, button::{Button, ButtonVariants}, h_flex, v_flex
+    WindowExt, button::ButtonVariants, h_flex, v_flex
 };
 use schema::unlucky_update::UpdatePrompt;
+use crate::component::controls::Button;
 
 
 pub fn open_update_prompt(

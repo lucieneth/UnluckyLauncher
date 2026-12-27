@@ -2,8 +2,9 @@ use std::sync::Arc;
 
 use bridge::{handle::BackendHandle, instance::InstanceID, message::MessageToBackend, modal_action::ModalAction};
 use gpui::{prelude::*, *};
-use gpui_component::{ActiveTheme, WindowExt, button::Button, dialog::Dialog, h_flex, input::{Input, InputEvent, InputState}, v_flex};
+use gpui_component::{ActiveTheme, WindowExt, dialog::Dialog, h_flex, input::{InputEvent, InputState}, v_flex};
 
+use crate::component::controls::{Button, Input};
 use crate::{entity::instance::InstanceEntries, get_unique_instance_name, is_valid_instance_name, modals::generic};
 
 struct DuplicateInstanceModalState {

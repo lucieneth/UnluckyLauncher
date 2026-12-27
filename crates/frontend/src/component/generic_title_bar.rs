@@ -1,6 +1,7 @@
 use gpui::{prelude::FluentBuilder, *};
 use gpui_component::{ActiveTheme, Colorize, InteractiveElementExt, h_flex};
 
+use crate::deck::pad::OnPress;
 use crate::component::window_area::window_area;
 #[cfg(not(windows))]
 use crate::icon::UnluckyIcon;
@@ -160,7 +161,7 @@ impl RenderOnce for WindowControl {
 
         #[cfg(not(windows))]
         return base
-            .on_click(move |_, window, _| {
+            .on_press(move |_, window, _| {
                 match self {
                     WindowControl::Minimize => window.minimize_window(),
                     WindowControl::Maximize | WindowControl::Restore => window.zoom_window(),

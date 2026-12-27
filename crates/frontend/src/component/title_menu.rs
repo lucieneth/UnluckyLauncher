@@ -5,6 +5,7 @@ use std::{cell::{Cell, RefCell}, rc::Rc};
 use gpui::{prelude::*, *};
 use gpui_component::{ActiveTheme, h_flex, tooltip::Tooltip};
 
+use crate::deck::pad::OnPress;
 use crate::{
     component::{fluid_menu::{Align, FluidMenu, Placement}, notification_bell, snow::SnowToggle},
     entity::DataEntities,
@@ -81,7 +82,7 @@ impl RenderOnce for DiscordButton {
             .tooltip(|window, cx| Tooltip::new(t::system::join_discord()).build(window, cx))
             // The title bar is a window drag area: without this Windows starts a drag and the click never arrives
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-            .on_click(move |_, window, cx| {
+            .on_press(move |_, window, cx| {
                 window.prevent_default();
                 cx.open_url(invite);
             })
@@ -116,7 +117,7 @@ impl RenderOnce for TitleMenuButtons {
                 })
                 // The title bar is a window drag area: without this Windows starts a drag and the click never arrives
                 .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-                .on_click(move |_, window, cx| {
+                .on_press(move |_, window, cx| {
                     window.prevent_default();
                     title_menu.toggle(key, window, cx);
                 })

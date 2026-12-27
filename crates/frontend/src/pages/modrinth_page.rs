@@ -4,7 +4,7 @@ use bridge::{install::{ContentDownload, ContentInstall, ContentInstallFile, Inst
 use enumset::EnumSet;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    button::{Button, ButtonVariant, ButtonVariants}, h_flex, notification::NotificationType, scroll::Scrollbar, skeleton::Skeleton
+    button::{ButtonVariant, ButtonVariants}, h_flex, notification::NotificationType, scroll::Scrollbar, skeleton::Skeleton
 };
 use rustc_hash::FxHashMap;
 use schema::{content::{ContentInstallReason, ContentSource}, curseforge::CurseforgeModLoaderType, loader::Loader, modrinth::{
@@ -13,6 +13,7 @@ use schema::{content::{ContentInstallReason, ContentSource}, curseforge::Cursefo
 use ustr::Ustr;
 use strum::IntoEnumIterator;
 
+use crate::component::controls::Button;
 use crate::{
     component::error_alert::ErrorAlert, entity::{
         DataEntities, instance::ContentStates, metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult}

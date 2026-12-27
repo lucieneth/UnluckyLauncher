@@ -3,11 +3,12 @@
 use std::{sync::Arc, time::Duration};
 
 use gpui::{prelude::*, *};
-use gpui_component::{ActiveTheme as _, StyledExt, button::{Button, ButtonVariants}, h_flex, spinner::Spinner, v_flex};
+use gpui_component::{ActiveTheme as _, StyledExt, button::ButtonVariants, h_flex, spinner::Spinner, v_flex};
 use schema::hosting::{HostingMethod, JobStarted, SystemInfo, UpdateStatus};
 use serde::Serialize;
 
 use super::{Tone, admin_controls, ask, confirm, every, format_memory, format_time, job_progress, notice, shared, success};
+use crate::component::controls::Button;
 use crate::{
     component::section::{panel, section_header}, entity::{DataEntities, hosting::{call, json, show_error, wait_for_job}}, icon::UnluckyIcon, pages::page::Page,
     ui::PageType,

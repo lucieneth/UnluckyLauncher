@@ -8,9 +8,10 @@ use std::{collections::VecDeque, rc::Rc, time::SystemTime};
 use gpui::*;
 use gpui_component::{
     WindowExt,
-    button::{Button, ButtonVariants},
+    button::ButtonVariants,
     notification::{Notification, NotificationType},
 };
+use crate::component::controls::Button;
 
 const MAX_ENTRIES: usize = 50;
 
@@ -120,7 +121,7 @@ pub fn notify_action(
             toast.dismiss(window, cx);
             let run = run.clone();
             window.defer(cx, move |window, cx| run(window, cx));
-        }))
+        })).into_inner()
     });
     window.push_notification(notification, cx);
 }

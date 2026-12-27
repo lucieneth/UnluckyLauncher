@@ -1,6 +1,7 @@
 use gpui::*;
-use gpui_component::button::{Button, ButtonVariants};
+use gpui_component::button::ButtonVariants;
 
+use crate::component::controls::Button;
 use crate::{component::{generic_title_bar::TitleBar, page_path::PagePath, title_menu::{TitleMenu, TitleMenuButtons}}, entity::DataEntities, icon::UnluckyIcon};
 
 #[derive(IntoElement)]

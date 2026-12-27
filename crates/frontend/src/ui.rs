@@ -1,10 +1,12 @@
 use std::{collections::VecDeque, sync::Arc};
 
+use crate::deck::pad::OnPress;
+use crate::component::controls::Button;
 use crate::component::{backdrop::{background_artwork, BackdropSource}, fluid_menu::{self, Align, FluidMenu, Placement}, sidebar_avatar::SidebarAvatar, skin_sprite, motion};
 
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Selectable, button::Button, InteractiveElementExt, h_flex, scroll::ScrollableElement, tooltip::Tooltip, v_flex
+    ActiveTheme as _, Selectable, InteractiveElementExt, h_flex, scroll::ScrollableElement, tooltip::Tooltip, v_flex
 };
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
@@ -600,6 +602,10 @@ impl LauncherUI {
         true
     }
 
+    pub fn can_go_back(&self) -> bool {
+        !self.page_history_backwards.is_empty()
+    }
+
     pub fn nav_backwards(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((page, page_path)) = self.page_history_backwards.pop_front() else {
             return;
@@ -637,6 +643,7 @@ fn sidebar_fade(width: f32) -> (bool, f32) {
 
 impl Render for LauncherUI {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        deck::pad::clear(window);
         if let Some(pending_page) = self.pending_page.clone() {
             if let Ok(page) = Self::create_page(&self.data, pending_page.0.clone(), window, cx) {
                 self.pending_page = None;
@@ -733,7 +740,7 @@ impl Render for LauncherUI {
                 .child(ShrinkingText::new(account_name))
                 .child(div().text_xs().when(deck, |this| this.text_size(px(16.)).line_height(px(18.))).text_color(cx.theme().muted_foreground).child(t::account::title()))))
             .when(deck && self.deck_account_focused(window, cx), |this| this.relative().child(deck::sidebar::ring(cx)))
-            .on_click(self.account_menu.on_click());
+            .on_press(self.account_menu.on_click());
 
         if self.account_menu.is_open() && self.account_panel.is_none() {
             let view = crate::modals::accounts::new_accounts_view(&self.data, cx);
@@ -806,7 +813,9 @@ impl Render for LauncherUI {
             let sidebar = div()
                 .size_full()
                 .text_color(cx.theme().sidebar_foreground)
-                .child(deck::sidebar::column(header, menu, account));
+                .child(deck::sidebar::column(header, menu, account))
+                // It has a cursor of its own, which the page must not lead into
+                .child(deck::pad::covering());
             let hints = self.deck_hints(window, cx);
             let page = self.page.clone().render(self, window, cx).into_any_element();
             let content = v_flex().size_full().child(div().flex_1().min_h_0().child(page)).child(hints);
@@ -814,7 +823,11 @@ impl Render for LauncherUI {
             return div().size_full()
                 // The pointer has taken over
                 .capture_any_mouse_down(cx.listener(|ui, _, _, cx| {
-                    if ui.deck_cursor.take().is_some() {
+                    if deck::pad::is_clicking() {
+                        return;
+                    }
+                    if ui.deck_cursor.take().is_some() || deck::pad::has_focus() {
+                        deck::pad::forget();
                         cx.notify();
                     }
                 }))
@@ -892,7 +905,7 @@ impl Render for LauncherUI {
                         .tooltip(move |window, cx| {
                             Tooltip::new(tooltip.clone()).build(window, cx)
                         })
-                        .on_click(cx.listener(move |launcher, _, window, cx| {
+                        .on_press(cx.listener(move |launcher, _, window, cx| {
                             launcher.switch_page(page.clone(), &[], window, cx);
                         })));
                 }

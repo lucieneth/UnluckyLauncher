@@ -1,8 +1,9 @@
 //! Friendly placeholder for lists with nothing in them: icon, title, hint and an optional action.
 
 use gpui::{prelude::*, *};
-use gpui_component::{ActiveTheme, button::Button, v_flex};
+use gpui_component::{ActiveTheme, v_flex};
 
+use crate::component::controls::Button;
 use crate::icon::UnluckyIcon;
 
 #[derive(IntoElement)]

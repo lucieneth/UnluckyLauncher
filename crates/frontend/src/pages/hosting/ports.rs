@@ -3,11 +3,12 @@
 use std::{sync::Arc, time::Duration};
 
 use gpui::{prelude::*, *};
-use gpui_component::{ActiveTheme as _, Disableable, Sizable, StyledExt, button::{Button, ButtonVariants}, h_flex, spinner::Spinner, v_flex};
+use gpui_component::{ActiveTheme as _, Disableable, Sizable, StyledExt, button::ButtonVariants, h_flex, spinner::Spinner, v_flex};
 use schema::hosting::{AddPortBody, BlockPortBody, HostingError, HostingMethod, MovePortBody, PortOverview, PortProtocol, PortPurpose, PortRow, PortStatus, UnreachablePort};
 use serde::de::IgnoredAny;
 
 use super::{Tone, admin_controls, ask, every, notice, servers_page::open_server, settings::network::purpose_name, shared, success};
+use crate::component::controls::Button;
 use crate::{
     component::section::{panel, section_header}, entity::{DataEntities, hosting::{json, show_error}}, icon::UnluckyIcon, 
     pages::page::Page, ui::PageType,

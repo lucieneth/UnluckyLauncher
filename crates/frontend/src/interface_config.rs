@@ -231,6 +231,7 @@ impl InterfaceConfig {
 
             theme.mono_font_family = holder.default_mono_font.clone();
             theme.apply_config(&theme_config);
+            crate::deck::mode_changed(&holder.config);
             if crate::deck::is_on(&holder.config) && holder.config.deck_oled_black && theme.mode.is_dark() {
                 theme.background = gpui::black();
                 theme.tokens.background = gpui::black().into();

@@ -1,6 +1,7 @@
 use gpui::{prelude::*, *};
-use gpui_component::{ActiveTheme, Disableable, WindowExt, button::{Button, ButtonVariants}, dialog::Dialog, h_flex, input::{Input, InputEvent, InputState}, v_flex};
+use gpui_component::{ActiveTheme, Disableable, WindowExt, button::ButtonVariants, dialog::Dialog, h_flex, input::{InputEvent, InputState}, v_flex};
 
+use crate::component::controls::{Button, Input};
 use crate::{bedrock::{Server, parse_address}, interface_config::InterfaceConfig};
 
 type OnAdded = std::rc::Rc<dyn Fn(&mut Window, &mut App)>;

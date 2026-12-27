@@ -5,11 +5,12 @@ use std::{sync::Arc, time::Duration};
 use bridge::handle::BackendHandle;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Sizable, Theme, WindowExt, button::{Button, ButtonVariants}, h_flex, input::{Input, InputState}, spinner::Spinner,
-    switch::Switch, v_flex,
+    ActiveTheme as _, Sizable, Theme, WindowExt, button::ButtonVariants, h_flex, input::InputState, spinner::Spinner,
+    v_flex,
 };
 use schema::hosting::{HostingMethod, PlayerAction, PlayerActionBody, PlayerEntry, Players, ServerState, WhitelistBody};
 
+use crate::component::controls::{Button, Input, Switch};
 use crate::{
     component::section::{panel, section_header},
     entity::{DataEntities, hosting::HostingView},

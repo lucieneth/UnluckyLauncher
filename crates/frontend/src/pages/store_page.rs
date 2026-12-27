@@ -4,11 +4,13 @@ use bridge::instance::InstanceID;
 use enumset::EnumSet;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, Icon, Sizable, button::{Button, ButtonCustomVariant, ButtonVariant, ButtonVariants}, checkbox::Checkbox, h_flex, input::{Input, InputEvent, InputState}, v_flex
+    ActiveTheme, Icon, Sizable, button::{ButtonCustomVariant, ButtonVariant, ButtonVariants}, h_flex, input::{InputEvent, InputState}, v_flex
 };
 use schema::{curseforge::{CurseforgeClassId, CurseforgeModLoaderType, CurseforgeSortField}, loader::Loader, modrinth::{ModrinthProjectType, ModrinthSearchIndex}};
 use ustr::Ustr;
 
+use crate::deck::pad::OnPress;
+use crate::component::controls::{Button, Checkbox, Input};
 use crate::{
     component::{depth::{CardHover, lift, top_highlight}, fluid_menu::{Align, FluidMenu, Placement}, motion::SlidingHighlight, section::{CONTROL_HEIGHT, switch_bar, switch_tab}}, entity::DataEntities, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{curseforge_page::CurseforgeSearchPage, modrinth_page::ModrinthSearchPage, page::Page}, root, ui::PageType,
 };
@@ -613,7 +615,7 @@ impl StorePage {
             .cursor_pointer()
             .hover(move |this| this.text_color(foreground))
             .child(t::instance::content::clear_filters())
-            .on_click(window.listener_for(page, |page, _, _, cx| page.clear_filters(cx)))
+            .on_press(window.listener_for(page, |page, _, _, cx| page.clear_filters(cx)))
     }
 
     fn render_filter_panel(&self, page: &Entity<Self>, window: &Window, cx: &App) -> AnyElement {
@@ -675,7 +677,7 @@ impl StorePage {
         let group = self.kind.group()?;
         let tabs = group.kinds().into_iter().enumerate().map(|(index, kind)| {
             switch_tab(&self.kind_highlight, index, self.kind == kind, kind.icon(), kind.title(), cx.theme())
-                .on_click(move |_, window, cx| {
+                .on_press(move |_, window, cx| {
                     let config = InterfaceConfig::get(cx);
                     let PageType::Store { installing_for, .. } = &config.main_page else { return };
                     let page = PageType::Store { kind, installing_for: installing_for.clone() };
@@ -694,7 +696,7 @@ impl StorePage {
             (true, UnluckyIcon::Anvil, t::curseforge::name()),
         ].map(|(is_curseforge, icon, label)| {
             switch_tab(&self.source_highlight, usize::from(is_curseforge), curseforge == is_curseforge, icon, label, cx.theme())
-                .on_click(cx.listener(move |_, _, _, cx| {
+                .on_press(cx.listener(move |_, _, _, cx| {
                     InterfaceConfig::get_mut(cx).store_source_curseforge = is_curseforge;
                     cx.notify();
                 }))
@@ -735,7 +737,7 @@ impl StorePage {
                 .text_color(theme.primary_foreground)
                 .text_xs()
                 .child(count.to_string())))
-            .on_click(self.filter_menu.on_click())
+            .on_press(self.filter_menu.on_click())
     }
 
     /// The filters in use, each removable without opening the panel
@@ -769,15 +771,15 @@ impl StorePage {
             .gap_1p5()
             .children(LOADERS.into_iter().enumerate().filter(|(_, loader)| self.loaders.contains(*loader)).map(|(index, loader)| {
                 chip(("active-loader", index).into(), loader.pretty_name())
-                    .on_click(window.listener_for(page, move |page, _, _, cx| page.toggle_loader(loader, cx)))
+                    .on_press(window.listener_for(page, move |page, _, _, cx| page.toggle_loader(loader, cx)))
             }))
             .children((self.sort != 0).then(|| {
                 chip("active-sort".into(), sort_label(self.sort))
-                    .on_click(window.listener_for(page, |page, _, _, cx| page.set_sort(0, cx)))
+                    .on_press(window.listener_for(page, |page, _, _, cx| page.set_sort(0, cx)))
             }))
             .children(self.active_choices(InterfaceConfig::get(cx).store_source_curseforge).enumerate().map(|(index, (selected, choice))| {
                 chip(("active-choice", index).into(), (choice.label)())
-                    .on_click(window.listener_for(page, move |page, _, _, cx| page.toggle_choice(selected, cx)))
+                    .on_press(window.listener_for(page, move |page, _, _, cx| page.toggle_choice(selected, cx)))
             }))
             .child(self.render_clear_button("clear-active-filters", page, window, cx).pl_1p5()))
     }
@@ -915,7 +917,7 @@ impl RenderOnce for ProjectCard {
             .p_3()
             .gap_3()
             .items_start()
-            .when_some(self.on_open, |this, on_open| this.cursor_pointer().on_click(move |_, window, cx| on_open(window, cx)))
+            .when_some(self.on_open, |this, on_open| this.cursor_pointer().on_press(move |_, window, cx| on_open(window, cx)))
             .child(self.image.rounded_lg().size_16().min_w_16().min_h_16())
             .child(v_flex()
                 .flex_1()

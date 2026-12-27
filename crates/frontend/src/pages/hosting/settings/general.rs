@@ -5,8 +5,8 @@ use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 use bridge::handle::BackendHandle;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Disableable, Sizable, button::{Button, ButtonVariants}, h_flex, input::{Input, InputEvent, InputState, Textarea, TextareaState},
-    notification::NotificationType, switch::Switch, v_flex,
+    ActiveTheme as _, Disableable, Sizable, button::ButtonVariants, h_flex, input::{InputEvent, InputState, TextareaState},
+    notification::NotificationType, v_flex,
 };
 use schema::{
     hosting::{GeneralBody, HostingMethod, ServerSettings},
@@ -14,6 +14,8 @@ use schema::{
 };
 
 use super::{control, row};
+use crate::deck::pad::OnPress;
+use crate::component::controls::{Button, Input, Switch, Textarea};
 use crate::{
     component::{
         create_styled_text, named_dropdown::{DropdownName, NamedDropdown, NamedDropdownItem}, section::{panel, section_header},
@@ -298,7 +300,7 @@ impl GeneralSettings {
             .bg(rgb(color))
             .cursor_pointer()
             .hover(|this| this.border_color(theme.foreground))
-            .on_click(cx.listener(move |page, _, window, cx| page.insert_code(code, window, cx)))).collect::<Vec<_>>();
+            .on_press(cx.listener(move |page, _, window, cx| page.insert_code(code, window, cx)))).collect::<Vec<_>>();
         let styles = [
             ('l', t::hosting::settings::bold()), ('o', t::hosting::settings::italic()),
             ('n', t::hosting::settings::underlined()), ('r', t::hosting::settings::reset()),

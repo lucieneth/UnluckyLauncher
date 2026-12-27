@@ -3,9 +3,11 @@
 use std::{sync::Arc, time::Duration};
 
 use gpui::{prelude::*, *};
-use gpui_component::{ActiveTheme as _, Icon, Sizable, Theme, button::{Button, ButtonVariants}, h_flex, v_flex};
+use gpui_component::{ActiveTheme as _, Icon, Sizable, Theme, button::ButtonVariants, h_flex, v_flex};
 use schema::hosting::{HostingRole, Server, ServerState, Software};
 
+use crate::deck::pad::OnPress;
+use crate::component::controls::Button;
 use crate::{
     component::{card_row, depth, motion::{self, SlidingHighlight}, section::lavender_button},
     entity::DataEntities,
@@ -189,7 +191,7 @@ impl ServerPage {
                         .id("address").cursor_pointer()
                         .hover(|chip| chip.border_color(theme.primary.opacity(0.6)))
                         .child(Icon::new(UnluckyIcon::Copy).small().text_color(theme.muted_foreground))
-                        .on_click(move |_, window, cx| {
+                        .on_press(move |_, window, cx| {
                             cx.write_to_clipboard(ClipboardItem::new_string(address.clone()));
                             crate::notifications::notify(window, gpui_component::notification::NotificationType::Success, t::hosting::address_copied(), cx);
                         })))
@@ -250,7 +252,7 @@ impl ServerPage {
             .child(tab.label(server.software))
             .children(updates.map(|updates| h_flex().justify_center().min_w(px(22.)).px_1p5().rounded_full().text_xs()
                 .bg(theme.primary.opacity(0.2)).text_color(theme.primary).child(updates.to_string())))
-            .on_click(cx.listener(move |page, _, window, cx| if page.tab != tab {
+            .on_press(cx.listener(move |page, _, window, cx| if page.tab != tab {
                 page.open(tab, window, cx);
             }))
     }

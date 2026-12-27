@@ -5532,6 +5532,14 @@ cs = "Vypnout sněžení"
 en = "Turn on snow"
 cs = "Zapnout sněžení"
 
+[deck.instance]
+en = "Mods, packs, backups"
+cs = "Mody, balíčky, zálohy"
+
+[deck.all]
+en = "All ${count: usize}"
+cs = "Vše (${count: usize})"
+
 [deck.hint.select]
 en = "Select"
 cs = "Vybrat"

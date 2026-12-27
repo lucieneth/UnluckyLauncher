@@ -5,7 +5,7 @@ use std::{path::{Path, PathBuf}, sync::Arc, time::Duration};
 use bridge::{handle::BackendHandle, instance::{ContentFolder, InstanceID}, message::MessageToBackend};
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Disableable, Icon, Sizable, StyledExt, button::Button, checkbox::Checkbox, h_flex, notification::NotificationType, spinner::Spinner, v_flex,
+    ActiveTheme as _, Disableable, Icon, Sizable, StyledExt, h_flex, notification::NotificationType, spinner::Spinner, v_flex,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 use schema::{
@@ -21,6 +21,8 @@ use super::{
     Tone, actions::{self, Target}, job_progress, local_mods::{LocalMod, Origin, local_mods}, new_server::{NewServerForm, Preset, back_button, choice, install},
     notice, play::{fits, has_mods}, servers_page::open_server, shared,
 };
+use crate::deck::pad::OnPress;
+use crate::component::controls::{Button, Checkbox};
 use crate::{
     component::{empty_state::EmptyState, section::{lavender_button, panel, section_header}},
     entity::{DataEntities, hosting::{call, encode, json, upload, wait_for_job}, instance::InstanceEntry},
@@ -510,7 +512,7 @@ impl SendPage {
                     .child(div().text_xs().text_color(theme.muted_foreground)
                         .child(format!("{} {}", entry.configuration.loader.pretty_name(), entry.configuration.minecraft_version))))
                 .child(Icon::new(UnluckyIcon::ChevronRight).small().text_color(theme.muted_foreground))
-                .on_click(cx.listener(move |page, _, window, cx| page.pick_instance(id, window, cx)))
+                .on_press(cx.listener(move |page, _, window, cx| page.pick_instance(id, window, cx)))
         }).collect();
         if rows.is_empty() {
             return EmptyState::new(UnluckyIcon::Box, t::hosting::send::no_instances()).hint(t::hosting::send::no_instances_hint()).into_any_element();

@@ -3,13 +3,15 @@ use std::{cell::Cell, path::PathBuf, rc::Rc};
 use bridge::message::{MessageToBackend, UrlOrFile};
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Disableable, Icon, Sizable, button::{Button, ButtonVariants}, color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState}, h_flex,
-    input::{Input, InputState}, notification::NotificationType, scroll::ScrollableElement, skeleton::Skeleton, slider::{Slider, SliderEvent, SliderState, SliderValue}, v_flex,
+    ActiveTheme as _, Disableable, Icon, Sizable, button::ButtonVariants, color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState}, h_flex,
+    input::InputState, notification::NotificationType, scroll::ScrollableElement, skeleton::Skeleton, slider::{Slider, SliderEvent, SliderState, SliderValue}, v_flex,
 };
 use image::RgbaImage;
 use schema::{minecraft_profile::SkinVariant, unique_bytes::UniqueBytes};
 use tokio::sync::oneshot;
 
+use crate::deck::pad::OnPress;
+use crate::component::controls::{Button, Input};
 use crate::{
     FrontendDirectories,
     component::{motion::SlidingHighlight, player_model_widget::PlayerModelWidget, section::{button_text, panel, section_header, switch_bar, switch_tab}},
@@ -438,7 +440,7 @@ impl SkinEditorPage {
                     Some(thumbnail) => img(thumbnail).w(width).h(height).into_any_element(),
                     None => Skeleton::new().w(width).h(height).into_any_element(),
                 })
-                .on_click(cx.listener(move |page, _, window, cx| page.open(&skin, variant, window, cx)))
+                .on_press(cx.listener(move |page, _, window, cx| page.open(&skin, variant, window, cx)))
         }).collect::<Vec<_>>();
 
         v_flex().id("skin-editor-start").size_full().overflow_y_scrollbar().px_8().pt_4().pb_8().gap_6()
@@ -577,7 +579,7 @@ impl SkinEditorPage {
                 Depth::Outer => (UnluckyIcon::Layers, t::skin_editor::depth::outer()),
             };
             switch_tab(&self.depth_highlight, index, self.depth == depth, icon, label, cx.theme())
-                .on_click(cx.listener(move |page, _, _, cx| {
+                .on_press(cx.listener(move |page, _, _, cx| {
                     page.depth = depth;
                     page.hovered = None;
                     page.stroke = None;
@@ -620,7 +622,7 @@ impl SkinEditorPage {
             v_flex().id(("layer", index)).w_full().p_2().gap_1().rounded(theme.radius).cursor_pointer()
                 .bg(if is_selected { theme.primary.opacity(0.15) } else { theme.secondary })
                 .when(layer.hidden, |this| this.opacity(0.6))
-                .on_click(cx.listener(move |page, _, _, cx| {
+                .on_press(cx.listener(move |page, _, _, cx| {
                     page.selected_layer = Some(index);
                     cx.notify();
                 }))
@@ -680,7 +682,7 @@ impl SkinEditorPage {
         ].into_iter().enumerate().map(|(index, (icon, label))| {
             switch_tab(&self.scope_highlight, index, self.only_this_part == (index == 1), icon, label, cx.theme())
                 .flex_auto().min_w_0().justify_center().px_1().gap_1()
-                .on_click(cx.listener(move |page, _, _, cx| {
+                .on_press(cx.listener(move |page, _, _, cx| {
                     page.only_this_part = index == 1;
                     cx.notify();
                 }))
