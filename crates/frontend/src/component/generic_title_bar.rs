@@ -3,7 +3,7 @@ use gpui_component::{ActiveTheme, Colorize, InteractiveElementExt, h_flex};
 
 use crate::component::window_area::window_area;
 #[cfg(not(windows))]
-use crate::icon::UnluckyIcon;
+use crate::{deck::pad::OnPress, icon::UnluckyIcon};
 
 #[derive(IntoElement)]
 pub struct TitleBar {
