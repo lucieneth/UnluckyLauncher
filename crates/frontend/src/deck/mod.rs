@@ -11,6 +11,8 @@ use crate::interface_config::InterfaceConfig;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub mod gamepad;
 pub mod pad;
+#[cfg(target_os = "linux")]
+pub mod screen;
 pub mod sidebar;
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]

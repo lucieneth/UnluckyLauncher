@@ -45,6 +45,12 @@ fn main() {
         }
     }
 
+    #[cfg(target_os = "linux")]
+    // SAFETY: nothing has started a thread yet
+    unsafe {
+        frontend::deck::screen::fit_gaming_mode();
+    }
+
     let location = if let Some(portable_dir) = get_portable_dir() {
         // The default root folder is next to the program here, so it can't be kept away from it
         Location::new(&portable_dir, None)
