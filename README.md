@@ -29,7 +29,7 @@ It is a fork of [Pandora Launcher](https://github.com/Moulberry/PandoraLauncher)
 
 **Windows:** [download the installer](https://github.com/lucieneth/UnluckyLauncher/releases/latest/download/UnluckyLauncher-Windows-x86_64-Setup.exe), run it and pick a folder. It doesn't need administrator rights.
 
-**Linux and Steam Deck:** paste this into a terminal. On the Deck, switch to Desktop Mode and open Konsole.
+**Linux and Steam Deck:** paste this into a terminal. On the Deck, switch to Desktop Mode and open Konsole. If you have Steam, it also adds the launcher to your library.
 
 ```bash
 curl -fsSL https://unlucky.life/launcher/install.sh | bash
