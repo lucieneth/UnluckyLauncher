@@ -4,9 +4,11 @@ use bridge::{
     handle::BackendHandle, install::{ContentDownload, ContentInstall, ContentInstallFile, ContentInstallPath, InstallTarget}, instance::{ContentFolder, ContentUpdateStatus, InstanceContentSummary, InstanceID}, safe_path::SafePath
 };
 use gpui::{prelude::*, *};
+use crate::deck::pad::OnPress;
+use crate::component::controls::{Button, Switch};
 use crate::component::select::{Select, SelectEvent, SelectState};
 use gpui_component::{
-    ActiveTheme as _, Icon, IndexPath, Sizable, Theme, button::{Button, ButtonVariants}, h_flex, input::SelectAll, list::ListState, notification::NotificationType, switch::Switch, v_flex
+    ActiveTheme as _, Icon, IndexPath, Sizable, Theme, button::ButtonVariants, h_flex, input::SelectAll, list::ListState, notification::NotificationType, v_flex
 };
 use parking_lot::Mutex;
 use rustc_hash::FxHashSet;
@@ -453,7 +455,7 @@ impl Render for InstanceContentSubpage {
                             .child(filter_bar_controls)
                     }
                 })
-                .on_click({
+                .on_press({
                     let content_list = self.content_list.clone();
                     move |_, _, cx| {
                         cx.update_entity(&content_list, |list, cx| {

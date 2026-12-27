@@ -4,9 +4,10 @@ use std::sync::Arc;
 
 use bridge::{handle::BackendHandle, message::{MessageToBackend, SecretText}};
 use gpui::{prelude::*, *};
-use gpui_component::{ActiveTheme as _, Icon, input::{Input, InputEvent, InputState}, spinner::Spinner, v_flex};
+use gpui_component::{ActiveTheme as _, Icon, input::{InputEvent, InputState}, spinner::Spinner, v_flex};
 use schema::hosting::HostingError;
 
+use crate::component::controls::Input;
 use crate::{component::section::{lavender_button, panel}, icon::UnluckyIcon, interface_config::HEADING_FONT, pages::hosting::{Tone, notice}};
 
 pub struct SignIn {

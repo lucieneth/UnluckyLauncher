@@ -1,11 +1,13 @@
 use std::time::Instant;
+use crate::deck::pad::OnPress;
+use crate::component::controls::{Button, Input, Switch};
 use crate::component::motion;
 use std::sync::{Arc, atomic::{AtomicIsize, Ordering}};
 
 use bridge::{account::Account, handle::BackendHandle, message::MessageToBackend};
 use gpui::{prelude::FluentBuilder, *};
 use gpui_component::{
-    ActiveTheme, Disableable, Sizable, WindowExt, scroll::ScrollableElement, switch::Switch, button::{Button, ButtonVariants}, h_flex, input::{Input, InputState}, v_flex,
+    ActiveTheme, Disableable, Sizable, WindowExt, scroll::ScrollableElement, button::ButtonVariants, h_flex, input::InputState, v_flex,
 };
 use rand::Rng;
 use uuid::Uuid;
@@ -259,7 +261,7 @@ impl Render for Accounts {
                 .text_size(rems(0.9375))
                 .line_height(rems(1.0))
                 .hover(|style| style.bg(hover_bg))
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_press(cx.listener(move |this, _, _, cx| {
                     if this.swap.is_some() {
                         return;
                     }

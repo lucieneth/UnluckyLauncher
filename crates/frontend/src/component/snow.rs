@@ -4,6 +4,7 @@ use chrono::Datelike;
 use gpui::{prelude::*, *};
 use gpui_component::{ActiveTheme, tooltip::Tooltip};
 
+use crate::deck::pad::OnPress;
 use crate::{icon::UnluckyIcon, interface_config::InterfaceConfig};
 
 /// Logical pixels per Minecraft GUI unit; the numbers below are in GUI units, as in Unlucky Client.
@@ -126,7 +127,7 @@ impl RenderOnce for SnowToggle {
             })
             // The title bar is a window drag area: without this Windows starts a drag and the click never arrives
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-            .on_click(|_, window, cx| {
+            .on_press(|_, window, cx| {
                 window.prevent_default();
                 let config = InterfaceConfig::get_mut(cx);
                 config.winter_snow = !config.winter_snow;

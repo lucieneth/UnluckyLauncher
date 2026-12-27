@@ -5,11 +5,12 @@ use std::{sync::Arc, time::Duration};
 use bridge::handle::BackendHandle;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Selectable, Sizable, WindowExt, button::{Button, ButtonVariants}, h_flex, input::{Input, InputState},
-    spinner::Spinner, switch::Switch, v_flex,
+    ActiveTheme as _, Selectable, Sizable, WindowExt, button::ButtonVariants, h_flex, input::InputState,
+    spinner::Spinner, v_flex,
 };
 use schema::hosting::{HostingMethod, Repeat, Schedule, ScheduleAction, ScheduleBody, Software};
 
+use crate::component::controls::{Button, Input, Switch};
 use crate::{
     component::{
         empty_state::EmptyState, error_alert::ErrorAlert, named_dropdown::{DropdownName, NamedDropdown, NamedDropdownItem},

@@ -7,7 +7,7 @@ use rustc_hash::FxHashSet;
 use schema::quickplay::QuickplayPreset;
 use serde::{Deserialize, Serialize};
 
-use crate::{component::named_dropdown::DropdownName, pages::{instance::instance_page::InstanceSubpageType, store_page::StoreKind}, ui::PageType};
+use crate::{deck::DeckMode, component::named_dropdown::DropdownName, pages::{instance::instance_page::InstanceSubpageType, store_page::StoreKind}, ui::PageType};
 
 struct InterfaceConfigHolder {
     config: InterfaceConfig,
@@ -49,6 +49,13 @@ pub struct InterfaceConfig {
     /// Percent of the usual number of flakes.
     #[serde(default = "default_snow_amount", deserialize_with = "schema::try_deserialize")]
     pub winter_snow_amount: u32,
+
+    /// The launcher as a full-screen app for a controller.
+    #[serde(default, deserialize_with = "schema::try_deserialize")]
+    pub deck_mode: DeckMode,
+    /// Black behind the pages in Deck mode, where an OLED screen turns its pixels off.
+    #[serde(default = "schema::default_true", deserialize_with = "schema::try_deserialize")]
+    pub deck_oled_black: bool,
 
     // Sidebar options
     #[serde(default, deserialize_with = "schema::try_deserialize")]
@@ -224,6 +231,13 @@ impl InterfaceConfig {
 
             theme.mono_font_family = holder.default_mono_font.clone();
             theme.apply_config(&theme_config);
+            crate::deck::mode_changed(&holder.config);
+            if crate::deck::is_on(&holder.config) && holder.config.deck_oled_black && theme.mode.is_dark() {
+                theme.background = gpui::black();
+                theme.tokens.background = gpui::black().into();
+                // Still a little apart from the page
+                theme.sidebar.l = theme.sidebar.l.min(0.065);
+            }
 
             if holder.config.minecraft_font_everywhere {
                 theme.font_family = HEADING_FONT.into();
@@ -231,7 +245,7 @@ impl InterfaceConfig {
             } else {
                 theme.font_family = holder.config.font_family.clone().unwrap_or(SharedString::new_static(DEFAULT_FONT));
             }
-            theme.font_size = gpui::px(holder.config.font_size.unwrap_or(DEFAULT_FONT_SIZE).clamp(8, 32) as f32);
+            theme.font_size = gpui::px(holder.config.font_size.unwrap_or(DEFAULT_FONT_SIZE).clamp(8, 32) as f32 * crate::deck::text_scale(&holder.config));
             theme.scrollbar_mode = gpui_component::scroll::ScrollbarMode::Always;
         });
         gpui_component::Theme::sync_base(cx);
@@ -324,6 +338,8 @@ impl Default for InterfaceConfig {
             custom_backgrounds: false,
             winter_snow: true,
             winter_snow_amount: default_snow_amount(),
+            deck_mode: DeckMode::Auto,
+            deck_oled_black: true,
             font_size: None,
             main_window_bounds: Default::default(),
             main_page: Default::default(),

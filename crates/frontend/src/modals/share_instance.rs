@@ -3,9 +3,10 @@ use std::{collections::BTreeSet, path::Path, sync::Arc};
 use bridge::{handle::BackendHandle, instance::InstanceID, message::MessageToBackend, modal_action::ModalAction, share::{SharePreview, ShareRequest, ShareSelection, ShareSource}};
 use gpui::{prelude::*, *};
 use gpui_component::{
-    Disableable, Sizable, WindowExt, button::{Button, ButtonVariants}, checkbox::Checkbox, dialog::Dialog, h_flex, input::{Input, InputState, Textarea, TextareaState}, spinner::Spinner, v_flex,
+    Disableable, Sizable, WindowExt, button::ButtonVariants, dialog::Dialog, h_flex, input::{InputState, TextareaState}, spinner::Spinner, v_flex,
 };
 
+use crate::component::controls::{Button, Checkbox, Input, Textarea};
 use crate::{component::{error_alert::ErrorAlert, pack_contents::{describe_game, describe_reason, describe_source, hint, row}}, labelled, modals::generic, pages::syncing_page::format_size};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

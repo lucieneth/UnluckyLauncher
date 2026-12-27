@@ -1,6 +1,7 @@
 pub(crate) mod backdrop;
 pub(crate) mod card_row;
 pub mod clipped_element;
+pub mod controls;
 pub mod content_list;
 pub(crate) mod covers;
 pub(crate) mod depth;

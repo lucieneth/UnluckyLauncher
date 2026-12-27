@@ -7,7 +7,7 @@ use bridge::{
 };
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, Disableable, Icon, IndexPath, Sizable, Theme, button::{Button, ButtonVariants}, h_flex, list::{ListDelegate, ListState}, switch::Switch, tooltip::Tooltip, v_flex
+    ActiveTheme, Disableable, Icon, IndexPath, Sizable, Theme, button::ButtonVariants, h_flex, list::{ListDelegate, ListState}, tooltip::Tooltip, v_flex
 };
 use parking_lot::Mutex;
 use rustc_hash::FxHashSet;
@@ -15,6 +15,7 @@ use schema::{content::ContentSource, loader::Loader, text_component::FlatTextCom
 use strum::IntoEnumIterator;
 use ustr::Ustr;
 
+use crate::component::controls::{Button, Switch};
 use crate::{component::{card_row::{CardRow, inner_radius, row_delete_button}, error_alert::ErrorAlert}, entity::DataEntities, icon::UnluckyIcon, interface_config::{InstanceContentSortKey, InterfaceConfig}, png_render_cache};
 
 /// Leaves 8px above and below inside a dense row.

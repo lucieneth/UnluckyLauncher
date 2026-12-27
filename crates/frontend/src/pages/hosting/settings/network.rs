@@ -5,8 +5,8 @@ use std::{sync::Arc, time::Duration};
 use bridge::handle::BackendHandle;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, StyledExt, Disableable, Sizable, WindowExt, button::{Button, ButtonVariants}, h_flex, input::{Input, InputEvent, InputState},
-    notification::NotificationType, switch::Switch, v_flex,
+    ActiveTheme as _, StyledExt, Disableable, Sizable, WindowExt, button::ButtonVariants, h_flex, input::{InputEvent, InputState},
+    notification::NotificationType, v_flex,
 };
 use schema::hosting::{
     AddPortBody, DnsAddress, DnsState, HostingMethod, MainPortBody, PortOverview, PortPurpose, PortRow, PortStatus, ServerDns, ServerDnsBody,
@@ -14,6 +14,7 @@ use schema::hosting::{
 };
 
 use super::{control, row};
+use crate::component::controls::{Button, Input, Switch};
 use crate::{
     component::{
         named_dropdown::{DropdownName, NamedDropdown, NamedDropdownItem}, section::{panel, section_header}, select::{Select, SelectEvent, SelectState},

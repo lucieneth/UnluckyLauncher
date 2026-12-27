@@ -1,8 +1,9 @@
 use bridge::{handle::BackendHandle, instance::{InstanceContentID, InstanceID}, message::MessageToBackend, modal_action::ModalAction};
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, WindowExt, button::Button, h_flex, v_flex
+    ActiveTheme, WindowExt, h_flex, v_flex
 };
+use crate::component::controls::Button;
 
 pub fn open_unzip_modpack(
     instance: InstanceID,

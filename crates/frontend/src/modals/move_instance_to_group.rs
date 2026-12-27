@@ -1,8 +1,9 @@
 use bridge::{handle::BackendHandle, instance::InstanceID, message::MessageToBackend};
 use gpui::{prelude::*, *};
-use gpui_component::{WindowExt, button::Button, dialog::Dialog, h_flex, input::{Input, InputState}, v_flex};
+use gpui_component::{WindowExt, dialog::Dialog, h_flex, input::InputState, v_flex};
 use rustc_hash::FxHashSet;
 
+use crate::component::controls::{Button, Input};
 use crate::{entity::instance::InstanceEntries, interface_config::InterfaceConfig};
 
 struct MoveInstanceToGroupModalState {

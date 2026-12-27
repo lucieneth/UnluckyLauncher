@@ -1,6 +1,7 @@
 use gpui::{prelude::*, *};
-use gpui_component::button::{Button, ButtonVariants};
+use gpui_component::button::ButtonVariants;
 
+use crate::component::controls::Button;
 use crate::{icon::UnluckyIcon, root, ui::PageType};
 
 /// Below this window width only the icon fits next to the other controls

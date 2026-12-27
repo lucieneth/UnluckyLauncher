@@ -5,6 +5,7 @@ use std::{cell::{Cell, RefCell}, rc::Rc};
 use gpui::{prelude::*, *};
 use gpui_component::{ActiveTheme, h_flex, tooltip::Tooltip};
 
+use crate::deck::pad::OnPress;
 use crate::{
     component::{fluid_menu::{Align, FluidMenu, Placement}, notification_bell, snow::SnowToggle},
     entity::DataEntities,
@@ -35,6 +36,10 @@ impl TitleMenu {
         if !self.menu.is_showing(SETTINGS) {
             self.toggle(SETTINGS, window, cx);
         }
+    }
+
+    pub fn is_showing_settings(&self) -> bool {
+        self.menu.is_showing(SETTINGS)
     }
 
     pub fn open_storage(&self, window: &mut Window, cx: &mut App) {
@@ -77,7 +82,7 @@ impl RenderOnce for DiscordButton {
             .tooltip(|window, cx| Tooltip::new(t::system::join_discord()).build(window, cx))
             // The title bar is a window drag area: without this Windows starts a drag and the click never arrives
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-            .on_click(move |_, window, cx| {
+            .on_press(move |_, window, cx| {
                 window.prevent_default();
                 cx.open_url(invite);
             })
@@ -112,7 +117,7 @@ impl RenderOnce for TitleMenuButtons {
                 })
                 // The title bar is a window drag area: without this Windows starts a drag and the click never arrives
                 .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-                .on_click(move |_, window, cx| {
+                .on_press(move |_, window, cx| {
                     window.prevent_default();
                     title_menu.toggle(key, window, cx);
                 })
@@ -121,7 +126,13 @@ impl RenderOnce for TitleMenuButtons {
             .children(notification_bell::badge(cx));
         let gear = button(SETTINGS, "settings-button", t::settings::title().into(), UnluckyIcon::Settings, cx);
 
-        let placement = Placement::new(Align::WindowEnd).width(px(WIDTH)).max_height(px(SETTINGS_HEIGHT));
+        // The larger text of the Deck needs more of the screen
+        let (width, settings_height, around) = if crate::deck::is_active(cx) {
+            (780., 720., AROUND + crate::deck::HINTS_HEIGHT - 12.)
+        } else {
+            (WIDTH, SETTINGS_HEIGHT, AROUND)
+        };
+        let placement = Placement::new(Align::WindowEnd).width(px(width)).max_height(px(settings_height));
         let layer = menu.menu.layer(placement, window, cx, |key, window, cx| {
             if key == BELL {
                 return notification_bell::panel(&menu.menu, cx).into_any_element();
@@ -132,7 +143,7 @@ impl RenderOnce for TitleMenuButtons {
             if menu.show_storage.take() {
                 settings.update(cx, |settings, cx| settings.show_storage(window, cx));
             }
-            let height = (window.viewport_size().height - px(AROUND)).clamp(px(200.), px(SETTINGS_HEIGHT));
+            let height = (window.viewport_size().height - px(around)).clamp(px(200.), px(settings_height));
             div().w_full().h(height).child(settings).into_any_element()
         });
 

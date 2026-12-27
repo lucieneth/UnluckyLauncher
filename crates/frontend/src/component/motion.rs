@@ -64,14 +64,18 @@ impl Switch {
         smooth(progress(self.started, Self::BACKDROP, false))
     }
 
-    /// `switch` is none when nothing moves. The leaving content does not react to the mouse.
+    /// `switch` is none when nothing moves. The leaving content does not react to the mouse
+    /// or a controller.
     pub fn render(switch: Option<Self>, content: impl IntoElement, leaving: Option<AnyElement>) -> Div {
         let layer = |content: AnyElement| gpui_component::v_flex().absolute().size_full().top_0().left_0().child(content);
         let has_leaving = leaving.is_some();
         div().relative().flex_1().min_h_0().size_full()
-            .children(switch.zip(leaving).map(|(switch, leaving)| {
-                layer(leaving).opacity(1. - smooth(progress(switch.started, Self::LEAVE, false)))
-            }))
+            .when_some(switch.zip(leaving), |this, (switch, leaving)| {
+                let (start, end) = crate::deck::pad::leaving();
+                this.child(start)
+                    .child(layer(leaving).opacity(1. - smooth(progress(switch.started, Self::LEAVE, false))))
+                    .child(end)
+            })
             .child(layer(content.into_any_element())
                 .when_some(switch, |layer, switch| {
                     let t = progress(switch.started, Self::ENTER, false);

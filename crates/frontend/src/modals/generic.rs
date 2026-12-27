@@ -3,9 +3,10 @@ use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 use bridge::modal_action::{ModalAction, ProgressTrackerFinishType};
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, Disableable, WindowExt, button::{Button, ButtonVariant, ButtonVariants}, dialog::DialogTitle, notification::Notification, v_flex
+    ActiveTheme, Disableable, WindowExt, button::{ButtonVariant, ButtonVariants}, dialog::DialogTitle, notification::Notification, v_flex
 };
 
+use crate::component::controls::Button;
 use crate::{component::{
     error_alert::ErrorAlert,
     progress_bar::{ProgressBar, ProgressBarColor},
@@ -87,6 +88,8 @@ struct ModalRoot {
     title: SharedString,
     error_title: SharedString,
     _notify_task: Arc<Task<()>>,
+    /// Set when this is a dialog in the launcher and not a window: whether it has been closed.
+    closed_dialog: Option<Arc<AtomicBool>>,
 }
 
 impl Focusable for ModalRoot {
@@ -96,14 +99,32 @@ impl Focusable for ModalRoot {
 }
 
 impl ModalRoot {
-    fn render_modal(&self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.theme();
+    fn close(&self, window: &mut Window, cx: &mut App) {
+        self.closer()(window, cx);
+    }
 
-        let (content, footer, confirm_to_dismiss, opacity) = if let Some(error) = self.modal_action.get_error_message() {
+    /// Must not hold on to the action: it is over once nobody else has it.
+    fn closer(&self) -> impl Fn(&mut Window, &mut App) + 'static {
+        let closed_dialog = self.closed_dialog.clone();
+        move |window, cx| match &closed_dialog {
+            None => window.remove_window(),
+            // This can be called while the dialog is drawn, and again in the next frame
+            Some(closed) => if !closed.swap(true, Ordering::Relaxed) {
+                window.defer(cx, |window, cx| window.close_dialog(cx));
+            },
+        }
+    }
+
+    /// The progress or the error, its button, whether it is over and how visible it is.
+    fn render_parts(&self, window: &mut Window, cx: &mut App) -> (AnyElement, AnyElement, bool, f32) {
+        if let Some(error) = self.modal_action.get_error_message() {
             let error_widget = ErrorAlert::new(self.error_title.clone(), error.clone().into());
             let dismiss = Button::new("ok")
                 .label(t::common::ok())
-                .on_click(|_, window, _| window.remove_window());
+                .on_click({
+                    let close = self.closer();
+                    move |_, window, cx| close(window, cx)
+                });
 
             (
                 error_widget.into_any_element(),
@@ -130,7 +151,7 @@ impl ModalRoot {
                     elapsed_modal = finished_at.elapsed().as_secs_f32();
                     window.request_animation_frame();
                     if elapsed_modal >= 2.0 {
-                        window.remove_window();
+                        self.close(window, cx);
                         modal_opacity = 0.0;
                     } else if elapsed_modal >= 1.0 {
                         modal_opacity = 2.0 - elapsed_modal;
@@ -158,13 +179,19 @@ impl ModalRoot {
 
             if is_finishing {
                 if self.modal_action.has_requested_cancel() {
-                    window.remove_window();
+                    self.close(window, cx);
                 }
                 let dismiss = Button::new("ok")
                     .with_variant(ButtonVariant::Secondary)
                     .label(t::common::ok())
-                    .on_action(move |&crate::Confirm, window, _| window.remove_window())
-                    .on_click(|_, window, _| window.remove_window());
+                    .on_action({
+                        let close = self.closer();
+                        move |&crate::Confirm, window, cx| close(window, cx)
+                    })
+                    .on_click({
+                        let close = self.closer();
+                        move |_, window, cx| close(window, cx)
+                    });
                 (progress.into_any_element(), dismiss.into_any_element(), true, modal_opacity)
             } else {
                 let cancel = self.modal_action.request_cancel.clone();
@@ -174,7 +201,12 @@ impl ModalRoot {
                     .on_click(move |_, _, _| cancel.cancel());
                 (progress.into_any_element(), cancel.into_any_element(), false, modal_opacity)
             }
-        };
+        }
+    }
+
+    fn render_modal(&self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (content, footer, confirm_to_dismiss, opacity) = self.render_parts(window, cx);
+        let theme = cx.theme();
 
         let cancel = self.modal_action.request_cancel.clone();
         v_flex()
@@ -389,6 +421,11 @@ pub fn show_modal(
     error_title: SharedString,
     modal_action: ModalAction,
 ) {
+    if crate::deck::is_active(cx) {
+        // The caller can still have a dialog to close
+        window.defer(cx, move |window, cx| show_as_dialog(window, cx, title, error_title, modal_action));
+        return;
+    }
     let min_size = Size::new(px(448.0), px(96.0));
     let (bounds, display_id) = if let Some(display) = window.display(cx) {
         (display.bounds(), Some(display.id()))
@@ -450,6 +487,48 @@ pub fn show_modal(
             title,
             error_title,
             _notify_task: Arc::new(task),
+            closed_dialog: None,
         })
     });
+}
+
+/// Gaming Mode shows one window at a time, and the controller only moves in the main one.
+fn show_as_dialog(window: &mut Window, cx: &mut App, title: SharedString, error_title: SharedString, modal_action: ModalAction) {
+    let notify = modal_action.get_notify();
+    let task = window.spawn(cx, async move |cx| {
+        loop {
+            notify.notified().await;
+            if cx.update(|window, _| window.refresh()).is_err() {
+                break;
+            }
+        }
+    });
+    let root = ModalRoot {
+        focus: cx.focus_handle(),
+        should_move: Arc::new(AtomicBool::new(false)),
+        modal_action,
+        title,
+        error_title,
+        _notify_task: Arc::new(task),
+        closed_dialog: Some(Arc::new(AtomicBool::new(false))),
+    };
+    window.open_dialog(cx, move |dialog, window, cx| {
+        let (content, footer, is_over, opacity) = root.render_parts(window, cx);
+        let (close, cancel) = (root.closer(), root.modal_action.request_cancel.clone());
+        dialog
+            .title(root.title.clone())
+            .overlay_closable(false)
+            .close_button(false)
+            // Back cancels it first, like the button does
+            .on_cancel(move |_, window, cx| {
+                if is_over {
+                    close(window, cx);
+                } else {
+                    cancel.cancel();
+                }
+                false
+            })
+            .child(v_flex().gap_3().opacity(opacity).child(content).child(footer))
+    });
+    crate::deck::pad::enter_soon(window, cx);
 }

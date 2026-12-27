@@ -3,11 +3,12 @@ use std::{collections::BTreeSet, sync::Arc};
 use bridge::{handle::BackendHandle, instance::{ContentFolder, InstanceID}, message::MessageToBackend, modal_action::ModalAction, port::{PortFile, PortPlan, PortRequest, PortStatus}};
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, Disableable, Selectable, Sizable, WindowExt, alert::Alert, button::{Button, ButtonGroup, ButtonVariants}, checkbox::Checkbox, dialog::Dialog, h_flex, input::{Input, InputState}, spinner::Spinner, v_flex,
+    ActiveTheme, Disableable, Selectable, Sizable, WindowExt, alert::Alert, button::{ButtonGroup, ButtonVariants}, dialog::Dialog, h_flex, input::InputState, spinner::Spinner, v_flex,
 };
 use schema::{loader::Loader, version_manifest::{MinecraftVersionManifest, MinecraftVersionType}};
 use ustr::Ustr;
 
+use crate::component::controls::{Button, Checkbox, Input};
 use crate::{
     component::{error_alert::ErrorAlert, pack_contents::{hint, row}, select::{Select, SelectState}},
     entity::{DataEntities, instance::InstanceEntry, metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult, FrontendMetadataState}},
@@ -296,7 +297,7 @@ impl PortInstanceModal {
 
         let loader_buttons = ButtonGroup::new("loader")
             .outline()
-            .children(LOADERS.map(|loader| Button::new(loader.pretty_name()).label(loader.pretty_name()).selected(self.loader == loader)))
+            .children(LOADERS.map(|loader| Button::new(loader.pretty_name()).label(loader.pretty_name()).selected(self.loader == loader).into_inner()))
             .on_click(cx.listener(|this, selected: &Vec<usize>, window, cx| {
                 if let Some(loader) = selected.first().and_then(|index| LOADERS.get(*index)) {
                     this.loader = *loader;

@@ -23,6 +23,7 @@ use crate::{
 pub mod bedrock;
 pub mod component;
 pub mod data_asset_loader;
+pub mod deck;
 pub mod entity;
 pub mod fixed_window;
 pub mod game_output;
@@ -66,7 +67,7 @@ impl AssetSource for Assets {
     }
 }
 
-actions!([Quit, CloseWindow, OpenSettings, Forwards, Backwards, Confirm, OpenPalette, Dismiss, ToggleSidebar]);
+actions!([Quit, CloseWindow, OpenSettings, Forwards, Backwards, Confirm, OpenPalette, Dismiss, ToggleSidebar, MoveUp, MoveDown, MoveLeft, MoveRight]);
 
 pub fn init_launcher_dir(cx: &mut App, launcher_dir: Arc<Path>) {
     InterfaceConfig::init(cx, launcher_dir.join("interface.json").into());
@@ -191,6 +192,10 @@ pub fn start(
             KeyBinding::new("secondary-k", OpenPalette, None),
             KeyBinding::new("secondary-b", ToggleSidebar, None),
             KeyBinding::new("escape", Dismiss, Some("LauncherRoot")),
+            KeyBinding::new("up", MoveUp, Some("LauncherRoot")),
+            KeyBinding::new("down", MoveDown, Some("LauncherRoot")),
+            KeyBinding::new("left", MoveLeft, Some("LauncherRoot")),
+            KeyBinding::new("right", MoveRight, Some("LauncherRoot")),
         ]);
 
         cx.on_action(|_: &Quit, cx| close_all_windows(cx));
@@ -259,8 +264,10 @@ fn fit_main_window(saved: Option<Bounds<Pixels>>, screen: Bounds<Pixels>) -> Bou
 
 pub fn open_main_window(data: &DataEntities, cx: &mut App) -> AnyWindowHandle {
     let config = InterfaceConfig::get(cx);
+    let deck = deck::is_on(config);
 
     let window_bounds = match config.main_window_bounds {
+        _ if deck => WindowBounds::Fullscreen(main_window_placement(None, cx)),
         interface_config::WindowBounds::Inherit => WindowBounds::Windowed(main_window_placement(None, cx)),
         interface_config::WindowBounds::Windowed { x, y, w, h } => {
             WindowBounds::Windowed(main_window_placement(Some((x, y, w, h)), cx))
@@ -278,7 +285,7 @@ pub fn open_main_window(data: &DataEntities, cx: &mut App) -> AnyWindowHandle {
     let handle = cx.open_window(
         WindowOptions {
             app_id: Some("UnluckyLauncher".into()),
-            window_min_size: Some(min_size),
+            window_min_size: (!deck).then_some(min_size),
             titlebar: Some(TitlebarOptions {
                 title: Some("Unlucky Launcher".into()),
                 appears_transparent: use_custom_titlebar,
@@ -290,10 +297,16 @@ pub fn open_main_window(data: &DataEntities, cx: &mut App) -> AnyWindowHandle {
             ..Default::default()
         },
         |window, cx| {
-            fixed_window::keep_size(window);
+            if !deck {
+                fixed_window::keep_size(window);
+            }
 
             let launcher_root = cx.new(|cx| {
                 cx.observe_window_bounds(window, move |_, window, cx| {
+                    // Full screen is not where the window belongs once Deck mode is off
+                    if deck {
+                        return;
+                    }
                     let origin = window.bounds().origin;
                     let size = window.viewport_size();
                     let new_bounds = (

@@ -4,9 +4,10 @@ use std::sync::Arc;
 
 use bridge::handle::BackendHandle;
 use gpui::{prelude::*, *};
-use gpui_component::{ActiveTheme as _, Disableable, Icon, Selectable, Sizable, Theme, WindowExt, button::{Button, ButtonVariants}, h_flex, notification::NotificationType, v_flex};
+use gpui_component::{ActiveTheme as _, Disableable, Icon, Selectable, Sizable, Theme, WindowExt, button::ButtonVariants, h_flex, notification::NotificationType, v_flex};
 use schema::hosting::{HostingError, HostingMethod, Job, Server, ServerState, Software};
 
+use crate::component::controls::Button;
 use crate::{component::{instance_list::banner_colors, progress_bar::ProgressBar}, entity::{DataEntities, hosting}, ui::PageType, notifications::notify, icon::UnluckyIcon, png_render_cache};
 
 pub mod account;

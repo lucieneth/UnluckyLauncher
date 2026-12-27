@@ -2,9 +2,10 @@ use std::sync::Arc;
 
 use bridge::{handle::BackendHandle, message::{EmbeddedOrRaw, MessageToBackend}};
 use gpui::{prelude::*, *};
+use crate::component::controls::{Button, Checkbox, Input};
 use crate::component::select::{Select, SelectState};
 use gpui_component::{
-    ActiveTheme, Icon, Selectable, WindowExt, alert::Alert, button::{Button, ButtonGroup, ButtonVariants}, checkbox::Checkbox, dialog::Dialog, h_flex, input::{Input, InputEvent, InputState}, skeleton::Skeleton, v_flex
+    ActiveTheme, Icon, Selectable, WindowExt, alert::Alert, button::{ButtonGroup, ButtonVariants}, dialog::Dialog, h_flex, input::{InputEvent, InputState}, skeleton::Skeleton, v_flex
 };
 use schema::{loader::Loader, version_manifest::{MinecraftVersionManifest, MinecraftVersionType}};
 
@@ -255,27 +256,32 @@ impl CreateInstanceModalState {
                 .child(
                     Button::new("loader-vanilla")
                         .label(t::instance::vanilla())
-                        .selected(self.selected_loader == Loader::Vanilla),
+                        .selected(self.selected_loader == Loader::Vanilla)
+                        .into_inner(),
                 )
                 .child(
                     Button::new("loader-fabric")
                         .label(t::modrinth::category::fabric())
-                        .selected(self.selected_loader == Loader::Fabric),
+                        .selected(self.selected_loader == Loader::Fabric)
+                        .into_inner(),
                 )
                 .child(
                     Button::new("loader-forge")
                         .label(t::modrinth::category::forge())
-                        .selected(self.selected_loader == Loader::Forge),
+                        .selected(self.selected_loader == Loader::Forge)
+                        .into_inner(),
                 )
                 .child(
                     Button::new("loader-neoforge")
                         .label(t::modrinth::category::neoforge())
-                        .selected(self.selected_loader == Loader::NeoForge),
+                        .selected(self.selected_loader == Loader::NeoForge)
+                        .into_inner(),
                 )
                 .child(
                     Button::new("loader-quilt")
                         .label(t::modrinth::category::quilt())
-                        .selected(self.selected_loader == Loader::Quilt),
+                        .selected(self.selected_loader == Loader::Quilt)
+                        .into_inner(),
                 )
                 .on_click(cx.listener(move |this, selected: &Vec<usize>, _, _| {
                     match selected.first() {

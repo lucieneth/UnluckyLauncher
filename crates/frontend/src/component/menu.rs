@@ -1,3 +1,4 @@
+use crate::deck::pad::OnPress;
 use std::rc::Rc;
 
 use gpui::{AnyElement, App, ClickEvent, InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, rems};
@@ -114,7 +115,7 @@ impl RenderOnce for MenuGroupItem {
                 this.tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
             })
             .when_some(self.on_click, |this, on_click| {
-                this.on_click(move |event, window, cx| {
+                this.on_press(move |event, window, cx| {
                     (on_click)(event, window, cx);
                 })
             });

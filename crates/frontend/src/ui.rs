@@ -1,16 +1,18 @@
 use std::{collections::VecDeque, sync::Arc};
 
-use crate::component::{backdrop::{self, background_artwork, background_crossfade, BackdropSource}, fluid_menu::{Align, FluidMenu, Placement}, sidebar_avatar::SidebarAvatar, skin_sprite, motion};
+use crate::deck::pad::OnPress;
+use crate::component::controls::Button;
+use crate::component::{backdrop::{self, background_artwork, background_crossfade, BackdropSource}, fluid_menu::{self, Align, FluidMenu, Placement}, sidebar_avatar::SidebarAvatar, skin_sprite, motion};
 
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Selectable, button::Button, InteractiveElementExt, h_flex, scroll::ScrollableElement, tooltip::Tooltip, v_flex
+    ActiveTheme as _, Selectable, InteractiveElementExt, h_flex, scroll::ScrollableElement, tooltip::Tooltip, v_flex
 };
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    component::{generic_title_bar::TitleBarState, main_title_bar::MainTitleBar, menu::{MenuGroup, MenuGroupItem}, page_path::PagePath, side_panel::side_panel, shrinking_text::ShrinkingText}, entity::{
+    deck, component::{generic_title_bar::TitleBarState, main_title_bar::MainTitleBar, menu::{MenuGroup, MenuGroupItem}, page_path::PagePath, side_panel::side_panel, shrinking_text::ShrinkingText}, entity::{
         DataEntities, account::AccountExt, instance::{InstanceEntries, InstanceModifiedEvent, InstanceRemovedEvent}
     }, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{bedrock_page::BedrockPage, hosting::{account::AccountPage, addresses::AddressesPage, application::ApplicationPage, import::ImportServerPage, new_server::NewServerPage, ports::PortsPage, send::SendPage, server_page::ServerPage, servers_page::ServersPage, users::UsersPage}, import::ImportPage, instance::instance_page::InstancePage, modpacks_page::ModpacksPage, modrinth_project_page::ModrinthProjectPage, page::Page, quickplay::QuickplayPage, skin_editor_page::SkinEditorPage, skins_page::SkinsPage, spinoffs_page::SpinOffsPage, store_page::{StoreGroup, StoreKind, StorePage}, syncing_page::SyncingPage}, png_render_cache,
 };
@@ -28,7 +30,7 @@ pub struct LauncherUI {
     page: LauncherPage,
     /// When the sidebar started to open or close, and how wide it was.
     sidebar_transition: Option<(std::time::Instant, f32)>,
-    avatar: Entity<SidebarAvatar>,
+    pub(crate) avatar: Entity<SidebarAvatar>,
     page_history_backwards: VecDeque<(PageType, Arc<[PageType]>)>,
     page_history_forwards: Vec<(PageType, Arc<[PageType]>)>,
     previous_pages: FxHashMap<PageType, LauncherPage>,
@@ -41,7 +43,9 @@ pub struct LauncherUI {
     leaving: Option<LeavingPage>,
     pub(crate) title_menu: crate::component::title_menu::TitleMenu,
     account_panel: Option<Entity<crate::modals::accounts::Accounts>>,
-    account_menu: FluidMenu,
+    pub(crate) account_menu: FluidMenu,
+    /// Where the controller is in the sidebar of Deck mode. Unknown until it is used.
+    pub(crate) deck_cursor: Option<usize>,
     _instance_modified_subscription: Subscription,
     _instance_removed_subscription: Subscription,
 }
@@ -98,6 +102,17 @@ pub enum PageType {
 }
 
 impl PageType {
+    fn store_kind(&self) -> Option<StoreKind> {
+        match self {
+            PageType::Store { kind, .. } => Some(*kind),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn in_wardrobe(&self) -> bool {
+        matches!(self, PageType::Skins | PageType::SkinEditor)
+    }
+
     pub fn title(&self, data: &DataEntities, cx: &App) -> SharedString {
         match self {
             PageType::Quickplay => t::java::title().into(),
@@ -126,6 +141,20 @@ impl PageType {
             },
         }
     }
+}
+
+/// A titled part of the sidebar's menu.
+pub(crate) struct PageGroup {
+    pub title: &'static str,
+    pub pages: Vec<PageEntry>,
+}
+
+pub(crate) struct PageEntry {
+    pub show: bool,
+    pub title: &'static str,
+    pub icon: UnluckyIcon,
+    pub page: PageType,
+    pub active: bool,
 }
 
 #[derive(Clone)]
@@ -274,7 +303,49 @@ impl LauncherUI {
             .child(front)
     }
 
+    /// The menu of the sidebar.
+    pub(crate) fn page_groups(&self, cx: &App) -> [PageGroup; 3] {
+        let config = InterfaceConfig::get(cx);
+        let page_type = &config.main_page;
+        // Some pages belong to the list that they were opened from
+        let opened_from = |page: PageType| config.page_path.contains(&page);
+        let is_import = *page_type == PageType::Import;
+        let java_active = *page_type == PageType::Quickplay || is_import && opened_from(PageType::Quickplay);
+        // A project is part of the store that it was opened from
+        let open_store = page_type.store_kind().or_else(|| match page_type {
+            PageType::ModrinthProject { .. } => config.page_path.iter().rev().find_map(PageType::store_kind),
+            _ => None,
+        });
+        let modpacks_active = *page_type == PageType::Modpacks
+            || is_import && opened_from(PageType::Modpacks)
+            || open_store == Some(StoreKind::Modpack);
+        let entry = |title, icon, page, active| PageEntry { show: true, title, icon, page, active };
+        [
+            PageGroup { title: t::sidebar::game(), pages: vec![
+                entry(t::java::title(), UnluckyIcon::Box, PageType::Quickplay, java_active),
+                entry(t::sidebar::modded(), UnluckyIcon::Archive, PageType::Modpacks, modpacks_active),
+                PageEntry { show: cfg!(windows), ..entry(t::bedrock::title(), UnluckyIcon::Mountain, PageType::Bedrock, *page_type == PageType::Bedrock) },
+                PageEntry { show: cfg!(windows), ..entry(t::spinoffs::title(), UnluckyIcon::Swords, PageType::SpinOffs, *page_type == PageType::SpinOffs) },
+            ] },
+            PageGroup { title: t::sidebar::content(), pages: StoreGroup::ALL.into_iter().map(|group| {
+                let page = PageType::Store { kind: group.last_kind(cx), installing_for: None };
+                entry(group.title(), group.icon(), page, open_store.and_then(StoreKind::group) == Some(group))
+            }).collect() },
+            PageGroup { title: t::sidebar::manage(), pages: vec![
+                entry(t::sidebar::servers(), UnluckyIcon::Server, PageType::Servers, matches!(page_type, PageType::Servers | PageType::Server { .. } | PageType::NewServer | PageType::SendInstance | PageType::HostingUsers
+                    | PageType::HostingPorts | PageType::HostingAddresses | PageType::HostingApplication | PageType::HostingAccount | PageType::ImportServer)),
+                entry(t::instance::sync::label(), UnluckyIcon::RefreshCcw, PageType::Syncing, *page_type == PageType::Syncing),
+            ] },
+        ]
+    }
+
+    /// Whether `confirm` would launch something.
+    pub(crate) fn can_play(&self, cx: &App) -> bool {
+        matches!(&self.page, LauncherPage::Quickplay(page) if page.read(cx).has_instances(cx))
+    }
+
     fn sidebar_width(&self, cx: &App) -> f32 {
+        if deck::is_active(cx) { return deck::SIDEBAR_WIDTH; }
         let target = if InterfaceConfig::get(cx).sidebar_collapsed() { ICONIZED_SIDEBAR_WIDTH } else { FULL_SIDEBAR_WIDTH };
         let Some((started, from)) = self.sidebar_transition else { return target };
         let t = motion::progress(started, motion::SWAP, false);
@@ -282,6 +353,7 @@ impl LauncherUI {
     }
 
     pub fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
+        if deck::is_active(cx) { return; }
         self.sidebar_transition = Some((std::time::Instant::now(), self.sidebar_width(cx)));
         let config = InterfaceConfig::get_mut(cx);
         config.sidebar_width = if config.sidebar_collapsed() { FULL_SIDEBAR_WIDTH } else { ICONIZED_SIDEBAR_WIDTH };
@@ -293,6 +365,10 @@ impl LauncherUI {
     pub fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.account_menu.is_open() {
             return true;
+        }
+        // Enter belongs to the menu that is open, and must not start the game behind it.
+        if fluid_menu::any_open(window) {
+            return false;
         }
         let LauncherPage::Quickplay(page) = &self.page else {
             return false;
@@ -369,6 +445,7 @@ impl LauncherUI {
             title_menu: Default::default(),
             account_panel: None,
             account_menu: FluidMenu::default(),
+            deck_cursor: None,
             _instance_modified_subscription,
             _instance_removed_subscription,
         }
@@ -595,6 +672,10 @@ impl LauncherUI {
         true
     }
 
+    pub fn can_go_back(&self) -> bool {
+        !self.page_history_backwards.is_empty()
+    }
+
     pub fn nav_backwards(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((page, page_path)) = self.page_history_backwards.pop_front() else {
             return;
@@ -632,6 +713,7 @@ fn sidebar_fade(width: f32) -> (bool, f32) {
 
 impl Render for LauncherUI {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        deck::pad::clear(window);
         if let Some(pending_page) = self.pending_page.clone() {
             if let Ok(page) = Self::create_page(&self.data, pending_page.0.clone(), window, cx) {
                 self.pending_page = None;
@@ -659,7 +741,7 @@ impl Render for LauncherUI {
             window.request_animation_frame();
         }
         let sidebar_width = self.sidebar_width(cx);
-        let sidebar_target = if iconized_sidebar { ICONIZED_SIDEBAR_WIDTH } else { FULL_SIDEBAR_WIDTH };
+        let sidebar_target = if deck::is_active(cx) { deck::SIDEBAR_WIDTH } else if iconized_sidebar { ICONIZED_SIDEBAR_WIDTH } else { FULL_SIDEBAR_WIDTH };
         if sidebar_width == sidebar_target {
             self.sidebar_transition = None;
         } else {
@@ -667,145 +749,10 @@ impl Render for LauncherUI {
         }
         // While it slides, one layout fades out and the other fades in, and they swap while neither is visible.
         let (iconized_sidebar, sidebar_opacity) = sidebar_fade(sidebar_width);
-        let sidebar_layout_width = if iconized_sidebar { ICONIZED_SIDEBAR_WIDTH } else { FULL_SIDEBAR_WIDTH };
+        let sidebar_layout_width = if deck::is_active(cx) { deck::SIDEBAR_WIDTH } else if iconized_sidebar { ICONIZED_SIDEBAR_WIDTH } else { FULL_SIDEBAR_WIDTH };
 
-        // Some pages belong to the list that they were opened from
-        let opened_from = |page: PageType| InterfaceConfig::get(cx).page_path.contains(&page);
-        let is_import = page_type == PageType::Import;
-        let java_active = page_type == PageType::Quickplay || is_import && opened_from(PageType::Quickplay);
-        // A project is part of the store that it was opened from
-        let store = |page: &PageType| match page {
-            PageType::Store { kind, .. } => Some(*kind),
-            _ => None,
-        };
-        let open_store = store(&page_type).or_else(|| match page_type {
-            PageType::ModrinthProject { .. } => InterfaceConfig::get(cx).page_path.iter().rev().find_map(store),
-            _ => None,
-        });
-        let modpacks_active = page_type == PageType::Modpacks
-            || is_import && opened_from(PageType::Modpacks)
-            || open_store == Some(StoreKind::Modpack);
-        // (show, title, icon, target page, active), a page that is still in the works has no target
-        let page_groups: [(&'static str, Vec<(bool, &'static str, UnluckyIcon, Option<PageType>, bool)>); 3] = [
-            (t::sidebar::game(), vec![
-                (true, t::java::title(), UnluckyIcon::Box, Some(PageType::Quickplay), java_active),
-                (true, t::sidebar::modded(), UnluckyIcon::Archive, Some(PageType::Modpacks), modpacks_active),
-                (cfg!(windows), t::bedrock::title(), UnluckyIcon::Mountain, Some(PageType::Bedrock), page_type == PageType::Bedrock),
-                (cfg!(windows), t::spinoffs::title(), UnluckyIcon::Swords, Some(PageType::SpinOffs), page_type == PageType::SpinOffs),
-            ]),
-            (t::sidebar::content(), StoreGroup::ALL.into_iter().map(|group| {
-                let page = PageType::Store { kind: group.last_kind(cx), installing_for: None };
-                (true, group.title(), group.icon(), Some(page), open_store.and_then(StoreKind::group) == Some(group))
-            }).collect()),
-            (t::sidebar::manage(), vec![
-                (true, t::sidebar::servers(), UnluckyIcon::Server, Some(PageType::Servers), matches!(page_type, PageType::Servers | PageType::Server { .. } | PageType::NewServer | PageType::SendInstance | PageType::HostingUsers
-                    | PageType::HostingPorts | PageType::HostingAddresses | PageType::HostingApplication | PageType::HostingAccount | PageType::ImportServer)),
-                (true, t::instance::sync::label(), UnluckyIcon::RefreshCcw, Some(PageType::Syncing), page_type == PageType::Syncing),
-            ]),
-        ];
-        // The names of the tabs, for the pages that have them
-        let tab_names = |page: &PageType| store(page).and_then(StoreKind::group).map(|group| group.kinds().map(StoreKind::title).join(", "));
-
-        let sidebar_pages = if !iconized_sidebar {
-            let mut groups: heapless::Vec<MenuGroup, 4> = heapless::Vec::new();
-
-            for (group_name, group_entries) in &page_groups {
-                let mut group = MenuGroup::new(*group_name);
-                for (show, title, icon, page, active) in group_entries {
-                    if !*show {
-                        continue;
-                    }
-                    let tab_names = page.as_ref().and_then(tab_names);
-                    let mut item = MenuGroupItem::new(*title)
-                        .when(show_sidebar_icons, |this| this.icon(icon.clone()))
-                        .when_some(tab_names, |this, names| this.tooltip(names))
-                        .active(*active);
-                    if let Some(page) = page.clone() {
-                        item = item.on_click(cx.listener(move |launcher, _, window, cx| {
-                            launcher.switch_page(page.clone(), &[], window, cx);
-                        }));
-                    } else {
-                        item = item.badge(t::sidebar::wip());
-                    }
-                    group = group.child(item);
-                }
-                let _ = groups.push(group);
-            }
-
-            v_flex()
-                .flex_1()
-                .min_h_0()
-                .px_3()
-                .gap_y_3()
-                .children(groups)
-                .when(show_skins, |view| view.child(
-                    // Out of the layout, so that the character shrinks instead of making the menu scroll
-                    div().relative().flex_1().min_h(px(100.)).child(
-                        v_flex().absolute().inset_0().items_center().justify_center()
-                            .child(self.avatar.clone()))
-                ))
-                .overflow_y_scrollbar()
-                .into_any_element()
-        } else {
-            let mut groups = Vec::new();
-
-            for (_group_name, group_entries) in &page_groups {
-                let mut group = v_flex()
-                    .items_center().min_w_full().max_w_full().w_full()
-                    .min_h_0()
-                    .gap_y_0p5();
-                for (show, title, icon, page, active) in group_entries {
-                    let Some(page) = page.as_ref().filter(|_| *show) else { continue };
-                    let active = *active;
-                    let title = *title;
-                    let tooltip = SharedString::from(match tab_names(page) {
-                        Some(names) => format!("{title}: {names}"),
-                        None => title.to_owned(),
-                    });
-                    let page = page.clone();
-                    group = group.child(div()
-                        .id(title)
-                        .p_2()
-                        .rounded(cx.theme().radius)
-                        .when_else(active, |this| {
-                            this.bg(cx.theme().sidebar_accent)
-                                .text_color(cx.theme().sidebar_accent_foreground)
-                        }, |this| {
-                            this.hover(|this| {
-                                this.bg(cx.theme().sidebar_accent)
-                                    .text_color(cx.theme().sidebar_accent_foreground)
-                            })
-                        })
-                        .child(icon.clone())
-                        .tooltip(move |window, cx| {
-                            Tooltip::new(tooltip.clone()).build(window, cx)
-                        })
-                        .on_click(cx.listener(move |launcher, _, window, cx| {
-                            launcher.switch_page(page.clone(), &[], window, cx);
-                        })));
-                }
-                groups.push(group.into_any_element());
-            }
-
-            v_flex()
-                .items_center().min_w_full().max_w_full().w_full()
-                .min_h_0()
-                .flex_1()
-                .pt_1()
-                .px_2()
-                .gap_y_3()
-                .children(groups)
-                .overflow_y_scrollbar()
-                .into_any_element()
-        };
-
-
-        let wardrobe = Button::new("wardrobe")
-            .selected(matches!(page_type, PageType::Skins | PageType::SkinEditor))
-            .when_else(iconized_sidebar,
-                |button| button.icon(UnluckyIcon::Shirt).tooltip(t::sidebar::wardrobe()),
-                |button| button.w_full().label(t::sidebar::wardrobe()))
-            .on_click(cx.listener(|ui, _, window, cx| ui.switch_page(PageType::Skins, &[], window, cx)));
+        let deck = deck::is_active(cx);
+        let page_groups = self.page_groups(cx);
 
         // A whole number of device pixels per texel keeps the figure sharp on every display.
         let texel = (window.scale_factor() * if iconized_sidebar { 1. } else { 1.5 }).round().max(1.);
@@ -813,7 +760,7 @@ impl Render for LauncherUI {
             px(skin_sprite::WIDTH as f32 * texel / window.scale_factor()),
             px(skin_sprite::HEIGHT as f32 * texel / window.scale_factor()),
         );
-        let figure = show_skins.then(|| self.avatar.update(cx, |avatar, cx| avatar.sprite(texel as u32, cx))).flatten();
+        let figure = (show_skins && !deck).then(|| self.avatar.update(cx, |avatar, cx| avatar.sprite(texel as u32, cx))).flatten();
 
         let accounts = self.data.accounts.read(cx);
         let account_count = accounts.accounts.len();
@@ -847,6 +794,7 @@ impl Render for LauncherUI {
             .text_size(rems(0.9375))
             .line_height(rems(1.0))
             .rounded(cx.theme().radius_lg)
+            .when(deck, |this| this.h_full().px_3().gap_3().text_size(px(18.)).line_height(px(22.)))
             .when(!iconized_sidebar, |this| {
                 this.bg(cx.theme().secondary.opacity(0.6))
                     .border_1()
@@ -858,16 +806,17 @@ impl Render for LauncherUI {
             })
             .child(match figure {
                 Some(figure) => gpui::img(figure).flex_none().w(figure_size.width).h(figure_size.height).into_any_element(),
-                None => h_flex().flex_none().min_w(figure_size.width).h(figure_size.height).justify_center()
-                    .child(account_head.size_8().flex_none().rounded(cx.theme().radius))
+                None => h_flex().flex_none().min_w(figure_size.width).when(!deck, |this| this.h(figure_size.height)).justify_center()
+                    .child(account_head.size(px(if deck { 40. } else { 32. })).flex_none().rounded(cx.theme().radius))
                     .into_any_element(),
             })
             .when(!iconized_sidebar, |this| this.child(v_flex()
                 .min_w_0()
                 .gap_0p5()
                 .child(ShrinkingText::new(account_name))
-                .child(div().text_xs().text_color(cx.theme().muted_foreground).child(t::account::title()))))
-            .on_click(self.account_menu.on_click());
+                .child(div().text_xs().when(deck, |this| this.text_size(px(16.)).line_height(px(18.))).text_color(cx.theme().muted_foreground).child(t::account::title()))))
+            .when(deck && self.deck_account_focused(window, cx), |this| this.relative().child(deck::sidebar::ring(cx)))
+            .on_press(self.account_menu.on_click());
 
         if self.account_menu.is_open() && self.account_panel.is_none() {
             let view = crate::modals::accounts::new_accounts_view(&self.data, cx);
@@ -916,9 +865,8 @@ impl Render for LauncherUI {
                     window.start_window_move();
                 }
             }))
-            .when_else(cfg!(target_os = "macos"), |this| this.pt(px(41.0)), |this| this.pt(px(14.0)))
+            .map(|this| if deck { this.h_full() } else { this.pt(px(if cfg!(target_os = "macos") { 41. } else { 14. })).pb_4() })
             .px_4()
-            .pb_4()
             .gap_3()
             .w_full()
             .justify_center()
@@ -930,6 +878,135 @@ impl Render for LauncherUI {
                     .w(px(168.))
                     .h(px(60.))
                     .object_fit(ObjectFit::Contain)));
+        let account = div().relative().w_full()
+            .child(self.account_menu.tab())
+            .child(self.account_menu.trigger(0, account_button).w_full().when(deck, |this| this.h_full()))
+            .when(deck, |this| this.h_full())
+            .children(account_layer);
+
+        if deck {
+            let menu = self.deck_menu(&page_groups, window, cx);
+            let sidebar = div()
+                .size_full()
+                .text_color(cx.theme().sidebar_foreground)
+                .child(deck::sidebar::column(header, menu, account))
+                // It has a cursor of its own, which the page must not lead into
+                .child(deck::pad::covering());
+            let hints = self.deck_hints(window, cx);
+            let page = self.page.clone().render(self, window, cx).into_any_element();
+            let content = v_flex().size_full().child(div().flex_1().min_h_0().child(page)).child(hints);
+            let width = px(deck::SIDEBAR_WIDTH);
+            return div().size_full()
+                // The pointer has taken over
+                .capture_any_mouse_down(cx.listener(|ui, _, _, cx| {
+                    if deck::pad::is_clicking() {
+                        return;
+                    }
+                    if ui.deck_cursor.take().is_some() || deck::pad::has_focus() {
+                        deck::pad::forget();
+                        cx.notify();
+                    }
+                }))
+                .child(side_panel(width, width, sidebar, content, cx))
+                .into_any_element();
+        }
+
+        // The names of the tabs, for the pages that have them
+        let tab_names = |page: &PageType| page.store_kind().and_then(StoreKind::group).map(|group| group.kinds().map(StoreKind::title).join(", "));
+
+        let sidebar_pages = if !iconized_sidebar {
+            let mut groups: heapless::Vec<MenuGroup, 4> = heapless::Vec::new();
+
+            for PageGroup { title, pages } in &page_groups {
+                let mut group = MenuGroup::new(*title);
+                for PageEntry { title, icon, page, active, .. } in pages.iter().filter(|entry| entry.show) {
+                    let tab_names = tab_names(page);
+                    let page = page.clone();
+                    let item = MenuGroupItem::new(*title)
+                        .when(show_sidebar_icons, |this| this.icon(icon.clone()))
+                        .when_some(tab_names, |this, names| this.tooltip(names))
+                        .active(*active)
+                        .on_click(cx.listener(move |launcher, _, window, cx| {
+                            launcher.switch_page(page.clone(), &[], window, cx);
+                        }));
+                    group = group.child(item);
+                }
+                let _ = groups.push(group);
+            }
+
+            v_flex()
+                .flex_1()
+                .min_h_0()
+                .px_3()
+                .gap_y_3()
+                .children(groups)
+                .when(show_skins, |view| view.child(
+                    // Out of the layout, so that the character shrinks instead of making the menu scroll
+                    div().relative().flex_1().min_h(px(100.)).child(
+                        v_flex().absolute().inset_0().items_center().justify_center()
+                            .child(self.avatar.clone()))
+                ))
+                .overflow_y_scrollbar()
+                .into_any_element()
+        } else {
+            let mut groups = Vec::new();
+
+            for PageGroup { pages, .. } in &page_groups {
+                let mut group = v_flex()
+                    .items_center().min_w_full().max_w_full().w_full()
+                    .min_h_0()
+                    .gap_y_0p5();
+                for PageEntry { title, icon, page, active, .. } in pages.iter().filter(|entry| entry.show) {
+                    let active = *active;
+                    let title = *title;
+                    let tooltip = SharedString::from(match tab_names(page) {
+                        Some(names) => format!("{title}: {names}"),
+                        None => title.to_owned(),
+                    });
+                    let page = page.clone();
+                    group = group.child(div()
+                        .id(title)
+                        .p_2()
+                        .rounded(cx.theme().radius)
+                        .when_else(active, |this| {
+                            this.bg(cx.theme().sidebar_accent)
+                                .text_color(cx.theme().sidebar_accent_foreground)
+                        }, |this| {
+                            this.hover(|this| {
+                                this.bg(cx.theme().sidebar_accent)
+                                    .text_color(cx.theme().sidebar_accent_foreground)
+                            })
+                        })
+                        .child(icon.clone())
+                        .tooltip(move |window, cx| {
+                            Tooltip::new(tooltip.clone()).build(window, cx)
+                        })
+                        .on_press(cx.listener(move |launcher, _, window, cx| {
+                            launcher.switch_page(page.clone(), &[], window, cx);
+                        })));
+                }
+                groups.push(group.into_any_element());
+            }
+
+            v_flex()
+                .items_center().min_w_full().max_w_full().w_full()
+                .min_h_0()
+                .flex_1()
+                .pt_1()
+                .px_2()
+                .gap_y_3()
+                .children(groups)
+                .overflow_y_scrollbar()
+                .into_any_element()
+        };
+
+        let wardrobe = Button::new("wardrobe")
+            .selected(page_type.in_wardrobe())
+            .when_else(iconized_sidebar,
+                |button| button.icon(UnluckyIcon::Shirt).tooltip(t::sidebar::wardrobe()),
+                |button| button.w_full().label(t::sidebar::wardrobe()))
+            .on_click(cx.listener(|ui, _, window, cx| ui.switch_page(PageType::Skins, &[], window, cx)));
+
         let footer = v_flex()
             .pb_3()
             .pt_2()
@@ -939,10 +1016,7 @@ impl Render for LauncherUI {
             .min_w_full().max_w_full().w_full()
             .border_t_1()
             .border_color(cx.theme().sidebar_border)
-            .child(div().relative().w_full()
-                .child(self.account_menu.tab())
-                .child(self.account_menu.trigger(0, account_button).w_full())
-                .children(account_layer));
+            .child(account);
         let sidebar = v_flex()
             .size_full()
             .min_size_full()
@@ -957,6 +1031,6 @@ impl Render for LauncherUI {
                 .child(footer));
 
         let page = self.page.clone().render(self, window, cx).into_any_element();
-        side_panel(px(sidebar_width), px(sidebar_layout_width), sidebar, page, cx)
+        side_panel(px(sidebar_width), px(sidebar_layout_width), sidebar, page, cx).into_any_element()
     }
 }

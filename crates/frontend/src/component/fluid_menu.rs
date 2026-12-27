@@ -8,6 +8,8 @@
 //! window, clipped to the rest. Both use the same path, so the seam is invisible and the trigger's
 //! icon does not have to be drawn a second time.
 
+use crate::deck::pad;
+use crate::deck::pad::OnPress;
 use std::{cell::RefCell, collections::HashMap, rc::{Rc, Weak}, time::Instant};
 
 use gpui::{prelude::*, *};
@@ -383,6 +385,14 @@ thread_local! {
     static OPENED: RefCell<Vec<(WindowId, Weak<RefCell<State>>)>> = const { RefCell::new(Vec::new()) };
 }
 
+/// Whether a menu is open in this window.
+pub(crate) fn any_open(window: &Window) -> bool {
+    let id = window.window_handle().window_id();
+    OPENED.with_borrow(|opened| {
+        opened.iter().any(|(window, state)| *window == id && state.upgrade().is_some_and(|state| state.borrow().open.is_some()))
+    })
+}
+
 /// Closes the most recently opened menu of this window. Returns whether there was one.
 pub(crate) fn dismiss_top(window: &mut Window, cx: &mut App) -> bool {
     let id = window.window_handle().window_id();
@@ -593,7 +603,9 @@ impl Element for Layer {
         let backdrop = window.insert_hitbox(everything, HitboxBehavior::Normal);
         window.insert_hitbox(panel, HitboxBehavior::BlockMouse);
         let clip = ContentMask { bounds: panel };
-        window.with_content_mask(Some(clip), |window| content.prepaint_at(step.origin, window, cx));
+        pad::draw_menu(self.state.is_open(), window, |window| {
+            window.with_content_mask(Some(clip), |window| content.prepaint_at(step.origin, window, cx));
+        });
         Some(Prepared { content, backdrop, clip })
     }
 
@@ -709,7 +721,7 @@ pub(crate) fn menu_rows(menu: &FluidMenu, rows: Vec<MenuRow>, cx: &App) -> Div {
             .children(row.checked.map(|checked| {
                 div().size_4().when(checked, |this| this.child(Icon::new(IconName::Check).size_4()))
             }))
-            .on_click(move |event, window, cx| {
+            .on_press(move |event, window, cx| {
                 if let Some(page) = row.leads_to {
                     menu.0.borrow_mut().page = page;
                     window.refresh();

@@ -5,9 +5,9 @@ use std::{path::{Path, PathBuf}, sync::Arc, time::Duration};
 use bridge::handle::BackendHandle;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Icon, IndexPath, Selectable, Sizable, WindowExt, button::{Button, ButtonVariant, ButtonVariants}, checkbox::Checkbox,
-    h_flex, input::{Input, InputEvent, InputState}, list::{ListDelegate, ListState}, notification::NotificationType, skeleton::Skeleton,
-    switch::Switch, tooltip::Tooltip, v_flex,
+    ActiveTheme as _, Icon, IndexPath, Selectable, Sizable, WindowExt, button::{ButtonVariant, ButtonVariants}, 
+    h_flex, input::{InputEvent, InputState}, list::{ListDelegate, ListState}, notification::NotificationType, skeleton::Skeleton,
+    tooltip::Tooltip, v_flex,
 };
 use schema::hosting::{
     HostingError, HostingMethod, InstallModItem, InstallModsBody, JobStarted, JobStatus, ModHit, ModKind, ModList, ModPlan, ModSearch,
@@ -15,6 +15,8 @@ use schema::hosting::{
 };
 use schema::unlucky_plugins::UnluckyPlugin;
 
+use crate::deck::pad::OnPress;
+use crate::component::controls::{Button, Checkbox, Input, Switch};
 use crate::{
     component::{
         card_row::{CardRow, card_list, row_delete_button},
@@ -757,7 +759,7 @@ impl ListDelegate for ModsDelegate {
         let page_url = item.page_url.clone();
         let title = h_flex().gap_2().min_w_0()
             .child(div().id(("title", index)).min_w_0().truncate().font_weight(FontWeight::SEMIBOLD).child(shared(&item.name))
-                .when_some(page_url, |this, url| this.cursor_pointer().hover(|style| style.underline()).on_click(move |_, _, cx| cx.open_url(&url))))
+                .when_some(page_url, |this, url| this.cursor_pointer().hover(|style| style.underline()).on_press(move |_, _, cx| cx.open_url(&url))))
             .children(item.version.as_ref().map(|version| div().flex_none().max_w(px(180.)).truncate().px_1p5().rounded(theme.radius)
                 .text_xs().text_color(muted).bg(theme.foreground.opacity(0.07)).child(shared(version))))
             .when(item.side.as_deref() == Some("client_only"), |this| this.child(div().id(("client", index)).flex_none()

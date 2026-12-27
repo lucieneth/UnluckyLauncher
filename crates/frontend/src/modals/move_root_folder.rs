@@ -2,8 +2,9 @@ use std::path::PathBuf;
 
 use bridge::{handle::BackendHandle, message::MessageToBackend, root_move::{RootMoveError, RootMovePlan}};
 use gpui::{prelude::*, *};
-use gpui_component::{Disableable, WindowExt, button::{Button, ButtonVariants}, dialog::Dialog, h_flex, spinner::Spinner, v_flex};
+use gpui_component::{Disableable, WindowExt, button::ButtonVariants, dialog::Dialog, h_flex, spinner::Spinner, v_flex};
 
+use crate::component::controls::Button;
 use crate::{component::{error_alert::ErrorAlert, pack_contents::hint}, labelled, pages::syncing_page::format_size, root_move::describe_error};
 
 enum State {

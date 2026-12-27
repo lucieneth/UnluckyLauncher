@@ -2640,6 +2640,7 @@ dependencies = [
  "intrusive-collections",
  "itertools 0.14.0",
  "lexical-sort",
+ "libc",
  "log",
  "lru",
  "once_cell",

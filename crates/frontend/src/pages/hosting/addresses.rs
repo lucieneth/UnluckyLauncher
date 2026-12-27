@@ -4,13 +4,15 @@ use std::{sync::Arc, time::Duration};
 
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Disableable, Sizable, StyledExt, WindowExt, button::{Button, ButtonVariants}, checkbox::Checkbox, h_flex, input::{Input, InputState},
-    spinner::Spinner, switch::Switch, v_flex,
+    ActiveTheme as _, Disableable, Sizable, StyledExt, WindowExt, button::ButtonVariants, h_flex, input::InputState,
+    spinner::Spinner, v_flex,
 };
 use schema::hosting::{DnsAddress, DnsConnectBody, DnsDisconnectBody, DnsOptionsBody, DnsServer, DnsState, DnsStatus, DnsTokenBody, DnsZone, HostingError, HostingMethod};
 use serde::Serialize;
 
 use super::{Tone, admin_controls, ask, every, form_footer, notice, servers_page::open_server, settings::{control, network::address_hint, row}, shared, success};
+use crate::deck::pad::OnPress;
+use crate::component::controls::{Button, Checkbox, Input, Switch};
 use crate::{
     component::{
         named_dropdown::{DropdownName, NamedDropdown, NamedDropdownItem}, section::{panel, section_header}, select::{Select, SelectEvent, SelectState},
@@ -180,7 +182,7 @@ impl AddressesPage {
         let id = server.id.clone();
         h_flex().id(SharedString::from(format!("dns-{id}"))).w_full().flex_wrap().gap_3().px_2().py_3().border_t_1().border_color(theme.border.opacity(0.6))
             .cursor_pointer().hover(|line| line.bg(theme.muted_foreground.opacity(0.08)))
-            .on_click(move |_, window, cx| open_server(&id, window, cx))
+            .on_press(move |_, window, cx| open_server(&id, window, cx))
             .child(v_flex().flex_1().min_w_0()
                 .child(div().font_medium().child(shared(&server.name)))
                 .child(div().text_sm().text_color(theme.muted_foreground).child(text))

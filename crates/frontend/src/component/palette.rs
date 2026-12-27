@@ -4,10 +4,12 @@ use bridge::instance::{InstanceID, InstanceStatus};
 use gpui::{prelude::*, *};
 use gpui_component::{
     ActiveTheme, Icon, Sizable, WindowExt, h_flex,
-    input::{Input, InputEvent, InputState},
+    input::{InputEvent, InputState},
     v_flex,
 };
 
+use crate::deck::pad::OnPress;
+use crate::component::controls::Input;
 use crate::{Confirm, entity::DataEntities, icon::UnluckyIcon, pages::store_page::StoreGroup, root, ui::PageType};
 
 /// How many rows the palette shows before it scrolls.
@@ -226,7 +228,7 @@ impl Render for Palette {
                 .child(Icon::new(item.icon.clone()).small().text_color(if selected { primary } else { muted }))
                 .child(div().flex_1().truncate().child(item.label.clone()))
                 .child(div().text_xs().text_color(muted).child(item.hint.clone()))
-                .on_click(cx.listener(move |this, _, window, cx| this.run(index, window, cx)))
+                .on_press(cx.listener(move |this, _, window, cx| this.run(index, window, cx)))
                 .into_any_element()
         }).collect::<Vec<_>>();
 

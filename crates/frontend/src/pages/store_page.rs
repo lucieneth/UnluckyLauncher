@@ -4,13 +4,15 @@ use bridge::instance::InstanceID;
 use enumset::EnumSet;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, Icon, Sizable, button::{Button, ButtonCustomVariant, ButtonVariant, ButtonVariants}, checkbox::Checkbox, h_flex, input::{Input, InputEvent, InputState}, v_flex
+    ActiveTheme, Icon, Sizable, button::{ButtonCustomVariant, ButtonVariant, ButtonVariants}, h_flex, input::{InputEvent, InputState}, v_flex
 };
 use schema::{curseforge::{CurseforgeClassId, CurseforgeModLoaderType, CurseforgeSortField}, loader::Loader, modrinth::{ModrinthProjectType, ModrinthSearchIndex}};
 use ustr::Ustr;
 
+use crate::deck::pad::OnPress;
+use crate::component::controls::{Button, Checkbox, Input};
 use crate::{
-    component::{depth::{CardHover, lift, top_highlight}, fluid_menu::{Align, FluidMenu, Placement}, motion::{SlidingHighlight, TabSwitch}, section::{CONTROL_HEIGHT, switch_bar, switch_tab}}, entity::DataEntities, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{curseforge_page::CurseforgeSearchPage, modrinth_page::ModrinthSearchPage, page::Page}, root, ui::PageType,
+    component::{depth::{CardHover, lift, top_highlight}, fluid_menu::{Align, FluidMenu, Placement}, motion::{SlidingHighlight, TabSwitch}, section::{control_height, switch_bar, switch_tab}}, entity::DataEntities, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{curseforge_page::CurseforgeSearchPage, modrinth_page::ModrinthSearchPage, page::Page}, root, ui::PageType,
 };
 
 /// The orders that both providers can sort by
@@ -615,7 +617,7 @@ impl StorePage {
             .cursor_pointer()
             .hover(move |this| this.text_color(foreground))
             .child(t::instance::content::clear_filters())
-            .on_click(window.listener_for(page, |page, _, _, cx| page.clear_filters(cx)))
+            .on_press(window.listener_for(page, |page, _, _, cx| page.clear_filters(cx)))
     }
 
     fn render_filter_panel(&self, page: &Entity<Self>, window: &Window, cx: &App) -> AnyElement {
@@ -664,8 +666,11 @@ impl StorePage {
                 .justify_between()
                 .child(div().font_weight(FontWeight::SEMIBOLD).child(t::instance::content::filters()))
                 // Kept in the layout, so that the panel does not change its size with the first filter
-                .child(self.render_clear_button("clear-filters", page, window, cx)
-                    .when(self.active_filters(cx) == 0, |this| this.invisible())))
+                .child(if self.active_filters(cx) == 0 {
+                    div().invisible().text_sm().child(t::instance::content::clear_filters()).into_any_element()
+                } else {
+                    self.render_clear_button("clear-filters", page, window, cx).into_any_element()
+                }))
             .when(self.kind.has_loaders(), |this| this.child(section(t::instance::loader(), loaders)))
             .child(section(t::instance::content::sort(), sort))
             .children(sections)
@@ -677,7 +682,7 @@ impl StorePage {
         let group = self.kind.group()?;
         let tabs = group.kinds().into_iter().enumerate().map(|(index, kind)| {
             switch_tab(&self.kind_highlight, index, self.kind == kind, kind.icon(), kind.title(), cx.theme())
-                .on_click(move |_, window, cx| {
+                .on_press_tab("store", self.kind == kind, move |_, window, cx| {
                     let config = InterfaceConfig::get(cx);
                     let PageType::Store { installing_for, .. } = &config.main_page else { return };
                     let page = PageType::Store { kind, installing_for: installing_for.clone() };
@@ -696,12 +701,34 @@ impl StorePage {
             (true, UnluckyIcon::Anvil, t::curseforge::name()),
         ].map(|(is_curseforge, icon, label)| {
             switch_tab(&self.source_highlight, usize::from(is_curseforge), curseforge == is_curseforge, icon, label, cx.theme())
-                .on_click(cx.listener(move |_, _, _, cx| {
+                .on_press(cx.listener(move |_, _, _, cx| {
                     InterfaceConfig::get_mut(cx).store_source_curseforge = is_curseforge;
                     cx.notify();
                 }))
         });
         switch_bar(&self.source_highlight, cx.theme()).children(tabs)
+    }
+
+    /// The store in use on the Deck, where there is no room for both. Pressing it goes to the other one.
+    fn render_source_button(&self, cx: &mut Context<Self>) -> Button {
+        let curseforge = InterfaceConfig::get(cx).store_source_curseforge;
+        let (icon, label) = if curseforge {
+            (UnluckyIcon::Anvil, t::curseforge::name())
+        } else {
+            (UnluckyIcon::Compass, t::modrinth::name())
+        };
+        Button::new("store-source")
+            .outline()
+            .h(control_height())
+            .px_4()
+            .bg(cx.theme().popover)
+            .icon(icon)
+            .label(label)
+            .on_click(cx.listener(|_, _, _, cx| {
+                let config = InterfaceConfig::get_mut(cx);
+                config.store_source_curseforge = !config.store_source_curseforge;
+                cx.notify();
+            }))
     }
 
     /// The button that the filter panel flows out of
@@ -712,7 +739,7 @@ impl StorePage {
         let count = self.active_filters(cx);
         h_flex()
             .id("open-store-filters")
-            .h(px(CONTROL_HEIGHT))
+            .h(control_height())
             .px_4()
             .gap_2()
             .rounded(theme.radius)
@@ -737,7 +764,7 @@ impl StorePage {
                 .text_color(theme.primary_foreground)
                 .text_xs()
                 .child(count.to_string())))
-            .on_click(self.filter_menu.on_click())
+            .on_press(self.filter_menu.on_click())
     }
 
     /// The filters in use, each removable without opening the panel
@@ -771,15 +798,15 @@ impl StorePage {
             .gap_1p5()
             .children(LOADERS.into_iter().enumerate().filter(|(_, loader)| self.loaders.contains(*loader)).map(|(index, loader)| {
                 chip(("active-loader", index).into(), loader.pretty_name())
-                    .on_click(window.listener_for(page, move |page, _, _, cx| page.toggle_loader(loader, cx)))
+                    .on_press(window.listener_for(page, move |page, _, _, cx| page.toggle_loader(loader, cx)))
             }))
             .children((self.sort != 0).then(|| {
                 chip("active-sort".into(), sort_label(self.sort))
-                    .on_click(window.listener_for(page, |page, _, _, cx| page.set_sort(0, cx)))
+                    .on_press(window.listener_for(page, |page, _, _, cx| page.set_sort(0, cx)))
             }))
             .children(self.active_choices(InterfaceConfig::get(cx).store_source_curseforge).enumerate().map(|(index, (selected, choice))| {
                 chip(("active-choice", index).into(), (choice.label)())
-                    .on_click(window.listener_for(page, move |page, _, _, cx| page.toggle_choice(selected, cx)))
+                    .on_press(window.listener_for(page, move |page, _, _, cx| page.toggle_choice(selected, cx)))
             }))
             .child(self.render_clear_button("clear-active-filters", page, window, cx).pl_1p5()))
     }
@@ -849,10 +876,12 @@ impl Render for StorePage {
         let results = if curseforge { self.curseforge.clone().into() } else { self.modrinth.clone().into() };
         let results = self.tab_switch.render(results, kind * 2 + usize::from(curseforge), window, cx);
 
+        let deck = crate::deck::is_active(cx);
         let search = Input::new(&self.search_state)
+            .search()
             .prefix(Icon::new(UnluckyIcon::Search).small())
             .large()
-            .h(px(CONTROL_HEIGHT))
+            .h(control_height())
             .bg(cx.theme().popover);
 
         v_flex()
@@ -862,8 +891,18 @@ impl Render for StorePage {
             .gap_3()
             .pt_3()
             .pl_3()
-            .children(kind_switch.map(|switch| h_flex().pr_3().child(switch)))
-            .child(h_flex().pr_3().gap_2().child(source_switch).child(div().flex_1().min_w_0().child(search)).child(filters))
+            // Lines up with the title on the Deck, where all controls are in one row
+            .when(deck, |this| this.pl_4().pr_1())
+            .map(|this| if deck {
+                this.child(h_flex().pr_3().gap_2()
+                    .children(kind_switch)
+                    .child(div().flex_1().min_w_0().child(search))
+                    .child(self.render_source_button(cx))
+                    .child(filters))
+            } else {
+                this.children(kind_switch.map(|switch| h_flex().pr_3().child(switch)))
+                    .child(h_flex().pr_3().gap_2().child(source_switch).child(div().flex_1().min_w_0().child(search)).child(filters))
+            })
             .children((active_filters.is_some() || install_options.is_some()).then(|| h_flex()
                 .pr_3()
                 .gap_4()
@@ -876,6 +915,11 @@ impl Render for StorePage {
 
 /// Every row of a results list has this height, loading ones too, since the list measures only the first.
 const CARD_HEIGHT: f32 = 140.;
+const DECK_CARD_HEIGHT: f32 = 132.;
+
+fn card_height(cx: &App) -> Pixels {
+    px(if crate::deck::is_active(cx) { DECK_CARD_HEIGHT } else { CARD_HEIGHT })
+}
 
 /// One result of either provider
 #[derive(IntoElement)]
@@ -893,8 +937,71 @@ pub(crate) struct ProjectCard {
     pub on_open: Option<Box<dyn Fn(&mut Window, &mut App)>>,
 }
 
+impl ProjectCard {
+    /// Larger text and the action in the corner instead of the badges, which the project's own page has too.
+    fn render_deck(self, cx: &App) -> AnyElement {
+        // The icon says what the number is, which leaves room for the author
+        let downloads = SharedString::from(self.downloads.split(' ').next().unwrap_or_default().to_owned());
+        let theme = cx.theme();
+        let muted = theme.muted_foreground;
+        let hover = CardHover::default();
+        let content = h_flex()
+            .id(("open-project", self.index))
+            .size_full()
+            .p(px(14.))
+            .gap(px(14.))
+            .items_start()
+            .when_some(self.on_open, |this, on_open| this.cursor_pointer().on_press(move |_, window, cx| on_open(window, cx)))
+            .child(self.image.rounded_lg().size(px(64.)).min_w(px(64.)).min_h(px(64.)))
+            .child(v_flex()
+                .flex_1()
+                .min_w_0()
+                .child(h_flex()
+                    .w_full()
+                    .gap_2()
+                    .items_start()
+                    .child(v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .child(div().w_full().truncate().text_size(px(21.)).line_height(px(26.)).font_weight(FontWeight::SEMIBOLD).child(self.name))
+                        .child(h_flex()
+                            .w_full()
+                            .gap_2()
+                            .text_size(px(16.))
+                            .line_height(px(22.))
+                            .text_color(muted)
+                            .child(div().min_w_0().truncate().child(self.author))
+                            .child(h_flex().flex_none().gap_1()
+                                .child(Icon::new(UnluckyIcon::Download).size(px(14.)))
+                                .child(downloads))))
+                    .child(div().flex_none()
+                        .child(CardAction { button: self.action.h(px(44.)).px_3(), variant: self.action_variant, hover: hover.clone() })))
+                .child(div()
+                    .mt(px(6.))
+                    .w_full()
+                    .text_size(px(18.))
+                    .line_height(px(23.))
+                    .line_clamp(2)
+                    .text_ellipsis()
+                    .child(self.description)));
+        let card = div()
+            .relative()
+            .w_full()
+            .h(card_height(cx))
+            .rounded(theme.radius_lg)
+            .bg(theme.popover)
+            .border_1()
+            .child(content)
+            .child(top_highlight(theme.radius_lg));
+        div().pr_3().pt_3().child(lift(("project-card", self.index), card).hover(hover)).into_any_element()
+    }
+}
+
 impl RenderOnce for ProjectCard {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        if crate::deck::is_active(cx) {
+            return self.render_deck(cx);
+        }
         let theme = cx.theme();
         let muted = theme.muted_foreground;
         let hover = CardHover::default();
@@ -917,7 +1024,7 @@ impl RenderOnce for ProjectCard {
             .p_3()
             .gap_3()
             .items_start()
-            .when_some(self.on_open, |this, on_open| this.cursor_pointer().on_click(move |_, window, cx| on_open(window, cx)))
+            .when_some(self.on_open, |this, on_open| this.cursor_pointer().on_press(move |_, window, cx| on_open(window, cx)))
             .child(self.image.rounded_lg().size_16().min_w_16().min_h_16())
             .child(v_flex()
                 .flex_1()
@@ -953,13 +1060,13 @@ impl RenderOnce for ProjectCard {
         let card = div()
             .relative()
             .w_full()
-            .h(px(CARD_HEIGHT))
+            .h(card_height(cx))
             .rounded(theme.radius_lg)
             .bg(theme.popover)
             .border_1()
             .child(content)
             .child(top_highlight(theme.radius_lg));
-        div().pr_3().pt_3().child(lift(("project-card", self.index), card).hover(hover))
+        div().pr_3().pt_3().child(lift(("project-card", self.index), card).hover(hover)).into_any_element()
     }
 }
 
@@ -974,7 +1081,7 @@ struct CardAction {
 impl RenderOnce for CardAction {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let quiet = self.variant == ButtonVariant::Primary && !self.hover.is_hovered();
-        let button = self.button.small();
+        let button = if crate::deck::is_active(cx) { self.button } else { self.button.small() };
         if quiet {
             let theme = cx.theme();
             button.custom(ButtonCustomVariant::new(cx)
@@ -994,7 +1101,7 @@ pub(crate) const LOADING_CARDS: usize = 12;
 /// Takes the place of a [`ProjectCard`] that is still loading
 pub(crate) fn loading_card(index: usize, cx: &App) -> Div {
     div().pr_3().pt_3().child(crate::component::skeleton::result_card(index, cx)
-        .h(px(CARD_HEIGHT))
+        .h(card_height(cx))
         .bg(cx.theme().popover.opacity(0.6)))
 }
 

@@ -1,9 +1,10 @@
 use std::time::Instant;
 
 use gpui::{prelude::*, *};
-use gpui_component::{Selectable, Sizable, button::Button, h_flex, slider::{Slider, SliderEvent, SliderState}, v_flex};
+use gpui_component::{Selectable, Sizable, h_flex, slider::{SliderEvent, SliderState}, v_flex};
 use schema::{minecraft_profile::SkinVariant, unique_bytes::UniqueBytes};
 
+use crate::component::controls::{Button, Slider};
 use crate::{component::player_model::{self, PlayerModel, PlayerModelState}, icon::UnluckyIcon, interface_config::InterfaceConfig};
 
 pub struct PlayerModelWidget {

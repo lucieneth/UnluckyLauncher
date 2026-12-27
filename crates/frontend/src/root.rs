@@ -15,7 +15,7 @@ use rustc_hash::FxHashSet;
 use schema::quickplay::QuickplayPreset;
 use ustr::Ustr;
 
-use crate::{Backwards, CloseWindow, Confirm, Dismiss, Forwards, OpenPalette, OpenSettings, ToggleSidebar, component::snow::Snow, entity::{DataEntities, instance::InstanceEntries}, game_output::{GameOutput, GameOutputRoot}, interface_config::{InterfaceConfig, LiveGameOutputDisplay}, modals, pages::instance::instance_page::InstanceSubpageType, ui::{LauncherUI, PageType}};
+use crate::{Backwards, CloseWindow, Confirm, Dismiss, Forwards, MoveDown, MoveLeft, MoveRight, MoveUp, OpenPalette, OpenSettings, ToggleSidebar, deck::{pad::{self, Direction}, sidebar::arrow}, component::snow::Snow, entity::{DataEntities, instance::InstanceEntries}, game_output::{GameOutput, GameOutputRoot}, interface_config::{InterfaceConfig, LiveGameOutputDisplay}, modals, pages::instance::instance_page::InstanceSubpageType, ui::{LauncherUI, PageType}};
 
 pub struct LauncherRootGlobal {
     pub root: Entity<LauncherRoot>,
@@ -28,6 +28,8 @@ pub struct LauncherRoot {
     snow: Entity<Snow>,
     data: DataEntities,
     focus_handle: FocusHandle,
+    /// Only in Deck mode
+    gamepads: Option<Task<()>>,
 }
 
 impl LauncherRoot {
@@ -46,6 +48,7 @@ impl LauncherRoot {
             snow: cx.new(|cx| Snow::new(window, cx)),
             data: data.clone(),
             focus_handle,
+            gamepads: None,
         }
     }
 }
@@ -78,6 +81,12 @@ impl Render for LauncherRoot {
             return v_flex().size_full().text_color(gpui::white()).bg(gpui::red()).child(t::system::backend_shutdown()).into_any_element();
         }
 
+        if !crate::deck::is_active(cx) {
+            self.gamepads = None;
+        } else if self.gamepads.is_none() {
+            self.gamepads = crate::deck::sidebar::follow_gamepads(self.ui.clone(), self.focus_handle.clone(), window, cx);
+        }
+
         Theme::global_mut(cx).sheet.margin_top = Pixels::ZERO;
 
         let sheet_layer = Root::render_sheet_layer(window, cx);
@@ -93,6 +102,7 @@ impl Render for LauncherRoot {
             self.ui.clone().into_any_element()
         };
 
+        let covered = window.has_active_dialog(cx) || window.has_active_sheet(cx);
         let snow = self.snow.clone();
         let backdrop = self.ui.update(cx, |ui, cx| ui.backdrop(snow, cx));
 
@@ -101,9 +111,12 @@ impl Render for LauncherRoot {
             .child(backdrop)
             .child(ui)
             .child(crate::component::window_area::keep_window_areas(window, cx))
+            .when(covered, |this| this.child(pad::covering()))
             .children(sheet_layer)
+            .when(window.has_active_dialog(cx), |this| this.child(pad::covering()))
             .children(dialog_layer)
             .children(notification_layer)
+            .when(crate::deck::is_active(cx), |this| this.child(pad::ring()))
             .track_focus(&self.focus_handle)
             .key_context("LauncherRoot")
             .on_action(|_: &CloseWindow, window, _| {
@@ -127,11 +140,30 @@ impl Render for LauncherRoot {
             .on_action({
                 let ui = self.ui.clone();
                 move |_: &Confirm, window, cx| {
+                    if crate::deck::sidebar::confirm(&ui, window, cx) {
+                        return;
+                    }
                     // Text fields and buttons only see Enter if it goes on from here.
                     if !window.has_active_dialog(cx) && !ui.update(cx, |ui, cx| ui.confirm(window, cx)) {
                         cx.propagate();
                     }
                 }
+            })
+            .on_action({
+                let ui = self.ui.clone();
+                move |_: &MoveUp, window, cx| arrow(&ui, Direction::Up, window, cx)
+            })
+            .on_action({
+                let ui = self.ui.clone();
+                move |_: &MoveDown, window, cx| arrow(&ui, Direction::Down, window, cx)
+            })
+            .on_action({
+                let ui = self.ui.clone();
+                move |_: &MoveLeft, window, cx| arrow(&ui, Direction::Left, window, cx)
+            })
+            .on_action({
+                let ui = self.ui.clone();
+                move |_: &MoveRight, window, cx| arrow(&ui, Direction::Right, window, cx)
             })
             .on_action({
                 let ui = self.ui.clone();

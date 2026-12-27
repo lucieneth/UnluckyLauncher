@@ -4,9 +4,10 @@ use std::sync::Arc;
 
 use bridge::handle::BackendHandle;
 use gpui::{prelude::*, *};
-use gpui_component::{ActiveTheme as _, StyledExt, Disableable, WindowExt, button::{Button, ButtonVariants}, input::{Input, InputState}, v_flex};
+use gpui_component::{ActiveTheme as _, StyledExt, Disableable, WindowExt, button::ButtonVariants, input::InputState, v_flex};
 use schema::hosting::{DeleteServerBody, HostingMethod};
 
+use crate::component::controls::{Button, Input};
 use crate::{
     component::section::panel,
     entity::{DataEntities, hosting::HostingView},

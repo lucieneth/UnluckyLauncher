@@ -1,5 +1,7 @@
 use gpui::{prelude::*, *};
-use gpui_component::{ActiveTheme, Selectable, Theme, button::{Button, ButtonCustomVariant, ButtonVariants}, h_flex, list::{List, ListDelegate, ListState}, scroll::Scrollbar};
+use gpui_component::{ActiveTheme, Selectable, Theme, button::{ButtonCustomVariant, ButtonVariants}, h_flex, list::{List, ListDelegate, ListState}, scroll::Scrollbar};
+use crate::deck::pad::OnPress;
+use crate::component::controls::Button;
 
 /// Hover group of a row: children can react with `group_hover(CARD_ROW, ..)`.
 pub(crate) const CARD_ROW: &str = "card-row";
@@ -66,7 +68,7 @@ impl CardRow {
     }
 
     pub fn on_click(mut self, on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
-        self.card = self.card.on_click(on_click);
+        self.card = self.card.on_press(on_click);
         self
     }
 }

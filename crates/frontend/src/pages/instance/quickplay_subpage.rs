@@ -8,9 +8,10 @@ use bridge::{
 };
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Colorize, Disableable, IndexPath, Sizable, button::{Button, ButtonVariants}, h_flex, list::{ListDelegate, ListState}, v_flex
+    ActiveTheme as _, Colorize, Disableable, IndexPath, Sizable, button::ButtonVariants, h_flex, list::{ListDelegate, ListState}, v_flex
 };
 
+use crate::component::controls::Button;
 use crate::{
     component::{card_row::{CARD_ROW, CardRow, card_list, inner_radius}, section::section_header},
     entity::{DataEntities, instance::InstanceEntry}, icon::UnluckyIcon, interface_config::InterfaceConfig, png_render_cache, root,

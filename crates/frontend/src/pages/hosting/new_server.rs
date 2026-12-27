@@ -5,12 +5,14 @@ use std::sync::Arc;
 use bridge::handle::BackendHandle;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Icon, Sizable, StyledExt, button::{Button, ButtonVariants}, checkbox::Checkbox, h_flex,
-    input::{Input, InputEvent, InputState}, notification::NotificationType, slider::{Slider, SliderState}, spinner::Spinner, v_flex,
+    ActiveTheme as _, Icon, Sizable, StyledExt, button::ButtonVariants, h_flex,
+    input::{InputEvent, InputState}, notification::NotificationType, slider::SliderState, spinner::Spinner, v_flex,
 };
 use schema::hosting::{GameVersion, HostingError, HostingMethod, NewServerBody, NewServerDefaults, NewServerStarted, PortOverview, Software, SystemInfo};
 
 use super::{Tone, actions::EULA_URL, format_memory, job_progress, notice, servers_page::open_server, settings::network::port_items, shared};
+use crate::deck::pad::OnPress;
+use crate::component::controls::{Button, Checkbox, Input, Slider};
 use crate::{
     component::{
         named_dropdown::{DropdownName, NamedDropdown, NamedDropdownItem, SearchableNamedDropdown},
@@ -228,7 +230,7 @@ pub(super) fn choice(
             .child(div().font_medium().truncate().child(title))
             .child(div().text_sm().text_color(theme.muted_foreground).child(hint)))
         .role(Role::RadioButton)
-        .on_click(on_click)
+        .on_press(on_click)
 }
 
 impl Render for NewServerForm {

@@ -1,3 +1,5 @@
+use crate::deck::pad::OnPress;
+use crate::component::controls::{Button, Checkbox};
 use crate::component::fluid_menu::{Align, FluidPopover, MenuRow, Placement, menu_rows};
 use crate::component::motion::stagger_in;
 use crate::component::section::{lavender_button, section_header};
@@ -14,8 +16,8 @@ use gpui::{prelude::*, *};
 use crate::component::select::{Select, SelectEvent, SelectState};
 use gpui_component::{
     ActiveTheme as _, Colorize, Disableable, Icon, Sizable, StyledExt, Theme,
-    button::{Button, ButtonCustomVariant, ButtonVariants},
-    checkbox::Checkbox,
+    button::{ButtonCustomVariant, ButtonVariants},
+    
     h_flex,
     hover_card::HoverCard,
     spinner::Spinner,
@@ -35,6 +37,8 @@ use crate::{
     pages::{instances_page::{InstancesSection, VersionList}, page::Page, store_page::StoreKind},
     png_render_cache, root, ui,
 };
+
+mod deck;
 
 const WORLD_BATCH: usize = 4;
 const SERVER_BATCH: usize = 5;
@@ -133,6 +137,10 @@ impl QuickplayPage {
             .collect()
     }
 
+    pub fn has_instances(&self, cx: &App) -> bool {
+        !self.instances(cx).is_empty()
+    }
+
     /// The instance chosen in the hero selector, or the most recently played one.
     fn selected_instance(&self, instances: &[Entity<InstanceEntry>], cx: &App) -> Option<Entity<InstanceEntry>> {
         if let Some(name) = InterfaceConfig::get(cx).quickplay_instance.as_ref()
@@ -188,7 +196,7 @@ impl Page for QuickplayPage {
 }
 
 impl Render for QuickplayPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let instances = self.instances(cx);
         let selected = self.selected_instance(&instances, cx);
 
@@ -200,6 +208,9 @@ impl Render for QuickplayPage {
         {
             self.observe_instance(&selected, cx);
             let entry = selected.read(cx).clone();
+            if crate::deck::is_active(cx) {
+                return self.render_deck(&entry, &instances, window, cx);
+            }
 
             content = content
                 .child(stagger_in(div().child(self.render_hero(&entry, &instances, cx)), format!("hero-{}", entry.id.index), 0))
@@ -322,6 +333,7 @@ impl QuickplayPage {
 
 impl QuickplayPage {
     fn render_hero(&self, entry: &InstanceEntry, instances: &[Entity<InstanceEntry>], cx: &mut Context<Self>) -> AnyElement {
+        let in_deck = crate::deck::is_active(cx);
         let icon = render_instance_icon(entry, 20, cx);
         let loader_and_version = format!(
             "{} {}",
@@ -341,7 +353,7 @@ impl QuickplayPage {
                 // While it is open the menu draws the surface around the button.
                 let shade = |opacity: f32| gpui::black().opacity(if menu.is_open() { 0. } else { opacity });
                 Button::new("quickplay-instance-selector")
-                    .small()
+                    .map(|this| if in_deck { this.large().h(px(48.)) } else { this.small() })
                     .custom(ButtonCustomVariant::new(cx)
                         .color(shade(0.35))
                         .hover(shade(0.5))
@@ -372,8 +384,7 @@ impl QuickplayPage {
             let button = lavender_button("quickplay-hero-play", true, cx.listener(|page, _, window, cx| {
                 page.play_selected(window, cx);
             }))
-            .h(px(40.))
-            .min_w(px(150.))
+            .map(|this| if in_deck { this.h(deck::PLAY_HEIGHT).min_w(px(220.)).text_size(px(22.)) } else { this.h(px(40.)).min_w(px(150.)) })
             .px_5()
             .gap_2()
             .rounded(cx.theme().radius)
@@ -392,7 +403,7 @@ impl QuickplayPage {
                 .active(gpui::black().opacity(0.6))
                 .foreground(gpui::white()))
             .icon(UnluckyIcon::SlidersHorizontal)
-            .tooltip(t::instance::view())
+            .map(|this| if in_deck { this.h(deck::PLAY_HEIGHT).px_5().label(t::deck::instance()) } else { this.tooltip(t::instance::view()) })
             .on_click({
                 let name = entry.name.clone();
                 move |_, window, cx| {
@@ -404,8 +415,7 @@ impl QuickplayPage {
         // The artwork itself is drawn by the page frame behind the title bar.
         v_flex()
             .w_full()
-            .min_h(px(250.))
-            .gap_3()
+            .map(|this| if in_deck { this.min_h(px(236.)).gap_2() } else { this.min_h(px(250.)).gap_3() })
             .justify_center()
             .items_start()
             .text_color(gpui::white())
@@ -413,14 +423,17 @@ impl QuickplayPage {
             .child(div()
                 .font_family(crate::interface_config::HEADING_FONT)
                 .font_weight(FontWeight::BOLD)
-                .text_size(rems(3.0))
-                .line_height(rems(3.5))
+                .map(|this| if in_deck {
+                    this.text_size(px(48.)).line_height(px(56.))
+                } else {
+                    this.text_size(rems(3.0)).line_height(rems(3.5))
+                })
                 .max_w_full()
                 .truncate()
                 .child(entry.name.clone()))
             .child(h_flex()
                 .gap_5()
-                .text_sm()
+                .map(|this| if in_deck { this.text_size(px(18.)).line_height(px(27.)) } else { this.text_sm() })
                 .text_color(gpui::white().opacity(0.85))
                 .child(h_flex().gap_1p5()
                     .child(Icon::new(UnluckyIcon::Layers).small())
@@ -428,7 +441,7 @@ impl QuickplayPage {
                 .child(h_flex().gap_1p5()
                     .child(Icon::new(UnluckyIcon::Clock).small())
                     .child(played)))
-            .child(h_flex().pt_3().gap_3().items_center().child(play_button).child(settings_button))
+            .child(h_flex().map(|this| if in_deck { this.pt_1() } else { this.pt_3() }).gap_3().items_center().child(play_button).child(settings_button))
             .when_some(entry.crash.clone(), |this, crash| this.child(render_crash(entry, crash, &self.data, cx)))
             .into_any_element()
     }
@@ -471,7 +484,7 @@ impl QuickplayPage {
                 worlds.sort_by_key(|world| std::cmp::Reverse(world.last_played));
                 let can_launch = entry.status == InstanceStatus::NotRunning && entry.launch.is_none();
                 let cards: Vec<AnyElement> = worlds.into_iter().take(self.world_limit).enumerate()
-                    .map(|(index, world)| stagger_in(div().child(self.render_world_card(entry, world, index, can_launch, cx)),
+                    .map(|(index, world)| stagger_in(div().child(self.render_world_card(entry, world, index, can_launch, None, cx)),
                         format!("world-{}-{index}", entry.id.index), index % WORLD_BATCH).into_any_element())
                     .collect();
                 ResponsiveGrid::new(Size::new(AvailableSpace::Definite(px(220.)), AvailableSpace::MinContent))
@@ -488,7 +501,8 @@ impl QuickplayPage {
             .into_any_element()
     }
 
-    fn render_world_card(&self, entry: &InstanceEntry, world: &InstanceWorldSummary, index: usize, can_launch: bool, cx: &mut Context<Self>) -> AnyElement {
+    /// With a height it is a card of Deck mode, which is pressed as a whole.
+    fn render_world_card(&self, entry: &InstanceEntry, world: &InstanceWorldSummary, index: usize, can_launch: bool, deck_height: Option<Pixels>, cx: &mut Context<Self>) -> AnyElement {
         let image = match world.png_icon.as_ref() {
             Some(png) => png_render_cache::render(png.clone(), cx),
             None => gpui::img(ImageSource::Resource(Resource::Embedded("images/default_world.png".into()))),
@@ -504,18 +518,16 @@ impl QuickplayPage {
 
         let id = entry.id;
         let target = QuickPlayLaunch::Singleplayer(OsString::from(world.relative_path.file_name().unwrap_or_default()));
-        let play = lavender_button(("quickplay-world-play", index), can_launch, cx.listener(move |page, _, window, cx| {
-                page.launch_selected(Some((id, target.clone())), window, cx);
-            }))
-            .size_8()
-            .rounded_full()
-            .child(Icon::new(UnluckyIcon::Play).size_4());
+        let launch = cx.listener(move |page, _: &ClickEvent, window, cx| {
+            page.launch_selected(Some((id, target.clone())), window, cx);
+        });
+        let (play, launch) = play_or_card(("quickplay-world-play", index), can_launch, deck_height, launch);
 
         let theme = cx.theme();
         let card_id = ElementId::NamedInteger("quickplay-world".into(), index as u64);
         let card = div()
             .w_full()
-            .h(px(150.))
+            .h(deck_height.unwrap_or(px(150.)))
             .rounded(theme.radius_lg)
             .overflow_hidden()
             .border_1()
@@ -543,13 +555,17 @@ impl QuickplayPage {
                         .truncate()
                         .child(crate::component::section_code_text(&world.title, false, theme)))
                     .child(div()
-                        .text_xs()
+                        .map(|this| if deck_height.is_some() { this.text_base() } else { this.text_xs() })
                         .text_color(gpui::white().opacity(0.75))
                         .truncate()
                         .child(details.join(" · "))))
-                .child(play))
+                .children(play))
             .child(crate::component::depth::top_highlight(theme.radius_lg));
-        crate::component::depth::lift(card_id, card).into_any_element()
+        let card = crate::component::depth::lift(card_id, card);
+        match launch {
+            Some(launch) => deck::pressable(("deck-world", index), card, can_launch, launch),
+            None => card.into_any_element(),
+        }
     }
 
     fn render_servers(&self, entry: &InstanceEntry, cx: &mut Context<Self>) -> AnyElement {
@@ -564,7 +580,7 @@ impl QuickplayPage {
             Some(servers) => {
                 let can_launch = entry.status == InstanceStatus::NotRunning && entry.launch.is_none();
                 let rows: Vec<AnyElement> = servers.iter().take(self.server_limit).enumerate()
-                    .map(|(index, server)| stagger_in(div().child(self.render_server_row(entry, server, index, can_launch, cx)),
+                    .map(|(index, server)| stagger_in(div().child(self.render_server_row(entry, server, index, can_launch, None, cx)),
                         format!("server-{}-{index}", entry.id.index), index % SERVER_BATCH).into_any_element())
                     .collect();
                 v_flex().w_full().gap_2().children(rows).into_any_element()
@@ -577,7 +593,8 @@ impl QuickplayPage {
             .into_any_element()
     }
 
-    fn render_server_row(&self, entry: &InstanceEntry, server: &InstanceServerSummary, index: usize, can_launch: bool, cx: &mut Context<Self>) -> AnyElement {
+    /// With a height it is a row of Deck mode, which is pressed as a whole.
+    fn render_server_row(&self, entry: &InstanceEntry, server: &InstanceServerSummary, index: usize, can_launch: bool, deck_height: Option<Pixels>, cx: &mut Context<Self>) -> AnyElement {
         let hide_address = InterfaceConfig::get(cx).hide_server_addresses;
         let icon = match server.png_icon.as_ref() {
             Some(png) => png_render_cache::render(png.clone(), cx),
@@ -586,12 +603,10 @@ impl QuickplayPage {
 
         let id = entry.id;
         let target = QuickPlayLaunch::Multiplayer(OsString::from(server.ip.to_string()));
-        let play = lavender_button(("quickplay-server-play", index), can_launch, cx.listener(move |page, _, window, cx| {
-                page.launch_selected(Some((id, target.clone())), window, cx);
-            }))
-            .size_8()
-            .rounded_full()
-            .child(Icon::new(UnluckyIcon::Play).size_4());
+        let launch = cx.listener(move |page, _: &ClickEvent, window, cx| {
+            page.launch_selected(Some((id, target.clone())), window, cx);
+        });
+        let (play, launch) = play_or_card(("quickplay-server-play", index), can_launch, deck_height, launch);
 
         // servers.dat entries may have a blank name; fall back to the address
         let has_name = !server.name.trim().is_empty();
@@ -633,26 +648,28 @@ impl QuickplayPage {
         let row = h_flex()
             .w_full()
             .px_3()
-            .py_2p5()
+            .map(|this| match deck_height { Some(height) => this.h(height), None => this.py_2p5() })
             .gap_4()
             .rounded(theme.radius_lg)
             .border_1()
             .border_color(theme.border)
-            .child(icon.size_11().min_w_11().rounded(theme.radius))
+            .child(icon.size(px(44.)).min_w(px(44.)).rounded(theme.radius))
             .child(v_flex()
                 .flex_1()
                 .min_w_0()
-                .gap_0p5()
-                .child(div().font_weight(FontWeight::BOLD).truncate().child(display_name))
+                .when(deck_height.is_none(), |this| this.gap_0p5())
+                .child(div().font_weight(FontWeight::BOLD).truncate()
+                    .when(deck_height.is_some(), |this| this.text_size(px(19.)).line_height(px(24.)))
+                    .child(display_name))
                 .when_some(subtitle, |this, subtitle| this.child(div()
-                    .text_xs()
+                    .map(|this| if deck_height.is_some() { this.text_size(px(16.)).line_height(px(21.)) } else { this.text_xs() })
                     .text_color(theme.muted_foreground)
                     .whitespace_nowrap()
                     .overflow_hidden()
                     .text_ellipsis()
                     .child(subtitle))))
             .when_some(status_text, |this, text| this.child(div()
-                .text_xs()
+                .map(|this| if deck_height.is_some() { this.text_sm() } else { this.text_xs() })
                 .text_color(theme.muted_foreground)
                 .child(text)))
             .when_some(players, |this, players| this.child(h_flex()
@@ -669,8 +686,12 @@ impl QuickplayPage {
                 .text_color(color)
                 .child(Icon::new(UnluckyIcon::Signal).small())
                 .child(text)))
-            .child(play);
-        crate::component::depth::lift_row(card_id, row, theme.secondary.opacity(0.5), theme.secondary.opacity(0.85)).into_any_element()
+            .children(play);
+        let row = crate::component::depth::lift_row(card_id, row, theme.secondary.opacity(0.5), theme.secondary.opacity(0.85));
+        match launch {
+            Some(launch) => deck::pressable(("deck-server", index), row, can_launch, launch),
+            None => row.into_any_element(),
+        }
     }
 
     /// Presets are only available on the welcome screen, before the first instance exists.
@@ -724,6 +745,17 @@ impl QuickplayPage {
                 .child(error)))
             .into_any_element()
     }
+}
+
+/// The Play button of a card, or in Deck mode what pressing the card does.
+fn play_or_card<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static>(
+    id: impl Into<ElementId>, can_launch: bool, deck_height: Option<Pixels>, launch: F,
+) -> (Option<Stateful<Div>>, Option<F>) {
+    if deck_height.is_some() {
+        return (None, Some(launch));
+    }
+    let button = lavender_button(id, can_launch, launch).size_8().rounded_full().child(Icon::new(UnluckyIcon::Play).size_4());
+    (Some(button), None)
 }
 
 /// The first non-empty line of a MOTD, trimmed, keeping its colour runs.
@@ -932,7 +964,7 @@ impl RenderOnce for Preset {
                     .hover(|style| style.bg(theme.input.mix_oklab(theme.transparent, 0.5)))
             })
             .items_center()
-            .on_click({
+            .on_press({
                 let preset = self.0;
                 move |_, _, cx| {
                     InterfaceConfig::get_mut(cx).quickplay_preset = preset;

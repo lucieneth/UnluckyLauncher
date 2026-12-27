@@ -1,10 +1,12 @@
+use crate::deck::pad::OnPress;
+use crate::component::controls::{Button, Checkbox};
 use crate::component::section::{hero_action, page_header, panel, section_header};
 use std::{path::Path, sync::Arc};
 
 use bridge::{handle::BackendHandle, import::{ImportFromOtherLauncherJob, OtherLauncher}, message::MessageToBackend, modal_action::ModalAction};
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Disableable, Icon, button::{Button, ButtonVariants}, checkbox::Checkbox, h_flex, scroll::ScrollableElement, spinner::Spinner, v_flex
+    ActiveTheme as _, Disableable, Icon, button::ButtonVariants, h_flex, scroll::ScrollableElement, spinner::Spinner, v_flex
 };
 use rustc_hash::FxHashSet;
 use strum::IntoEnumIterator;
@@ -146,7 +148,7 @@ impl Render for ImportPage {
                     .child(name)
                     .child(Icon::new(if selected { UnluckyIcon::Check } else { UnluckyIcon::ArrowRight })
                         .text_color(theme.primary)))
-                .on_click(cx.listener(move |page, _, _, cx| {
+                .on_press(cx.listener(move |page, _, _, cx| {
                     page.import_from = Some(launcher);
 
                     let Some(base_dirs) = directories::BaseDirs::new() else {

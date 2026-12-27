@@ -1,11 +1,12 @@
 //! The signed-in account: where it is signed in, and its password. For everyone.
 
 use gpui::{prelude::*, *};
-use gpui_component::{ActiveTheme as _, Disableable, Sizable, StyledExt, button::Button, h_flex, input::{Input, InputEvent, InputState}, spinner::Spinner, v_flex};
+use gpui_component::{ActiveTheme as _, Disableable, Sizable, StyledExt, h_flex, input::{InputEvent, InputState}, spinner::Spinner, v_flex};
 use schema::hosting::{ChangePasswordBody, Device, HostingMethod};
 use serde::de::IgnoredAny;
 
 use super::{Tone, ask, format_time, new_server::back_button, notice, shared, success};
+use crate::component::controls::{Button, Input};
 use crate::{
     component::section::{panel, section_header}, entity::{DataEntities, hosting::{json, show_error}}, icon::UnluckyIcon, labelled, 
     pages::page::Page,

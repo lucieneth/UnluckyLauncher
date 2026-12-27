@@ -3,13 +3,15 @@ use std::sync::{Arc};
 use bridge::{instance::{ContentFolder, InstanceID}, meta::MetadataRequest};
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, Icon, button::{Button, ButtonVariants}, h_flex, notification::NotificationType, skeleton::Skeleton, tab::{Tab, TabBar}, text::TextView, v_flex
+    ActiveTheme, Icon, button::ButtonVariants, h_flex, notification::NotificationType, skeleton::Skeleton, tab::{Tab, TabBar}, text::TextView, v_flex
 };
 use schema::{content::ContentSource, loader::Loader, modrinth::{
     ModrinthProjectRequest, ModrinthProjectResult, ModrinthProjectType,
 }};
 use strum::IntoEnumIterator;
 
+use crate::deck::pad::OnPress;
+use crate::component::controls::Button;
 use crate::{
     component::error_alert::ErrorAlert, entity::{
         DataEntities, instance::ContentStates, metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult, FrontendMetadataState}
@@ -351,7 +353,7 @@ impl Render for ModrinthProjectPage {
                 if let Some(url) = url {
                     container = container
                         .cursor_pointer()
-                        .on_click(move |_, _, cx| {
+                        .on_press(move |_, _, cx| {
                             cx.open_url(&url);
                         });
                 }

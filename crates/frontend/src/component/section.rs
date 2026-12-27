@@ -1,10 +1,14 @@
 use gpui::{prelude::*, *};
 use gpui_component::{Icon, Sizable, Theme, h_flex, v_flex};
 
+use crate::deck::pad::OnPress;
 use crate::{component::motion::SlidingHighlight, icon::UnluckyIcon};
 
 /// The height of a [`switch_bar`] and of the controls next to it
-pub(crate) const CONTROL_HEIGHT: f32 = 44.;
+/// Of a row of controls above a list
+pub(crate) fn control_height() -> Pixels {
+    px(if crate::deck::pad::is_active() { 52. } else { 44. })
+}
 
 pub(crate) fn panel(theme: &Theme) -> Div {
     v_flex()
@@ -55,7 +59,7 @@ pub(crate) fn lavender_button(
             .cursor_pointer()
             .hover(|this| this.bg(rgb(0xddd6fe)))
             .active(|this| this.bg(rgb(0xa78bfa)))
-            .on_click(on_click)
+            .on_press(on_click)
     } else {
         button.opacity(0.4)
     }
@@ -100,7 +104,7 @@ pub(crate) fn switch_bar(highlight: &SlidingHighlight, theme: &Theme) -> Div {
     h_flex()
         .relative()
         .flex_none()
-        .h(px(CONTROL_HEIGHT))
+        .h(control_height())
         .p_1()
         .rounded(theme.radius)
         .border_1()

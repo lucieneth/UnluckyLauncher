@@ -3,8 +3,9 @@ use std::sync::{atomic::{AtomicBool, AtomicU8, Ordering}, Arc};
 use bridge::{handle::BackendHandle, instance::InstanceID};
 use gpui::{prelude::*, *};
 use gpui_component::{
-    button::{Button, ButtonVariants}, input::{Input, InputEvent, InputState}, v_flex, Disableable, WindowExt
+    button::ButtonVariants, input::{InputEvent, InputState}, v_flex, Disableable, WindowExt
 };
+use crate::component::controls::{Button, Input};
 
 pub fn open_delete_instance(
     instance: InstanceID,

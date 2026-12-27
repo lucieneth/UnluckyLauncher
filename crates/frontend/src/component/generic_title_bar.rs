@@ -23,12 +23,14 @@ impl RenderOnce for TitleBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = window.use_keyed_state("title-bar-state", cx, |_, _| TitleBarState::default());
 
+        // The larger text of Deck mode fits as well
+        let height: AbsoluteLength = if crate::deck::is_active(cx) { px(crate::deck::TITLE_BAR_HEIGHT).into() } else { rems(3.5625).into() };
         let base = h_flex()
             .id("bar")
             .w_full()
-            .min_h(rems(3.5625))
-            .max_h(rems(3.5625))
-            .h(rems(3.5625))
+            .min_h(height)
+            .max_h(height)
+            .h(height)
             .p_4()
             .when(!self.borderless, |this| this.border_b_1().border_color(cx.theme().border))
             .text_xl();
@@ -46,6 +48,8 @@ impl RenderOnce for TitleBar {
         }
 
         let window_controls = window.window_controls();
+        // Deck mode is always full screen.
+        let resizable = !crate::deck::is_active(cx);
 
         base
             .child(window_area(WindowControlArea::Drag))
@@ -90,8 +94,8 @@ impl RenderOnce for TitleBar {
                     .children(self.right_content)
                     .when(!cfg!(target_os = "macos"), |this| {
                         this
-                            .when(window_controls.minimize, |this| this.child(WindowControl::Minimize))
-                            .when(window_controls.maximize, |this| this.child(if window.is_maximized() {
+                            .when(resizable && window_controls.minimize, |this| this.child(WindowControl::Minimize))
+                            .when(resizable && window_controls.maximize, |this| this.child(if window.is_maximized() {
                                 WindowControl::Restore
                             } else {
                                 WindowControl::Maximize
@@ -158,7 +162,7 @@ impl RenderOnce for WindowControl {
 
         #[cfg(not(windows))]
         return base
-            .on_click(move |_, window, _| {
+            .on_press(move |_, window, _| {
                 match self {
                     WindowControl::Minimize => window.minimize_window(),
                     WindowControl::Maximize | WindowControl::Restore => window.zoom_window(),

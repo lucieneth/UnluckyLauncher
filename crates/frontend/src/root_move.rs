@@ -4,9 +4,10 @@ use std::{path::Path, sync::Arc, time::Duration};
 
 use bridge::root_move::{RootMoveError, RootMoveProgress, RootMoveStage, RootMoveWarning};
 use gpui::{prelude::*, *};
-use gpui_component::{ActiveTheme, Root, button::{Button, ButtonVariants}, h_flex, scroll::ScrollableElement, v_flex};
+use gpui_component::{ActiveTheme, Root, button::ButtonVariants, h_flex, scroll::ScrollableElement, v_flex};
 use tokio::sync::oneshot::{self, error::TryRecvError};
 
+use crate::component::controls::Button;
 use crate::{Assets, component::{error_alert::ErrorAlert, pack_contents::hint, progress_bar::ProgressBar}, pages::syncing_page::format_size};
 
 type MoveResult = Result<Vec<RootMoveWarning>, RootMoveError>;

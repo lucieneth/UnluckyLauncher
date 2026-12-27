@@ -3,6 +3,7 @@ use std::sync::Arc;
 use gpui_component::{ActiveTheme, Icon, h_flex};
 use gpui::*;
 
+use crate::deck::pad::OnPress;
 use crate::{entity::DataEntities, icon::UnluckyIcon, ui::PageType};
 
 #[derive(IntoElement)]
@@ -35,7 +36,7 @@ impl RenderOnce for PagePath {
                     .on_mouse_down(MouseButton::Left, move |_, window, _| {
                         window.prevent_default();
                     })
-                    .on_click({
+                    .on_press({
                         let pages = self.breadcrumb.clone();
                         move |_, window, cx| {
                             let page = pages[i].clone();

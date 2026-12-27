@@ -2,8 +2,9 @@ use std::rc::Rc;
 
 use bridge::message::MessageToBackend;
 use gpui::{prelude::*, *};
+use crate::component::controls::Button;
 use crate::component::select::{Select, SelectEvent};
-use gpui_component::{ActiveTheme, button::Button, v_flex};
+use gpui_component::{ActiveTheme, v_flex};
 use schema::unlucky_update::UpdateCheckResult;
 
 use crate::{component::named_dropdown::{DropdownName, NamedDropdown, NamedDropdownItem, SearchableNamedDropdown}, interface_config::{InterfaceConfig, LiveGameOutputDisplay}, settings::{SettingGroup, SettingItem, SettingItemWidget, SettingPage}};

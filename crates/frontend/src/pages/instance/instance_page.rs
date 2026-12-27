@@ -5,10 +5,12 @@ use bridge::{
 };
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme, Icon, Sizable, Theme, WindowExt, button::{Button, ButtonVariants}, h_flex, v_flex
+    ActiveTheme, Icon, Sizable, Theme, WindowExt, button::ButtonVariants, h_flex, v_flex
 };
 use serde::{Deserialize, Serialize};
 
+use crate::deck::pad::OnPress;
+use crate::component::controls::Button;
 use crate::{
     component::{depth, motion::{SlidingHighlight, TabSwitch}, instance_list::render_instance_icon, section::lavender_button},
     entity::{DataEntities, instance::InstanceEntry}, game_output::GameOutputRoot, icon::UnluckyIcon, interface_config::InterfaceConfig, pages::{instance::{backups_subpage::InstanceBackupsSubpage, content_subpage::InstanceContentSubpage, logs_subpage::InstanceLogsSubpage, quickplay_subpage::InstanceQuickplaySubpage, settings_subpage::InstanceSettingsSubpage}, page::Page, quickplay::{render_launch_progress, render_running}}, root
@@ -247,7 +249,7 @@ impl InstancePage {
                 .bg(theme.foreground.opacity(0.1))
                 .when_some(count, |this, count| this.child(count.to_string()))
                 .when(count.is_none(), |this| this.child("\u{2013}"))))
-            .on_click(cx.listener(move |_, _, _, cx| {
+            .on_press_tab("instance", selected, cx.listener(move |_, _, _, cx| {
                 InterfaceConfig::get_mut(cx).instance_subpage = tab;
                 cx.notify();
             }))
