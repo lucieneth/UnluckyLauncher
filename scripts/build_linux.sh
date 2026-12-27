@@ -73,6 +73,13 @@ if [[ "$(cargo packager --version 2>/dev/null || true)" != *"$packager_version"*
     cargo install cargo-packager --version "$packager_version" --locked
 fi
 
+# The packager would save this file so that only its owner can run it, and
+# appimagetool refuses that. It leaves a file that is already there alone.
+apprun=${XDG_CACHE_HOME:-$HOME/.cache}/.cargo-packager/AppImage/AppRun-x86_64
+mkdir -p "${apprun%/*}"
+curl -fsSL --retry 3 -o "$apprun" https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64
+chmod 755 "$apprun"
+
 # The tools that make the AppImage are AppImages too, and build machines have no FUSE
 env -u CARGO_PACKAGER_SIGN_PRIVATE_KEY APPIMAGE_EXTRACT_AND_RUN=1 cargo packager --formats appimage --config '{
   "name": "unlucky-launcher",
