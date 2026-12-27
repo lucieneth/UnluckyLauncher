@@ -46,6 +46,8 @@ impl RenderOnce for TitleBar {
         }
 
         let window_controls = window.window_controls();
+        // Deck mode is always full screen.
+        let resizable = !crate::deck::is_active(cx);
 
         base
             .child(window_area(WindowControlArea::Drag))
@@ -90,8 +92,8 @@ impl RenderOnce for TitleBar {
                     .children(self.right_content)
                     .when(!cfg!(target_os = "macos"), |this| {
                         this
-                            .when(window_controls.minimize, |this| this.child(WindowControl::Minimize))
-                            .when(window_controls.maximize, |this| this.child(if window.is_maximized() {
+                            .when(resizable && window_controls.minimize, |this| this.child(WindowControl::Minimize))
+                            .when(resizable && window_controls.maximize, |this| this.child(if window.is_maximized() {
                                 WindowControl::Restore
                             } else {
                                 WindowControl::Maximize

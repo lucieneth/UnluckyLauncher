@@ -4832,6 +4832,30 @@ cs = "Při zavření hlavního okna Unlucky Launcheru zavřít i všechna ostatn
 tr = "Ana Unlucky Launcher penceresi kapatıldığında diğer tüm pencereleri kapat"
 ru = "Закрывать все остальные окна при закрытии главного окна Unlucky Launcher"
 hu = "Minden másik ablak bezárása a fő Unlucky Launcher ablak bezárásakor"
+[settings.appearance.deck]
+en = "Steam Deck"
+cs = "Steam Deck"
+[settings.appearance.deck.mode]
+en = "Deck mode"
+cs = "Režim Deck"
+[settings.appearance.deck.mode_desc]
+en = "A larger layout for a controller. Full screen starts and ends with the next start of the launcher."
+cs = "Větší rozložení pro ovladač. Celá obrazovka se zapne nebo vypne při příštím spuštění launcheru."
+[settings.appearance.deck.mode.auto]
+en = "In Gaming Mode"
+cs = "V herním režimu"
+[settings.appearance.deck.mode.on]
+en = "On"
+cs = "Zapnuto"
+[settings.appearance.deck.mode.off]
+en = "Off"
+cs = "Vypnuto"
+[settings.appearance.deck.oled_black]
+en = "OLED black"
+cs = "Černá pro OLED"
+[settings.appearance.deck.oled_black_desc]
+en = "Use pure black behind the pages in Deck mode"
+cs = "Použít v režimu Deck za stránkami čistě černou"
 [settings.appearance.sidebar]
 en = "Sidebar"
 cs = "Postranní panel"
@@ -5507,6 +5531,18 @@ cs = "Vypnout sněžení"
 [title_bar.snow_on]
 en = "Turn on snow"
 cs = "Zapnout sněžení"
+
+[deck.hint.select]
+en = "Select"
+cs = "Vybrat"
+
+[deck.hint.back]
+en = "Back"
+cs = "Zpět"
+
+[deck.hint.page]
+en = "Page"
+cs = "Stránka"
 
 [sidebar.collapse]
 en = "Minimize sidebar"

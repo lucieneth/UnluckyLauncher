@@ -383,6 +383,14 @@ thread_local! {
     static OPENED: RefCell<Vec<(WindowId, Weak<RefCell<State>>)>> = const { RefCell::new(Vec::new()) };
 }
 
+/// Whether a menu is open in this window.
+pub(crate) fn any_open(window: &Window) -> bool {
+    let id = window.window_handle().window_id();
+    OPENED.with_borrow(|opened| {
+        opened.iter().any(|(window, state)| *window == id && state.upgrade().is_some_and(|state| state.borrow().open.is_some()))
+    })
+}
+
 /// Closes the most recently opened menu of this window. Returns whether there was one.
 pub(crate) fn dismiss_top(window: &mut Window, cx: &mut App) -> bool {
     let id = window.window_handle().window_id();

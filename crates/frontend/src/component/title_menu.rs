@@ -37,6 +37,10 @@ impl TitleMenu {
         }
     }
 
+    pub fn is_showing_settings(&self) -> bool {
+        self.menu.is_showing(SETTINGS)
+    }
+
     pub fn open_storage(&self, window: &mut Window, cx: &mut App) {
         self.show_storage.set(true);
         self.open_settings(window, cx);

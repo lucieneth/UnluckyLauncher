@@ -133,6 +133,10 @@ impl QuickplayPage {
             .collect()
     }
 
+    pub fn has_instances(&self, cx: &App) -> bool {
+        !self.instances(cx).is_empty()
+    }
+
     /// The instance chosen in the hero selector, or the most recently played one.
     fn selected_instance(&self, instances: &[Entity<InstanceEntry>], cx: &App) -> Option<Entity<InstanceEntry>> {
         if let Some(name) = InterfaceConfig::get(cx).quickplay_instance.as_ref()

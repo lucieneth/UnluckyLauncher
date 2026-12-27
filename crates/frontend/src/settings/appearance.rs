@@ -2,9 +2,9 @@ use std::rc::Rc;
 
 use gpui::*;
 use crate::component::select::{Select, SelectEvent};
-use gpui_component::{ActiveTheme, ThemeRegistry, switch::Switch, button::Button, h_flex, slider::{Slider, SliderEvent, SliderState}};
+use gpui_component::{ActiveTheme, Disableable, ThemeRegistry, switch::Switch, button::Button, h_flex, slider::{Slider, SliderEvent, SliderState}};
 
-use crate::{FrontendDirectories, component::{named_dropdown::{DropdownName, NamedDropdownItem, SearchableNamedDropdown}, snow}, icon::UnluckyIcon, interface_config::InterfaceConfig, settings::{SettingGroup, SettingItem, SettingItemWidget, SettingPage}};
+use crate::{FrontendDirectories, deck::DeckMode, component::{named_dropdown::{DropdownName, NamedDropdown, NamedDropdownItem, SearchableNamedDropdown}, snow}, icon::UnluckyIcon, interface_config::InterfaceConfig, settings::{SettingGroup, SettingItem, SettingItemWidget, SettingPage}};
 
 pub(super) fn create_page(window: &mut Window, cx: &mut App) -> SettingPage {
     SettingPage {
@@ -131,6 +131,33 @@ pub(super) fn create_page(window: &mut Window, cx: &mut App) -> SettingPage {
                 searched_items: None
             },
             SettingGroup {
+                title: Some(t::settings::appearance::deck),
+                items: vec![
+                    SettingItem {
+                        title: t::settings::appearance::deck::mode,
+                        description: t::settings::appearance::deck::mode_desc,
+                        widget: create_deck_mode_dropdown(window, cx),
+                        ..Default::default()
+                    },
+                    SettingItem {
+                        title: t::settings::appearance::deck::oled_black,
+                        description: t::settings::appearance::deck::oled_black_desc,
+                        widget: SettingItemWidget::Any(Rc::new(|_, cx| {
+                            Switch::new("deck-oled-black")
+                                .checked(InterfaceConfig::get(cx).deck_oled_black)
+                                .disabled(!crate::deck::is_active(cx))
+                                .on_click(|enabled, _, cx| {
+                                    InterfaceConfig::get_mut(cx).deck_oled_black = *enabled;
+                                    InterfaceConfig::apply_theme(cx, true);
+                                })
+                                .into_any_element()
+                        })),
+                        ..Default::default()
+                    },
+                ].into(),
+                searched_items: None
+            },
+            SettingGroup {
                 title: Some(t::settings::appearance::sidebar),
                 items: vec![
                     SettingItem {
@@ -164,6 +191,28 @@ fn create_theme_dropdown(window: &mut Window, cx: &mut App) -> SettingItemWidget
             return
         };
         InterfaceConfig::get_mut(cx).set_active_theme(theme_name.clone());
+        InterfaceConfig::apply_theme(cx, true);
+    }).detach();
+
+    SettingItemWidget::Any(Rc::new(move |_, _| {
+        Select::new(&dropdown).menu_width(px(200.0)).into_any_element()
+    }))
+}
+
+fn create_deck_mode_dropdown(window: &mut Window, cx: &mut App) -> SettingItemWidget {
+    let options = vec![
+        NamedDropdownItem { name: DropdownName::translated(t::settings::appearance::deck::mode::auto), item: DeckMode::Auto },
+        NamedDropdownItem { name: DropdownName::translated(t::settings::appearance::deck::mode::on), item: DeckMode::On },
+        NamedDropdownItem { name: DropdownName::translated(t::settings::appearance::deck::mode::off), item: DeckMode::Off },
+    ];
+    let initial = InterfaceConfig::get(cx).deck_mode;
+    let dropdown = NamedDropdown::create_and_select(options, initial, window, cx);
+
+    cx.subscribe(&dropdown, |_, event: &SelectEvent<_>, cx| {
+        let SelectEvent::Confirm(Some(mode)) = event else {
+            return
+        };
+        InterfaceConfig::get_mut(cx).deck_mode = *mode;
         InterfaceConfig::apply_theme(cx, true);
     }).detach();
 
