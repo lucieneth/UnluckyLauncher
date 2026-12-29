@@ -17,7 +17,7 @@ use schema::{
     instance::{InstanceConfiguration, UpdateChannel},
     loader::Loader,
     modrinth::{ModrinthLoader, ModrinthProjectVersion, ModrinthProjectVersionsRequest, ModrinthVersionStatus},
-    unlucky_client::UNLUCKY_CLIENT_MOD_ID,
+    unlucky_client::UnluckyMod,
 };
 use strum::IntoEnumIterator;
 use tokio::sync::Semaphore;
@@ -28,7 +28,7 @@ use crate::{
     content_record::{ContentRecord, RecordedSource},
     fs::FolderChanges,
     instance::Instance,
-    metadata::{items::{CurseforgeGetModFilesMetadataItem, ModrinthProjectVersionsMetadataItem, UnluckyClientReleasesMetadataItem}, manager::MetaLoadError},
+    metadata::{items::{CurseforgeGetModFilesMetadataItem, ModrinthProjectVersionsMetadataItem, UnluckyModReleasesMetadataItem}, manager::MetaLoadError},
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -114,10 +114,12 @@ impl BackendState {
         }
 
         let result = match &record.source {
-            RecordedSource::Local if summary.content_summary.id.as_deref() == Some(UNLUCKY_CLIENT_MOD_ID) => {
-                self.unlucky_client_status(summary, target).await
+            RecordedSource::Local => {
+                let Some(unlucky_mod) = summary.content_summary.id.as_deref().and_then(UnluckyMod::from_mod_id) else {
+                    return PortStatus::UnknownSource;
+                };
+                self.unlucky_mod_status(summary, unlucky_mod, target).await
             },
-            RecordedSource::Local => return PortStatus::UnknownSource,
             RecordedSource::Modrinth { project_id } => {
                 self.meta.fetch(ModrinthProjectVersionsMetadataItem(ModrinthProjectVersionsRequest {
                     project_id: project_id.clone(),
@@ -138,18 +140,18 @@ impl BackendState {
         }
     }
 
-    async fn unlucky_client_status(&self, summary: &InstanceContentSummary, target: Target) -> Result<PortStatus, MetaLoadError> {
+    async fn unlucky_mod_status(&self, summary: &InstanceContentSummary, unlucky_mod: UnluckyMod, target: Target) -> Result<PortStatus, MetaLoadError> {
         if target.loader != Loader::Fabric {
             return Ok(PortStatus::OnlyOtherLoader);
         }
-        let releases = self.meta.fetch(UnluckyClientReleasesMetadataItem).await?;
+        let releases = self.meta.fetch(UnluckyModReleasesMetadataItem(unlucky_mod)).await?;
         let Some(asset) = releases.jar_for(&target.minecraft_version) else {
             return Ok(PortStatus::NoVersion);
         };
         if crate::content_record::enabled_filename(&summary.filename) == &*asset.name {
             return Ok(PortStatus::Fits);
         }
-        Ok(found(summary, &asset.name, &asset.name, ContentDownload::UnluckyClient, ContentSource::Manual, [].into()))
+        Ok(found(summary, &asset.name, &asset.name, ContentDownload::UnluckyMod(unlucky_mod), ContentSource::Manual, [].into()))
     }
 
     async fn curseforge_status(&self, summary: &InstanceContentSummary, project_id: u32, target: Target) -> Result<PortStatus, MetaLoadError> {

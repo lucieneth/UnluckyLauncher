@@ -10,8 +10,8 @@ use ustr::Ustr;
 pub enum ShareSource {
     Modrinth,
     Curseforge,
-    /// A release of the Unlucky Client
-    UnluckyClient,
+    /// A release of Unlucky Client or Unlucky Performance
+    UnluckyMod,
     /// Some other website, only found in packs that weren't made by this launcher
     Website(Arc<str>),
     /// The pack contains the file itself

@@ -16,7 +16,7 @@ use schema::{
     modification::ModrinthEnv,
     modrinth::ModrinthSideRequirement,
     mrpack::{UNLUCKY_PACK_FILE_NAME, UNLUCKY_PACK_FORMAT_VERSION, UnluckyPackCurseforgeFile, UnluckyPackGithub, UnluckyPackJson},
-    unlucky_client::UNLUCKY_CLIENT_MOD_ID,
+    unlucky_client::UnluckyMod,
 };
 use sha2::{Digest, Sha256};
 use ustr::Ustr;
@@ -25,7 +25,7 @@ use crate::{
     BackendState,
     export::{self, CurseforgeResolvedFile, ExportError, ExportFile, ExportInstanceData, ModrinthResolvedFile},
     instance::InstanceContentDirectories,
-    metadata::items::UnluckyClientReleasesMetadataItem,
+    metadata::items::UnluckyModReleasesMetadataItem,
     mod_metadata::ModMetadataManager,
     pack_filter,
 };
@@ -229,15 +229,15 @@ fn group_settings<'a>(files: impl Iterator<Item = (&'a SafePath, u64)>) -> Vec<S
 struct Resolved {
     modrinth: Vec<ModrinthResolvedFile>,
     curseforge: Vec<CurseforgeResolvedFile>,
-    unlucky_client: Vec<ModrinthResolvedFile>,
+    unlucky_mods: Vec<ModrinthResolvedFile>,
 }
 
 impl Resolved {
     fn sources(&self) -> HashMap<&str, ShareSource> {
         let modrinth = self.modrinth.iter().map(|file| (file.source.as_str(), ShareSource::Modrinth));
         let curseforge = self.curseforge.iter().map(|file| (file.rel_path.as_str(), ShareSource::Curseforge));
-        let unlucky_client = self.unlucky_client.iter().map(|file| (file.source.as_str(), ShareSource::UnluckyClient));
-        modrinth.chain(curseforge).chain(unlucky_client).collect()
+        let unlucky_mods = self.unlucky_mods.iter().map(|file| (file.source.as_str(), ShareSource::UnluckyMod));
+        modrinth.chain(curseforge).chain(unlucky_mods).collect()
     }
 }
 
@@ -255,8 +255,8 @@ async fn resolve(backend: &BackendState, files: Vec<ExportFile>, modal_action: &
     remaining.retain(|file| !known.contains(&file.rel));
     tracker.set_finished(ProgressTrackerFinishType::Normal);
 
-    resolved.unlucky_client = resolve_unlucky_client(backend, &remaining, modal_action).await?;
-    let known = resolved.unlucky_client.iter().map(|file| file.source.clone()).collect::<BTreeSet<_>>();
+    resolved.unlucky_mods = resolve_unlucky_mods(backend, &remaining, modal_action).await?;
+    let known = resolved.unlucky_mods.iter().map(|file| file.source.clone()).collect::<BTreeSet<_>>();
     remaining.retain(|file| !known.contains(&file.rel));
 
     let tracker = modal_action.push_tracker("Looking for the mods on CurseForge".into());
@@ -266,17 +266,17 @@ async fn resolve(backend: &BackendState, files: Vec<ExportFile>, modal_action: &
     Ok(resolved)
 }
 
-/// The Unlucky Client is only published on GitHub, where modpacks may also link to
-async fn resolve_unlucky_client(backend: &BackendState, files: &[ExportFile], modal_action: &ModalAction) -> Result<Vec<ModrinthResolvedFile>, ExportError> {
+/// Our own mods are only published on GitHub, where modpacks may also link to
+async fn resolve_unlucky_mods(backend: &BackendState, files: &[ExportFile], modal_action: &ModalAction) -> Result<Vec<ModrinthResolvedFile>, ExportError> {
     let mut resolved = Vec::new();
     for file in files {
         let summary = backend.mod_metadata_manager.get_path(&file.abs);
-        if summary.id.as_deref() != Some(UNLUCKY_CLIENT_MOD_ID) {
+        let Some(unlucky_mod) = summary.id.as_deref().and_then(UnluckyMod::from_mod_id) else {
             continue;
-        }
+        };
 
-        let releases = backend.meta.fetch(UnluckyClientReleasesMetadataItem).await
-            .map_err(|error| format!("Unable to load the releases of the Unlucky Client: {error}"))?;
+        let releases = backend.meta.fetch(UnluckyModReleasesMetadataItem(unlucky_mod)).await
+            .map_err(|error| format!("Unable to load the releases of {}: {error}", unlucky_mod.name()))?;
         let bytes = std::fs::read(&file.abs).map_err(|error| error.to_string())?;
         let sha256 = hex::encode(Sha256::digest(&bytes));
         let asset = releases.0.iter().filter(|release| !release.draft).flat_map(|release| &release.assets)
@@ -375,7 +375,7 @@ fn assemble(
     let mut extra_files = Vec::new();
     let options = ExportModrinthOptions { name: request.name.clone(), version: request.version.clone(), summary: request.summary.clone() };
     let mut downloads = resolved.modrinth;
-    downloads.extend(resolved.unlucky_client);
+    downloads.extend(resolved.unlucky_mods);
     extra_files.push(("modrinth.index.json".to_owned(), export::build_modrinth_index(configuration, loader_version, &options, &downloads)?));
 
     let pack = UnluckyPackJson {
@@ -496,7 +496,7 @@ pub fn read_pack(manager: &Arc<ModMetadataManager>, file: &Path, keeps_own: impl
             ModpackFileSource::DownloadUrl { url, size } => {
                 let source = match &*website(url) {
                     "cdn.modrinth.com" => ShareSource::Modrinth,
-                    "github.com" if url.contains("/lucieneth/UnluckyUtilityMod/") => ShareSource::UnluckyClient,
+                    "github.com" if UnluckyMod::ALL.iter().any(|unlucky_mod| unlucky_mod.is_download(url)) => ShareSource::UnluckyMod,
                     website => ShareSource::Website(website.into()),
                 };
                 (source, *size as u64)
@@ -646,7 +646,7 @@ lastServer:play.example.com
                 enabled: false,
                 is_mod: true,
             }],
-            unlucky_client: Vec::new(),
+            unlucky_mods: Vec::new(),
         };
         let request = ShareRequest {
             name: "Test Pack".into(),

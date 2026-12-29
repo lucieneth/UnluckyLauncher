@@ -255,7 +255,7 @@ impl ContentListDelegate {
                     .tooltip(t::instance::content::change_version::up_to_date())
                     .when(!is_manual, |this| this.on_click(open_change_version))
             },
-            ContentUpdateStatus::Modrinth | ContentUpdateStatus::Curseforge | ContentUpdateStatus::UnluckyClient => {
+            ContentUpdateStatus::Modrinth | ContentUpdateStatus::Curseforge | ContentUpdateStatus::UnluckyMod => {
                 let updating = self.updating.clone();
                 let backend_handle = self.backend_handle.clone();
                 status_button(Icon::new(UnluckyIcon::Download), t::instance::content::status::update())

@@ -23,7 +23,7 @@ use schema::{
         ModrinthVersionsFromHashesResponse
     },
     quilt::{QUILT_LOADER_MANIFEST_URL, QuiltLoaderManifest, QuiltProfile},
-    unlucky_client::{UNLUCKY_CLIENT_RELEASES_URL, UnluckyClientReleases},
+    unlucky_client::{UnluckyClientReleases, UnluckyMod},
     unlucky_plugins::UnluckyPlugin,
     version::MinecraftVersion,
     version_manifest::{MOJANG_VERSION_MANIFEST_URL, MinecraftVersionLink, MinecraftVersionManifest}
@@ -482,13 +482,13 @@ impl MetadataItem for ModrinthProjectVersionsMetadataItem {
 }
 
 #[derive(Debug)]
-pub struct UnluckyClientReleasesMetadataItem;
+pub struct UnluckyModReleasesMetadataItem(pub UnluckyMod);
 
-impl MetadataItem for UnluckyClientReleasesMetadataItem {
+impl MetadataItem for UnluckyModReleasesMetadataItem {
     type T = UnluckyClientReleases;
 
     fn request(&self, client: &reqwest::Client) -> RequestBuilder {
-        client.get(UNLUCKY_CLIENT_RELEASES_URL)
+        client.get(self.0.releases_url())
     }
 
     fn host(&self) -> &str {
@@ -500,7 +500,7 @@ impl MetadataItem for UnluckyClientReleasesMetadataItem {
     }
 
     fn state(&self, states: &mut MetadataManagerStates) -> MetaStateWrapper<Self::T> {
-        states.unlucky_client_releases.clone()
+        states.unlucky_mod_releases.entry(self.0).or_default().clone()
     }
 
     fn deserialize(bytes: &[u8]) -> Result<Self::T, MetaLoadError> {

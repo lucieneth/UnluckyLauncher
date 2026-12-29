@@ -9,7 +9,7 @@ pub fn describe_source(source: &ShareSource) -> SharedString {
     match source {
         ShareSource::Modrinth => "Modrinth".into(),
         ShareSource::Curseforge => "CurseForge".into(),
-        ShareSource::UnluckyClient => "GitHub".into(),
+        ShareSource::UnluckyMod => "GitHub".into(),
         ShareSource::Website(website) => SharedString::from(website),
         ShareSource::Bundled => t::share::source::bundled().into(),
         ShareSource::Unknown => t::share::source::unknown().into(),

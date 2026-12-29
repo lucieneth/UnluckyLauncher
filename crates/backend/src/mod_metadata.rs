@@ -9,7 +9,7 @@ use parking_lot::{RwLock, RwLockReadGuard};
 use rayon::iter::{IntoParallelRefIterator, ParallelExtend, ParallelIterator};
 use rc_zip_sync::EntryHandle;
 use rustc_hash::{FxHashMap, FxHashSet};
-use schema::{content::ContentSource, curseforge::{CachedCurseforgeFileInfo, CurseforgeFile, CurseforgeModpackManifestJson}, fabric_mod::{FabricModJson, Icon, Person}, forge_mod::{JarJarMetadata, McModInfo, ModsToml}, loader::Loader, modrinth::{ModrinthFile, ModrinthSideRequirement}, mrpack::{ModrinthIndexJson, UNLUCKY_PACK_FILE_NAME, UnluckyPackCurseforgeFile, UnluckyPackJson}, quilt::QuiltModJson, resourcepack::PackMcmeta, unique_bytes::UniqueBytes};
+use schema::{content::ContentSource, curseforge::{CachedCurseforgeFileInfo, CurseforgeFile, CurseforgeModpackManifestJson}, fabric_mod::{FabricModJson, Icon, Person}, forge_mod::{JarJarMetadata, McModInfo, ModsToml}, loader::Loader, modrinth::{ModrinthFile, ModrinthSideRequirement}, mrpack::{ModrinthIndexJson, UNLUCKY_PACK_FILE_NAME, UnluckyPackCurseforgeFile, UnluckyPackJson}, quilt::QuiltModJson, resourcepack::PackMcmeta, unique_bytes::UniqueBytes, unlucky_client::UnluckyMod};
 use serde::{Deserialize, Serialize};
 use serde_with::{serde_as, DeserializeAs};
 use sha1::{Digest, Sha1};
@@ -29,7 +29,8 @@ pub enum ContentUpdateAction {
         file: CurseforgeFile,
         project_id: u32,
     },
-    UnluckyClient {
+    UnluckyMod {
+        unlucky_mod: UnluckyMod,
         file_name: Arc<str>,
     },
     /// The check itself failed
@@ -45,7 +46,7 @@ impl ContentUpdateAction {
             ContentUpdateAction::ManualInstall => ContentUpdateStatus::ManualInstall,
             ContentUpdateAction::Modrinth { .. } => ContentUpdateStatus::Modrinth,
             ContentUpdateAction::Curseforge { .. } => ContentUpdateStatus::Curseforge,
-            ContentUpdateAction::UnluckyClient { .. } => ContentUpdateStatus::UnluckyClient,
+            ContentUpdateAction::UnluckyMod { .. } => ContentUpdateStatus::UnluckyMod,
             ContentUpdateAction::Unchecked => ContentUpdateStatus::Unknown,
         }
     }

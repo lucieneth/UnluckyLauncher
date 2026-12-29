@@ -5,7 +5,7 @@ use bridge::{
     install::{ContentDownload, ContentInstall, ContentInstallFile, ContentInstallPath, InstallTarget}, instance::{ContentFolder, ContentSummary, ContentType, InstanceID, InstanceStatus}, keep_alive::KeepAlive, message::{AccountCapesResult, AccountSkinResult, EmbeddedOrRaw, GameOutputMsg, LogFiles, MessageToBackend, MessageToFrontend, QuickPlayLaunch}, meta::MetadataResult, root_move::RootMoveError, modal_action::{ModalAction, ModalActionVisitUrl, ProgressTrackerFinishType}, serial::AtomicOptionSerial
 };
 use futures::TryFutureExt;
-use schema::{auxiliary::AuxiliaryContentMeta, content::{ContentInstallReason, ContentSource}, curseforge::CurseforgeGetModFilesRequest, instance::InstanceConfiguration, loader::Loader, minecraft_profile::{MinecraftProfileResponse, SkinVariant}, modrinth::ModrinthLoader, quickplay::QuickplayPreset, unlucky_client::{UNLUCKY_CLIENT_MOD_ID, UnluckyClientCheck}, version::{LaunchArgument, LaunchArgumentValue}};
+use schema::{auxiliary::AuxiliaryContentMeta, content::{ContentInstallReason, ContentSource}, curseforge::CurseforgeGetModFilesRequest, instance::InstanceConfiguration, loader::Loader, minecraft_profile::{MinecraftProfileResponse, SkinVariant}, modrinth::ModrinthLoader, quickplay::QuickplayPreset, unlucky_client::{UnluckyClientCheck, UnluckyMod}, version::{LaunchArgument, LaunchArgumentValue}};
 use serde::{Deserialize, Serialize};
 use strum::IntoEnumIterator;
 use tokio::{io::AsyncBufReadExt, sync::{Semaphore, TryAcquireError}};
@@ -13,7 +13,7 @@ use ustr::Ustr;
 use uuid::Uuid;
 
 use crate::{
-    BackendState, CachedMinecraftProfile, LoginError, account::BackendAccount, arcfactory::ArcStrFactory, export::ExportError, fs::FolderChanges, github::{GithubError, Published}, instance::Instance, launch::{ArgumentExpansionKey, LaunchError}, log_reader, metadata::{items::{AssetsIndexMetadataItem, CurseforgeChangelogMetadataItem, CurseforgeGetModFilesMetadataItem, CurseforgeSearchMetadataItem, FabricLoaderManifestMetadataItem, ForgeInstallerMavenMetadataItem, MinecraftVersionManifestMetadataItem, MinecraftVersionMetadataItem, ModrinthChangelogMetadataItem, ModrinthProjectMetadataItem, ModrinthProjectVersionsMetadataItem, ModrinthSearchMetadataItem, ModrinthV3VersionUpdateMetadataItem, ModrinthVersionUpdateMetadataItem, MojangJavaRuntimeComponentMetadataItem, MojangJavaRuntimesMetadataItem, NeoforgeInstallerMavenMetadataItem, QuiltLoaderManifestMetadataItem, UnluckyClientReleasesMetadataItem, VersionUpdateParameters, VersionV3LoaderFields, VersionV3UpdateParameters}, manager::MetaLoadError}, mod_metadata::{ContentUpdateAction, ContentUpdateKey}, skin_manager::SkinManager
+    BackendState, CachedMinecraftProfile, LoginError, account::BackendAccount, arcfactory::ArcStrFactory, export::ExportError, fs::FolderChanges, github::{GithubError, Published}, instance::Instance, launch::{ArgumentExpansionKey, LaunchError}, log_reader, metadata::{items::{AssetsIndexMetadataItem, CurseforgeChangelogMetadataItem, CurseforgeGetModFilesMetadataItem, CurseforgeSearchMetadataItem, FabricLoaderManifestMetadataItem, ForgeInstallerMavenMetadataItem, MinecraftVersionManifestMetadataItem, MinecraftVersionMetadataItem, ModrinthChangelogMetadataItem, ModrinthProjectMetadataItem, ModrinthProjectVersionsMetadataItem, ModrinthSearchMetadataItem, ModrinthV3VersionUpdateMetadataItem, ModrinthVersionUpdateMetadataItem, MojangJavaRuntimeComponentMetadataItem, MojangJavaRuntimesMetadataItem, NeoforgeInstallerMavenMetadataItem, QuiltLoaderManifestMetadataItem, UnluckyModReleasesMetadataItem, VersionUpdateParameters, VersionV3LoaderFields, VersionV3UpdateParameters}, manager::MetaLoadError}, mod_metadata::{ContentUpdateAction, ContentUpdateKey}, skin_manager::SkinManager
 };
 
 impl BackendState {
@@ -764,33 +764,34 @@ impl BackendState {
                         let tracker = &tracker;
                         futures.push(async move {
                             match source {
-                                ContentSource::Manual if loader == Loader::Fabric
-                                    && summary.content_summary.id.as_deref() == Some(UNLUCKY_CLIENT_MOD_ID) =>
-                                {
-                                    let releases = meta.fetch(UnluckyClientReleasesMetadataItem).await;
+                                ContentSource::Manual => {
+                                    let unlucky_mod = summary.content_summary.id.as_deref().and_then(UnluckyMod::from_mod_id);
+                                    let Some(unlucky_mod) = unlucky_mod.filter(|_| loader == Loader::Fabric) else {
+                                        tracker.add_count(1);
+                                        return Ok(ContentUpdateAction::ManualInstall);
+                                    };
+
+                                    let releases = meta.fetch(UnluckyModReleasesMetadataItem(unlucky_mod)).await;
                                     tracker.add_count(1);
 
                                     // GitHub limits requests, and that shouldn't stop the other mods from being checked
                                     let releases = match releases {
                                         Ok(releases) => releases,
                                         Err(error) => {
-                                            self.send.send_error(format!("Unable to check Unlucky Client for updates: {error}"));
+                                            self.send.send_error(format!("Unable to check {} for updates: {error}", unlucky_mod.name()));
                                             return Ok(ContentUpdateAction::Unchecked);
                                         },
                                     };
 
                                     Ok(match releases.check(&summary.content_summary.version_str, &version) {
                                         UnluckyClientCheck::UpToDate => ContentUpdateAction::AlreadyUpToDate,
-                                        UnluckyClientCheck::Update(asset) => ContentUpdateAction::UnluckyClient {
+                                        UnluckyClientCheck::Update(asset) => ContentUpdateAction::UnluckyMod {
+                                            unlucky_mod,
                                             file_name: asset.name.clone(),
                                         },
                                         UnluckyClientCheck::UnknownVersion => ContentUpdateAction::ManualInstall,
                                         UnluckyClientCheck::NotFound => ContentUpdateAction::ErrorNotFound,
                                     })
-                                },
-                                ContentSource::Manual => {
-                                    tracker.add_count(1);
-                                    Ok(ContentUpdateAction::ManualInstall)
                                 },
                                 ContentSource::ModrinthUnknown | ContentSource::ModrinthProject { .. } => {
                                     let permit = semaphore.acquire().await.unwrap();
@@ -1024,7 +1025,7 @@ impl BackendState {
                                 self.send.send_error("Can't update mod in instance, missing update action");
                                 continue;
                             },
-                            ContentUpdateAction::UnluckyClient { file_name } => {
+                            ContentUpdateAction::UnluckyMod { unlucky_mod, file_name } => {
                                 let Some(mut new_path) = mod_summary.relative_path.with_file_name(&file_name) else {
                                     continue;
                                 };
@@ -1042,7 +1043,7 @@ impl BackendState {
                                             folder: Some(mod_summary.content_folder),
                                             path: Some(new_path),
                                         },
-                                        download: ContentDownload::UnluckyClient,
+                                        download: ContentDownload::UnluckyMod(unlucky_mod),
                                         content_source: ContentSource::Manual,
                                         reason: ContentInstallReason::Update,
                                     }].into(),

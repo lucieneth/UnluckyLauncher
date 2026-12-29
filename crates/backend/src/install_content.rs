@@ -6,14 +6,14 @@ use bridge::{
 use enum_map::EnumMap;
 use parking_lot::Mutex;
 use reqwest::StatusCode;
-use rustc_hash::{FxHashSet};
-use schema::{content::{ContentInstallReason, ContentSource}, curseforge::{CURSEFORGE_API_KEY, CURSEFORGE_RELATION_TYPE_REQUIRED_DEPENDENCY, CachedCurseforgeFileInfo, CurseforgeGetFilesRequest, CurseforgeGetModFilesRequest, CurseforgeModLoaderType}, loader::Loader, modrinth::{ModrinthDependencyType, ModrinthLoader, ModrinthProjectVersionsRequest}, unlucky_client::{UNLUCKY_CLIENT_MOD_ID, UnluckyClientAsset}};
+use rustc_hash::{FxHashMap, FxHashSet};
+use schema::{content::{ContentInstallReason, ContentSource}, curseforge::{CURSEFORGE_API_KEY, CURSEFORGE_RELATION_TYPE_REQUIRED_DEPENDENCY, CachedCurseforgeFileInfo, CurseforgeGetFilesRequest, CurseforgeGetModFilesRequest, CurseforgeModLoaderType}, loader::Loader, modrinth::{ModrinthDependencyType, ModrinthLoader, ModrinthProjectVersionsRequest}, unlucky_client::{UnluckyClientAsset, UnluckyMod}};
 use serde::Serialize;
 use sha1::{Digest, Sha1};
 use strum::IntoEnumIterator;
 use ustr::Ustr;
 
-use crate::{BackendState, content_record::InstalledFile, fs::FolderChanges, instance::{Instance, InstanceContentDirectories}, metadata::{items::{CurseforgeGetFilesMetadataItem, CurseforgeGetModFilesMetadataItem, CurseforgeProjectItem, ModrinthProjectVersionsMetadataItem, ModrinthVersionMetadataItem, UnluckyClientReleasesMetadataItem}, manager::MetaLoadError}};
+use crate::{BackendState, content_record::InstalledFile, fs::FolderChanges, instance::{Instance, InstanceContentDirectories}, metadata::{items::{CurseforgeGetFilesMetadataItem, CurseforgeGetModFilesMetadataItem, CurseforgeProjectItem, ModrinthProjectVersionsMetadataItem, ModrinthVersionMetadataItem, UnluckyModReleasesMetadataItem}, manager::MetaLoadError}};
 
 const FABRIC_API_PROJECT_ID: &str = "P7dR8mSH";
 
@@ -53,10 +53,12 @@ pub enum ContentInstallError {
     ContentAlreadyInstalled,
     #[error("The mod author has blocked downloads from third-party launchers")]
     NoThirdPartyDownloads,
-    #[error("There is no Unlucky Client release for Minecraft {0}")]
-    NoUnluckyClientForVersion(Ustr),
-    #[error("Unlucky Client only works with Fabric, but this instance uses {0}")]
-    UnluckyClientNeedsFabric(&'static str),
+    #[error("There is no {0} release for Minecraft {1}")]
+    NoUnluckyModForVersion(&'static str, Ustr),
+    #[error("{0} only works with Fabric, but this instance uses {1}")]
+    UnluckyModNeedsFabric(&'static str, &'static str),
+    #[error("Unlucky Performance wasn't added, because this instance has Unlucky Client, which already includes it")]
+    UnluckyClientIncludesPerformance,
 }
 
 pub(crate) struct InstallFromContentLibrary {
@@ -105,7 +107,9 @@ pub(crate) struct InstalledContentIds {
     modrinth_projects: FxHashSet<Arc<str>>,
     curseforge_projects: FxHashSet<u32>,
     summary_ids: FxHashSet<Arc<str>>,
-    unlucky_client: Option<InstancePath>,
+    unlucky_mods: FxHashMap<UnluckyMod, InstancePath>,
+    /// Also when it is disabled or comes with a modpack
+    has_unlucky_client: bool,
 }
 
 impl BackendState {
@@ -117,7 +121,7 @@ impl BackendState {
                         return true;
                     }
                 }
-                ContentDownload::UnluckyClient => return true,
+                ContentDownload::UnluckyMod(_) => return true,
                 _ => {}
             }
             false
@@ -144,11 +148,17 @@ impl BackendState {
                                 _ => {}
                             }
                             if let Some(id) = &summary.content_summary.id {
-                                if &**id == UNLUCKY_CLIENT_MOD_ID {
-                                    installed_content_ids.unlucky_client = Some(summary.instance_path());
+                                if let Some(unlucky_mod) = UnluckyMod::from_mod_id(id) {
+                                    installed_content_ids.unlucky_mods.insert(unlucky_mod, summary.instance_path());
+                                    installed_content_ids.has_unlucky_client |= unlucky_mod == UnluckyMod::Client;
                                 }
                                 installed_content_ids.summary_ids.insert(id.clone());
                             }
+                            installed_content_ids.has_unlucky_client |= summary.content_summary.extra.modpack_files()
+                                .into_iter()
+                                .flat_map(|files| files.iter())
+                                .filter_map(|file| file.summary.as_ref()?.id.as_deref())
+                                .any(|id| id == UnluckyMod::Client.mod_id());
                         }
                     }
                 }
@@ -832,26 +842,32 @@ impl BackendState {
                     dependencies: Default::default(),
                 }
             },
-            ContentDownload::UnluckyClient => {
+            ContentDownload::UnluckyMod(unlucky_mod) => {
+                // Updating one that is already there next to the client is fine
+                if unlucky_mod == UnluckyMod::Performance && content_file.replace_old.is_none()
+                    && installed_content_ids.is_some_and(|ids| ids.lock().has_unlucky_client)
+                {
+                    return Err(ContentInstallError::UnluckyClientIncludesPerformance);
+                }
                 if content.loader != Loader::Fabric {
-                    return Err(ContentInstallError::UnluckyClientNeedsFabric(content.loader.pretty_name()));
+                    return Err(ContentInstallError::UnluckyModNeedsFabric(unlucky_mod.name(), content.loader.pretty_name()));
                 }
 
-                let releases = self.meta.fetch(UnluckyClientReleasesMetadataItem).await?;
+                let releases = self.meta.fetch(UnluckyModReleasesMetadataItem(unlucky_mod)).await?;
                 let Some(asset) = releases.jar_for(&content.minecraft_version) else {
-                    return Err(ContentInstallError::NoUnluckyClientForVersion(content.minecraft_version));
+                    return Err(ContentInstallError::NoUnluckyModForVersion(unlucky_mod.name(), content.minecraft_version));
                 };
                 let Some(safe_filename) = SafePath::new(&asset.name) else {
                     return Err(ContentInstallError::InvalidFilename(asset.name.clone()));
                 };
 
-                let (path, mod_summary) = self.download_unlucky_client(modal_action, asset).await?;
+                let (path, mod_summary) = self.download_unlucky_mod(modal_action, asset).await?;
 
                 let install_path = resolve_install_path(content_file.path.clone(), &mod_summary, move || {
                     Ok(safe_filename)
                 })?;
                 let replace = content_file.replace_old.clone().or_else(|| {
-                    installed_content_ids.and_then(|ids| ids.lock().unlucky_client.clone())
+                    installed_content_ids.and_then(|ids| ids.lock().unlucky_mods.get(&unlucky_mod).cloned())
                 });
 
                 InstallFromContentLibrary {
@@ -927,7 +943,7 @@ impl BackendState {
     }
 
     /// GitHub only publishes a sha256, so the file is checked in memory before its sha1 names it in the library.
-    async fn download_unlucky_client(
+    async fn download_unlucky_mod(
         &self,
         modal_action: &ModalAction,
         asset: &UnluckyClientAsset,

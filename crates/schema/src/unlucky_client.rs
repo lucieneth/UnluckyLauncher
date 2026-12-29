@@ -1,11 +1,54 @@
-//! GitHub releases of the Unlucky Client mod.
+//! GitHub releases of our Fabric mods for players, Unlucky Client and Unlucky Performance.
 
 use std::sync::Arc;
 
 use serde::Deserialize;
 
-pub const UNLUCKY_CLIENT_RELEASES_URL: &str = "https://api.github.com/repos/lucieneth/UnluckyUtilityMod/releases?per_page=100";
-pub const UNLUCKY_CLIENT_MOD_ID: &str = "unlucky";
+/// Their releases are named the same way, and both need Fabric API.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum UnluckyMod {
+    Client,
+    /// The performance modules of the client on their own. Does nothing next to the client.
+    Performance,
+}
+
+impl UnluckyMod {
+    pub const ALL: [Self; 2] = [Self::Client, Self::Performance];
+
+    pub fn from_mod_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|unlucky_mod| unlucky_mod.mod_id() == id)
+    }
+
+    pub fn mod_id(self) -> &'static str {
+        match self {
+            Self::Client => "unlucky",
+            Self::Performance => "unlucky-performance",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Client => "Unlucky Client",
+            Self::Performance => "Unlucky Performance",
+        }
+    }
+
+    fn repository(self) -> &'static str {
+        match self {
+            Self::Client => "UnluckyUtilityMod",
+            Self::Performance => "UnluckyPerformance",
+        }
+    }
+
+    pub fn releases_url(self) -> String {
+        format!("https://api.github.com/repos/lucieneth/{}/releases?per_page=100", self.repository())
+    }
+
+    /// Whether a github.com link leads to a file of this mod
+    pub fn is_download(self, url: &str) -> bool {
+        url.contains(&format!("/lucieneth/{}/", self.repository()))
+    }
+}
 
 /// Newest release first, as GitHub returns them.
 #[derive(Deserialize, Debug, Clone)]
@@ -17,7 +60,7 @@ pub struct UnluckyClientRelease {
     /// "v<version>"
     #[serde(default)]
     pub tag_name: Arc<str>,
-    /// "Unlucky Client <version> - <minecraft version>"
+    /// "<mod name> <version> - <minecraft version>"
     pub name: Option<Arc<str>>,
     #[serde(default)]
     pub draft: bool,
@@ -139,6 +182,17 @@ mod tests {
         assert_eq!(name("26.4.1"), Some("unlucky-2.8.jar"));
         assert_eq!(name("26.3.2"), Some("unlucky-2.6.jar"));
         assert_eq!(releases.jar_for("26.4").unwrap().sha256(), Some("abcd"));
+    }
+
+    #[test]
+    fn tells_the_mods_apart() {
+        assert_eq!(UnluckyMod::from_mod_id("unlucky"), Some(UnluckyMod::Client));
+        assert_eq!(UnluckyMod::from_mod_id("unlucky-performance"), Some(UnluckyMod::Performance));
+        assert_eq!(UnluckyMod::from_mod_id("unlucky-performance-test"), None);
+
+        let url = "https://github.com/lucieneth/UnluckyPerformance/releases/download/v1.0.1/unlucky-performance-1.0.1.jar";
+        assert!(UnluckyMod::Performance.is_download(url));
+        assert!(!UnluckyMod::Client.is_download(url));
     }
 
     #[test]

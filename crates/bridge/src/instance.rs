@@ -407,13 +407,13 @@ pub enum ContentUpdateStatus {
     AlreadyUpToDate,
     Modrinth,
     Curseforge,
-    UnluckyClient,
+    UnluckyMod,
 }
 
 impl ContentUpdateStatus {
     pub fn can_update(&self) -> bool {
         match self {
-            ContentUpdateStatus::Modrinth | ContentUpdateStatus::Curseforge | ContentUpdateStatus::UnluckyClient => true,
+            ContentUpdateStatus::Modrinth | ContentUpdateStatus::Curseforge | ContentUpdateStatus::UnluckyMod => true,
             ContentUpdateStatus::Unknown | ContentUpdateStatus::ManualInstall | ContentUpdateStatus::ErrorNotFound | ContentUpdateStatus::ErrorInvalidHash | ContentUpdateStatus::AlreadyUpToDate => false,
         }
     }

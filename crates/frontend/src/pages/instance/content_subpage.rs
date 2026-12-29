@@ -12,7 +12,7 @@ use gpui_component::{
 };
 use parking_lot::Mutex;
 use rustc_hash::FxHashSet;
-use schema::{content::{ContentInstallReason, ContentSource}, loader::Loader};
+use schema::{content::{ContentInstallReason, ContentSource}, loader::Loader, unlucky_client::UnluckyMod};
 use ustr::Ustr;
 
 use crate::icon::UnluckyIcon;
@@ -272,7 +272,7 @@ impl UpdateSummary {
         for content in content {
             match content.update.status_if_matches(loader, version.as_str()) {
                 ContentUpdateStatus::Unknown => summary.unchecked += 1,
-                ContentUpdateStatus::Modrinth | ContentUpdateStatus::Curseforge | ContentUpdateStatus::UnluckyClient => summary.updates += 1,
+                ContentUpdateStatus::Modrinth | ContentUpdateStatus::Curseforge | ContentUpdateStatus::UnluckyMod => summary.updates += 1,
                 ContentUpdateStatus::AlreadyUpToDate => summary.up_to_date += 1,
                 ContentUpdateStatus::ErrorNotFound | ContentUpdateStatus::ErrorInvalidHash => summary.problems += 1,
                 ContentUpdateStatus::ManualInstall => {},
@@ -376,6 +376,8 @@ impl Render for InstanceContentSubpage {
                         if is_mods {
                             rows.push(MenuRow::new(t::instance::content::install::unlucky_client(),
                                 window.listener_for(&self_entity, InstanceContentSubpage::add_unlucky_client)));
+                            rows.push(MenuRow::new(t::instance::content::install::unlucky_performance(),
+                                window.listener_for(&self_entity, InstanceContentSubpage::add_unlucky_performance)));
                         }
                         menu_rows(menu, rows, cx)
                     })));
@@ -502,6 +504,15 @@ impl InstanceContentSubpage {
     }
 
     fn add_unlucky_client(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<'_, InstanceContentSubpage>) {
+        self.add_unlucky_mod(UnluckyMod::Client, window, cx);
+    }
+
+    /// The backend refuses if the instance has Unlucky Client, and says why
+    fn add_unlucky_performance(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<'_, InstanceContentSubpage>) {
+        self.add_unlucky_mod(UnluckyMod::Performance, window, cx);
+    }
+
+    fn add_unlucky_mod(&self, unlucky_mod: UnluckyMod, window: &mut Window, cx: &mut Context<Self>) {
         let content_install = ContentInstall {
             target: InstallTarget::Instance(self.instance),
             // Installing into a vanilla instance switches it to this loader
@@ -510,7 +521,7 @@ impl InstanceContentSubpage {
             files: [ContentInstallFile {
                 replace_old: None,
                 path: ContentInstallPath::InContentFolder { folder: Some(ContentFolder::Mods), path: None },
-                download: ContentDownload::UnluckyClient,
+                download: ContentDownload::UnluckyMod(unlucky_mod),
                 content_source: ContentSource::Manual,
                 reason: ContentInstallReason::Standalone,
             }].into(),

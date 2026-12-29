@@ -88,7 +88,7 @@ pub struct MetadataManagerStates {
     pub(super) modrinth_project_versions: HashMap<ModrinthProjectVersionsRequest, MetaStateWrapper<ModrinthProjectVersionsResult>>,
     pub(super) modrinth_project: HashMap<ModrinthProjectRequest, MetaStateWrapper<ModrinthProjectResult>>,
     pub(super) modrinth_projects: HashMap<ModrinthProjectsRequest, MetaStateWrapper<ModrinthProjectsResponse>>,
-    pub(super) unlucky_client_releases: MetaStateWrapper<schema::unlucky_client::UnluckyClientReleases>,
+    pub(super) unlucky_mod_releases: HashMap<schema::unlucky_client::UnluckyMod, MetaStateWrapper<schema::unlucky_client::UnluckyClientReleases>>,
     pub(super) unlucky_plugin_releases: HashMap<schema::unlucky_plugins::UnluckyPlugin, MetaStateWrapper<schema::unlucky_client::UnluckyClientReleases>>,
     pub(super) modrinth_versions: HashMap<Arc<str>, MetaStateWrapper<ModrinthProjectVersion>>,
     pub(super) modrinth_changelogs: HashMap<ModrinthChangelogRequest, MetaStateWrapper<ModrinthChangelogResult>>,

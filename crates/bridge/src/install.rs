@@ -1,6 +1,6 @@
 use std::{path::PathBuf, sync::Arc};
 
-use schema::{content::{ContentInstallReason, ContentSource}, loader::Loader};
+use schema::{content::{ContentInstallReason, ContentSource}, loader::Loader, unlucky_client::UnluckyMod};
 use ustr::Ustr;
 
 use crate::{instance::{ContentFolder, InstanceID, InstancePath}, safe_path::SafePath};
@@ -80,6 +80,7 @@ pub enum ContentDownload {
     File {
         path: PathBuf,
     },
-    /// Newest Unlucky Client for the Minecraft version, replacing the one already installed
-    UnluckyClient,
+    /// Newest release of the mod for the Minecraft version, replacing the one already installed.
+    /// Unlucky Performance isn't added to an instance that has Unlucky Client.
+    UnluckyMod(UnluckyMod),
 }
