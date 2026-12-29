@@ -121,6 +121,7 @@ impl Render for ImportPage {
             }));
         let cards = OtherLauncher::iter().map(|launcher| {
             let icon = match launcher {
+                OtherLauncher::Pandora => UnluckyIcon::PackageOpen,
                 OtherLauncher::Prism => UnluckyIcon::Box,
                 OtherLauncher::CurseForge => UnluckyIcon::Anvil,
                 OtherLauncher::Modrinth => UnluckyIcon::Compass,

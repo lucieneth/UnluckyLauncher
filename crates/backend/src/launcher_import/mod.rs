@@ -11,12 +11,14 @@ mod multimc;
 mod modrinth;
 mod atlauncher;
 mod curseforge;
+mod pandora;
 
 pub fn get_import_from_other_launcher_job(other_launcher: OtherLauncher, path: Arc<Path>) -> Option<ImportFromOtherLauncherJob> {
     if !path.is_dir() {
         return None;
     }
     match other_launcher {
+        OtherLauncher::Pandora => pandora::get_import_job(path),
         OtherLauncher::Prism | OtherLauncher::MultiMC => {
             if !path.join("prismlauncher.cfg").is_file() && !path.join("multimc.cfg").is_file() && !path.join("fjordlauncher.cfg").is_file() {
                 return None;
@@ -101,6 +103,7 @@ pub fn try_load_from_other_launcher_formats(folder: &Path) -> Option<InstanceCon
 
 pub async fn import_from_other_launcher(backend: &BackendState, launcher: OtherLauncher, import_job: ImportFromOtherLauncherJob, modal_action: ModalAction) {
     match launcher {
+        OtherLauncher::Pandora => pandora::import_from_pandora(backend, import_job, modal_action),
         OtherLauncher::Prism | OtherLauncher::MultiMC => {
             import_from_multimc(backend, import_job, modal_action).await;
         },

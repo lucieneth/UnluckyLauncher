@@ -38,7 +38,7 @@ fn hash_file(path: &Path, buf: &mut [u8], check_cancel: &dyn Fn() -> Result<()>)
     Ok(hasher.finalize().into())
 }
 
-fn copy_file(from: &Path, to: &Path, buf: &mut [u8], check_cancel: &dyn Fn() -> Result<()>) -> Result<u64> {
+pub(crate) fn copy_file(from: &Path, to: &Path, buf: &mut [u8], check_cancel: &dyn Fn() -> Result<()>) -> Result<u64> {
     let mut src = fs::File::open(from)?;
     let mut dst = fs::File::create(to)?;
     let mut total = 0_u64;

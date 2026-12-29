@@ -10,6 +10,7 @@ pub struct ImportFromOtherLauncherJob {
 
 #[derive(Debug, Clone, Copy, enum_map::Enum, EnumIter)]
 pub enum OtherLauncher {
+    Pandora,
     Prism,
     CurseForge,
     Modrinth,
@@ -20,6 +21,7 @@ pub enum OtherLauncher {
 impl OtherLauncher {
     pub fn name(self) -> &'static str {
         match self {
+            OtherLauncher::Pandora => "Pandora",
             OtherLauncher::Prism => "Prism",
             OtherLauncher::CurseForge => "CurseForge",
             OtherLauncher::Modrinth => "Modrinth",
@@ -32,6 +34,7 @@ impl OtherLauncher {
         let data_dir = directories.data_dir();
         let document_dir = directories.home_dir().join("Documents");
         match self {
+            OtherLauncher::Pandora => data_dir.join("PandoraLauncher").into(),
             OtherLauncher::Prism => data_dir.join("PrismLauncher").into(),
             OtherLauncher::CurseForge => document_dir.join("curseforge").join("minecraft").into(),
             OtherLauncher::Modrinth => data_dir.join("ModrinthApp").into(),

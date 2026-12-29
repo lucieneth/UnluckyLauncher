@@ -261,6 +261,14 @@ impl ModMetadataManager {
         self.content_sources.write().set(&hash, source);
     }
 
+    /// Learn where files came from using the `contentmeta` folder of another launcher, what is already known is kept
+    pub fn add_missing_content_sources(&self, other_content_meta_dir: &Path) {
+        let Ok(other) = ContentSources::load_all(&other_content_meta_dir.join("sources")) else {
+            return;
+        };
+        self.content_sources.write().add_missing(other);
+    }
+
     pub fn set_cached_curseforge_info(&self, file_id: u32, info: CachedCurseforgeFileInfo) {
         self.cached_curseforge_info.write().insert(file_id, info);
         self.curseforge_info_dirty.store(true, Ordering::Release);
@@ -1211,6 +1219,19 @@ impl ContentSources {
         }
     }
 
+    fn add_missing(&mut self, other: ContentSources) {
+        for (first_byte, values) in other.by_first_byte.into_iter().enumerate() {
+            for (rest, source) in values {
+                let mut hash = [first_byte as u8; 20];
+                hash[1..].copy_from_slice(&rest);
+                let too_long = matches!(&source, ContentSource::ModrinthProject { project_id } if project_id.len() > 127);
+                if !too_long && self.get(&hash) == ContentSource::Manual {
+                    self.set(&hash, source);
+                }
+            }
+        }
+    }
+
     pub fn write_all_to_file(&self, dir: &Path) {
         _ = std::fs::create_dir_all(dir);
 
@@ -1429,4 +1450,31 @@ impl<'de> DeserializeAs<'de, [u8; 20]> for DeserializeAsHex {
 pub enum LegacyContentSource {
     Manual,
     Modrinth,
+}
+
+#[cfg(test)]
+mod content_sources_tests {
+    use super::*;
+
+    #[test]
+    fn missing_sources_are_added_and_known_ones_kept() {
+        let modrinth = |id: &str| ContentSource::ModrinthProject { project_id: id.into() };
+        let dir = crate::fs::test_dir();
+
+        let mut other = ContentSources::default();
+        other.set(&[1; 20], modrinth("other"));
+        other.set(&[2; 20], modrinth("new"));
+        other.set(&[255; 20], ContentSource::CurseforgeProject { project_id: 7 });
+        other.write_all_to_file(&dir.join("other"));
+
+        let mut ours = ContentSources::default();
+        ours.set(&[1; 20], modrinth("ours"));
+        ours.add_missing(ContentSources::load_all(&dir.join("other")).unwrap());
+        ours.write_dirty_to_folder(&dir);
+
+        let ours = ContentSources::load_all(&dir).unwrap();
+        assert_eq!(ours.get(&[1; 20]), modrinth("ours"));
+        assert_eq!(ours.get(&[2; 20]), modrinth("new"));
+        assert_eq!(ours.get(&[255; 20]), ContentSource::CurseforgeProject { project_id: 7 });
+    }
 }
