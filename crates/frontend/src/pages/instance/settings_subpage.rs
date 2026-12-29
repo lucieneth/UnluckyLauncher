@@ -1,7 +1,7 @@
 use std::{cell::Cell, path::Path, rc::Rc, sync::Arc};
 
 use bridge::{
-    handle::BackendHandle, instance::InstanceID, message::{EmbeddedOrRaw, MessageToBackend, WorldBackupReason}, meta::MetadataRequest
+    handle::BackendHandle, instance::InstanceID, message::{EmbeddedOrRaw, MessageToBackend, WorldBackupReason}, meta::MetadataRequest, modal_action::ModalAction
 };
 use gpui::{prelude::*, *};
 use crate::deck::pad::OnPress;
@@ -10,7 +10,7 @@ use crate::component::select::{SearchableVec, Select, SelectEvent, SelectState};
 use gpui_component::{
     ActiveTheme as _, Disableable, Icon, IndexPath, StyledExt, Theme, button::ButtonVariants, h_flex, input::{InputEvent, InputState, NumberInputEvent, TextareaState}, notification::NotificationType, scroll::ScrollableElement, skeleton::Skeleton, tooltip::Tooltip, v_flex
 };
-use schema::{fabric_loader_manifest::FabricLoaderManifest, forge::{ForgeMavenManifest, NeoforgeMavenManifest}, instance::{AUTO_LIBRARY_PATH_GLFW, AUTO_LIBRARY_PATH_OPENAL, InstanceJvmBinaryConfiguration, InstanceJvmFlagsConfiguration, InstanceMemoryConfiguration, InstanceSystemLibrariesConfiguration, InstanceWrapperCommandConfiguration, LwjglLibraryPath, UpdateChannel}, loader::Loader, quilt::QuiltLoaderManifest, version_manifest::MinecraftVersionManifest};
+use schema::{fabric_loader_manifest::FabricLoaderManifest, forge::{ForgeMavenManifest, NeoforgeMavenManifest}, instance::{GithubLink, AUTO_LIBRARY_PATH_GLFW, AUTO_LIBRARY_PATH_OPENAL, InstanceJvmBinaryConfiguration, InstanceJvmFlagsConfiguration, InstanceMemoryConfiguration, InstanceSystemLibrariesConfiguration, InstanceWrapperCommandConfiguration, LwjglLibraryPath, UpdateChannel}, loader::Loader, quilt::QuiltLoaderManifest, version_manifest::MinecraftVersionManifest};
 #[cfg(target_os = "linux")]
 use schema::instance::InstanceLinuxWrapperConfiguration;
 use strum::IntoEnumIterator;
@@ -47,6 +47,7 @@ pub struct InstanceSettingsSubpage {
     sandbox_available: bool,
     sandbox: bool,
     is_modpack: bool,
+    has_github_token: bool,
 
     memory_override_enabled: bool,
     memory_min_input_state: Entity<InputState>,
@@ -246,6 +247,7 @@ impl InstanceSettingsSubpage {
             sandbox_available,
             sandbox,
             is_modpack,
+            has_github_token: false,
             memory_override_enabled: memory.enabled,
             memory_min_input_state,
             memory_max_input_state,
@@ -284,6 +286,16 @@ impl InstanceSettingsSubpage {
         };
         page.update_minecraft_versions(window, cx);
         page.update_loader_versions(window, cx);
+
+        let (channel, receiver) = tokio::sync::oneshot::channel();
+        page.backend_handle.send(MessageToBackend::HasGithubToken { channel });
+        cx.spawn(async move |page, cx| {
+            let has_github_token = receiver.await.unwrap_or(false);
+            _ = page.update(cx, |page, cx| {
+                page.has_github_token = has_github_token;
+                cx.notify();
+            });
+        }).detach();
         page
     }
 }
@@ -1344,6 +1356,63 @@ impl InstanceSettingsSubpage {
             .child(setting_row(t::instance::settings_page::export(), Some(t::instance::settings_page::export_desc()), export, theme))
     }
 
+    /// Where the modpack is published to, or where its updates come from
+    fn render_github(&self, cx: &Context<Self>) -> Div {
+        let theme = cx.theme();
+        let link = self.instance.read(cx).configuration.github.clone();
+        let is_linked = link.is_some();
+
+        let publish = Button::new("github-publish").label(t::github::publish::action()).icon(UnluckyIcon::Github).on_click({
+            let instance = self.instance.clone();
+            let backend_handle = self.backend_handle.clone();
+            move |_: &ClickEvent, window, cx| {
+                let instance = instance.read(cx);
+                let (id, name) = (instance.id, instance.name.clone());
+                let repo = instance.configuration.github.as_ref().map(|link| link.repo.clone());
+                crate::modals::share_instance::open_publish_to_github(id, name, repo.as_ref(), backend_handle.clone(), window, cx);
+            }
+        });
+
+        section::panel(theme)
+            .child(section::section_header(UnluckyIcon::Github, t::github::name(), None, theme))
+            .when_some(link, |this, link| {
+                let url = link.repo.url();
+                let open = Button::new("github-open").label(t::github::open()).icon(UnluckyIcon::ExternalLink).on_click(move |_, _, cx| cx.open_url(&url));
+                let update = Button::new("github-update").label(t::github::update::action()).icon(UnluckyIcon::RefreshCcw).on_click(cx.listener(|page, _, window, cx| {
+                    let modal_action = ModalAction::default();
+                    page.backend_handle.send(MessageToBackend::UpdateFromGithub { id: page.instance_id, modal_action: modal_action.clone() });
+                    crate::modals::generic::show_modal(window, cx, t::github::update::progress().into(), t::github::update::error().into(), modal_action);
+                }));
+                let auto_update = Switch::new("github-auto-update").checked(link.auto_update).on_click(cx.listener({
+                    let repo = link.repo.clone();
+                    move |page, value: &bool, _, _| {
+                        page.backend_handle.send(MessageToBackend::SetInstanceGithub {
+                            id: page.instance_id,
+                            github: Some(GithubLink { repo: repo.clone(), auto_update: *value }),
+                        });
+                    }
+                }));
+                this.child(setting_row(link.repo.to_string(), Some(t::github::linked()), open, theme))
+                    .child(setting_toggle(t::github::auto_update(), t::github::auto_update::hint(), auto_update, None, theme))
+                    .child(setting_row(t::github::update(), Some(t::github::update::hint()), update, theme))
+            })
+            .child(setting_row(t::github::publish::title(), Some(t::github::publish::description()), publish, theme))
+            .when(is_linked, |this| {
+                let disconnect = Button::new("github-disconnect").label(t::github::disconnect::action()).on_click(cx.listener(|page, _, _, _| {
+                    page.backend_handle.send(MessageToBackend::SetInstanceGithub { id: page.instance_id, github: None });
+                }));
+                this.child(setting_row(t::github::disconnect(), Some(t::github::disconnect::hint()), disconnect, theme))
+            })
+            .when(self.has_github_token, |this| {
+                let forget = Button::new("github-forget-token").label(t::github::token::forget()).on_click(cx.listener(|page, _, _, cx| {
+                    page.backend_handle.send(MessageToBackend::ForgetGithubToken);
+                    page.has_github_token = false;
+                    cx.notify();
+                }));
+                this.child(setting_row(t::github::token(), Some(t::github::token::forget::hint()), forget, theme))
+            })
+    }
+
     fn render_danger(&self, cx: &Context<Self>) -> Div {
         let theme = cx.theme();
 
@@ -1396,6 +1465,7 @@ impl Render for InstanceSettingsSubpage {
                 .child(self.render_performance(cx))
                 .child(self.render_behaviour(cx))
                 .child(self.render_advanced(cx))
+                .child(self.render_github(cx))
                 .child(self.render_manage(cx))
                 .child(self.render_danger(cx)))
     }

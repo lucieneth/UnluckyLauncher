@@ -323,6 +323,8 @@ fn retarget(configuration: &mut InstanceConfiguration, request: &PortRequest) {
     configuration.minecraft_version = request.minecraft_version;
     configuration.loader = request.loader;
     configuration.preferred_loader_version = None;
+    // An update would undo the change
+    configuration.github = None;
 }
 
 fn copy_files(source: &Path, dest: &Path, library: &Path, request: &PortRequest, modal_action: &ModalAction) -> std::io::Result<()> {

@@ -60,7 +60,7 @@ pub enum ContentInstallError {
 }
 
 pub(crate) struct InstallFromContentLibrary {
-    from: Arc<Path>,
+    pub(crate) from: Arc<Path>,
     replace: Option<InstancePath>,
     install_path: InstancePath,
     pub(crate) mod_summary: Arc<ContentSummary>,
@@ -101,7 +101,7 @@ impl From<&Path> for FilenameAndExtension {
 }
 
 #[derive(Default)]
-struct InstalledContentIds {
+pub(crate) struct InstalledContentIds {
     modrinth_projects: FxHashSet<Arc<str>>,
     curseforge_projects: FxHashSet<u32>,
     summary_ids: FxHashSet<Arc<str>>,
@@ -341,7 +341,7 @@ impl BackendState {
         }
     }
 
-    async fn install_into_content_library(
+    pub(crate) async fn install_into_content_library(
         &self,
         content: &ContentInstall,
         modal_action: &ModalAction,

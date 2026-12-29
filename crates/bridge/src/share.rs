@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeSet, sync::Arc};
 
-use schema::loader::Loader;
+use schema::{github::{GithubRepo, PublishedPack}, loader::Loader};
 use ustr::Ustr;
 
 /// Where the recipient gets a file from
@@ -71,6 +71,8 @@ pub struct SharePreview {
     pub content: Vec<ShareContent>,
     pub settings: Vec<ShareSettings>,
     pub left_out: Vec<LeftOutFile>,
+    /// What was published to GitHub before
+    pub published: Option<PublishedPack>,
 }
 
 /// Only what is named here gets into the pack
@@ -83,6 +85,8 @@ pub struct ShareSelection {
     pub settings: BTreeSet<Arc<str>>,
     /// Names of files that aren't in the pack, for the recipient to know about
     pub missing: BTreeSet<Arc<str>>,
+    /// Paths that could be shared, but weren't selected. Only used to remember the choice.
+    pub skipped: BTreeSet<Arc<str>>,
 }
 
 #[derive(Debug, Clone)]
@@ -109,4 +113,6 @@ pub struct PackPreview {
     pub kept: Vec<Arc<str>>,
     /// Files the sharer had, but couldn't include
     pub missing: Vec<Arc<str>>,
+    /// Where the pack gets updates from
+    pub github: Option<GithubRepo>,
 }

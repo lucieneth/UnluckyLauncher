@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use ustr::Ustr;
 use uuid::Uuid;
 
-use crate::{curseforge::CurseforgeReleaseType, fabric_loader_manifest::FabricLoaderManifest, forge::{ForgeMavenManifest, NeoforgeMavenManifest, VersionFragment}, loader::Loader, modrinth::ModrinthVersionType, quilt::QuiltLoaderManifest};
+use crate::{curseforge::CurseforgeReleaseType, github::GithubRepo, fabric_loader_manifest::FabricLoaderManifest, forge::{ForgeMavenManifest, NeoforgeMavenManifest, VersionFragment}, loader::Loader, modrinth::ModrinthVersionType, quilt::QuiltLoaderManifest};
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct InstanceConfiguration {
@@ -45,6 +45,18 @@ pub struct InstanceConfiguration {
     pub is_modpack: bool,
     #[serde(default, skip_serializing_if = "crate::skip_if_none", deserialize_with = "crate::try_deserialize")]
     pub group: Option<Arc<str>>,
+    /// Where updates of the modpack come from
+    #[serde(default, skip_serializing_if = "crate::skip_if_none", deserialize_with = "crate::try_deserialize")]
+    pub github: Option<GithubLink>,
+}
+
+/// A GitHub repository that a modpack is published to
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct GithubLink {
+    pub repo: GithubRepo,
+    /// Install changes each time before the game starts. It's off for the owner, whose instance is where the changes are made.
+    #[serde(default)]
+    pub auto_update: bool,
 }
 
 impl InstanceConfiguration {
@@ -68,6 +80,7 @@ impl InstanceConfiguration {
             sandbox: false,  // todo: for now, off by default. In the future, turn this on by default
             is_modpack: false,
             group: None,
+            github: None,
         }
     }
 }

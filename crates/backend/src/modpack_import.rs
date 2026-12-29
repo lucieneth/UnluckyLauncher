@@ -8,7 +8,7 @@ use enum_map::EnumMap;
 use image::{ImageFormat, imageops::FilterType};
 use indexmap::IndexMap;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
-use schema::{content::{ContentInstallReason, ContentSource}, curseforge::CurseforgeModpackMinecraft, instance::InstanceConfiguration, loader::Loader, modrinth::ModrinthProjectRequest, unique_bytes::UniqueBytes};
+use schema::{content::{ContentInstallReason, ContentSource}, curseforge::CurseforgeModpackMinecraft, instance::{GithubLink, InstanceConfiguration}, loader::Loader, modrinth::ModrinthProjectRequest, unique_bytes::UniqueBytes};
 use ustr::Ustr;
 
 use crate::{BackendState, content_record::{InstalledFile, version_id_from_url}, install_content::InstallFromContentLibrary, instance::InstanceContentDirectories, metadata::items::{CurseforgeProjectItem, ForgeInstallerMavenMetadataItem, ModrinthProjectMetadataItem}};
@@ -115,21 +115,21 @@ fn find_forge_version(versions: &[Ustr], minecraft_version: Ustr, loader_version
 }
 
 #[derive(Debug)]
-enum UnpackSource {
+pub(crate) enum UnpackSource {
     Bytes(Arc<[u8]>),
     Library(PathBuf),
 }
 
 #[derive(Debug, Default)]
-struct UnpackPlan {
-    files: IndexMap<InstancePath, UnpackSource>,
+pub(crate) struct UnpackPlan {
+    pub(crate) files: IndexMap<InstancePath, UnpackSource>,
     /// Files that nobody knows where to put
-    skipped: Vec<String>,
+    pub(crate) skipped: Vec<String>,
     /// Files that aren't downloaded
-    missing: Vec<String>,
+    pub(crate) missing: Vec<String>,
 }
 
-fn unpack_path(file: &ModpackFile) -> Option<InstancePath> {
+pub(crate) fn unpack_path(file: &ModpackFile) -> Option<InstancePath> {
     let path = file.instance_path().or_else(|| {
         // A jar without any recognizable metadata is still a mod
         let ModpackFilePath::Filename(filename) = &file.path else {
@@ -151,7 +151,7 @@ fn unpack_path(file: &ModpackFile) -> Option<InstancePath> {
     })
 }
 
-fn plan_unpack(content: &ContentType, content_library_dir: &Path) -> UnpackPlan {
+pub(crate) fn plan_unpack(content: &ContentType, content_library_dir: &Path) -> UnpackPlan {
     let mut plan = UnpackPlan::default();
 
     if let ContentType::CurseforgeModpack { unknown_files, .. } = content {
@@ -186,7 +186,7 @@ fn plan_unpack(content: &ContentType, content_library_dir: &Path) -> UnpackPlan 
     plan
 }
 
-fn write_unpacked(directories: &InstanceContentDirectories, path: &InstancePath, source: &UnpackSource) -> std::io::Result<()> {
+pub(crate) fn write_unpacked(directories: &InstanceContentDirectories, path: &InstancePath, source: &UnpackSource) -> std::io::Result<()> {
     let target = directories.resolve(path.clone());
     if let Some(parent) = target.parent() {
         std::fs::create_dir_all(parent)?;
@@ -203,7 +203,7 @@ fn write_unpacked(directories: &InstanceContentDirectories, path: &InstancePath,
 }
 
 /// The mods, resource packs and shaders that were unpacked from the modpack
-fn unpacked_content(content: &ContentType, directories: &InstanceContentDirectories) -> Vec<InstalledFile> {
+pub(crate) fn unpacked_content(content: &ContentType, directories: &InstanceContentDirectories) -> Vec<InstalledFile> {
     let files = content.modpack_files().map(|files| &**files).unwrap_or_default();
     files.iter().filter_map(|file| {
         let path = unpack_path(file)?;
@@ -271,6 +271,12 @@ impl BackendState {
         let mut configuration = InstanceConfiguration::new(minecraft_version, loader);
         configuration.preferred_loader_version = self.preferred_loader_version(&requirements).await;
         configuration.is_modpack = true;
+        let github = {
+            let from = files[pack_index].from.clone();
+            tokio::task::spawn_blocking(move || crate::github_sync::link_from_pack(&from)).await.ok().flatten()
+        };
+        // Without the state that is saved at the end, nothing is updated automatically
+        configuration.github = github.as_ref().map(|github| GithubLink { repo: github.repo.clone(), auto_update: true });
 
         let icon = match self.fetch_project_icon(source).await {
             Some(icon) => Some(icon),
@@ -333,7 +339,11 @@ impl BackendState {
             return Some(directories);
         }
 
-        self.record_installed_files(instance_dir.into(), unpacked_content(&pack.extra, &directories), loader, minecraft_version).await;
+        self.record_installed_files(instance_dir.as_path().into(), unpacked_content(&pack.extra, &directories), loader, minecraft_version).await;
+
+        if let Some(github) = github && let Err(error) = crate::github_sync::remember_installed(&instance_dir, &github, &pack) {
+            self.send.send_error(error);
+        }
 
         files.remove(pack_index);
         files.retain(|file| !pack_contains(&pack, &file.mod_summary));
@@ -341,7 +351,7 @@ impl BackendState {
         Some(directories)
     }
 
-    async fn preferred_loader_version(&self, requirements: &PackRequirements) -> Option<Ustr> {
+    pub(crate) async fn preferred_loader_version(&self, requirements: &PackRequirements) -> Option<Ustr> {
         let loader_version = requirements.loader_version.as_deref()?;
         if requirements.loader != Loader::Forge {
             return Some(loader_version.into());

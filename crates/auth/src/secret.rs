@@ -141,6 +141,24 @@ mod inner {
             delete(self, attributes).await
         }
 
+        pub async fn read_github_token(&self) -> Result<Option<String>, SecretStorageError> {
+            let attributes = &[("service", "unlucky-launcher"), ("type", "github-token")];
+            let Some(secret) = read(self, attributes).await? else {
+                return Ok(None);
+            };
+            Ok(Some(String::from_utf8(secret.to_vec()).map_err(|_| SecretStorageError::SerializationError)?))
+        }
+
+        pub async fn write_github_token(&self, token: &str) -> Result<(), SecretStorageError> {
+            let attributes = &[("service", "unlucky-launcher"), ("type", "github-token")];
+            write(self, "Unlucky Launcher GitHub Token", attributes, token.as_bytes()).await
+        }
+
+        pub async fn delete_github_token(&self) -> Result<(), SecretStorageError> {
+            let attributes = &[("service", "unlucky-launcher"), ("type", "github-token")];
+            delete(self, attributes).await
+        }
+
         pub async fn read_hosting_token(&self, address: &str) -> Result<Option<String>, SecretStorageError> {
             let attributes = &[("service", "unlucky-launcher"), ("type", "hosting-token"), ("address", address)];
             let Some(secret) = read(self, attributes).await? else {
@@ -334,6 +352,21 @@ mod inner {
             delete("UnluckyLauncher_ProxyPassword")
         }
 
+        pub async fn read_github_token(&self) -> Result<Option<String>, SecretStorageError> {
+            let Some(bytes) = read("UnluckyLauncher_GithubToken")? else {
+                return Ok(None);
+            };
+            Ok(Some(String::from_utf8(bytes).map_err(|_| SecretStorageError::SerializationError)?))
+        }
+
+        pub async fn write_github_token(&self, token: &str) -> Result<(), SecretStorageError> {
+            write("UnluckyLauncher_GithubToken", Some(token.as_bytes().to_vec()))
+        }
+
+        pub async fn delete_github_token(&self) -> Result<(), SecretStorageError> {
+            delete("UnluckyLauncher_GithubToken")
+        }
+
         pub async fn read_hosting_token(&self, address: &str) -> Result<Option<String>, SecretStorageError> {
             let Some(bytes) = read(&hosting_target(address))? else {
                 return Ok(None);
@@ -446,6 +479,21 @@ mod inner {
 
         pub async fn delete_proxy_password(&self) -> Result<(), SecretStorageError> {
             delete(self, "proxy-password")
+        }
+
+        pub async fn read_github_token(&self) -> Result<Option<String>, SecretStorageError> {
+            let Some(bytes) = read(self, "github-token")? else {
+                return Ok(None);
+            };
+            Ok(Some(String::from_utf8(bytes).map_err(|_| SecretStorageError::SerializationError)?))
+        }
+
+        pub async fn write_github_token(&self, token: &str) -> Result<(), SecretStorageError> {
+            write(self, "github-token", token.as_bytes())
+        }
+
+        pub async fn delete_github_token(&self) -> Result<(), SecretStorageError> {
+            delete(self, "github-token")
         }
 
         pub async fn read_hosting_token(&self, address: &str) -> Result<Option<String>, SecretStorageError> {

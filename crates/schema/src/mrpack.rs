@@ -3,7 +3,7 @@ use std::sync::Arc;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
-use crate::{fabric_mod::Person, modification::ModrinthModpackFileDownload};
+use crate::{fabric_mod::Person, github::GithubRepo, modification::ModrinthModpackFileDownload};
 
 fn default_format_version() -> u32 {
     1
@@ -47,6 +47,17 @@ pub struct UnluckyPackJson {
     /// Names of files that aren't published anywhere and weren't included
     #[serde(default)]
     pub missing: Vec<Arc<str>>,
+    /// Where updates of the pack are published
+    #[serde(default, skip_serializing_if = "crate::skip_if_none", deserialize_with = "crate::try_deserialize")]
+    pub github: Option<UnluckyPackGithub>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct UnluckyPackGithub {
+    pub repo: GithubRepo,
+    /// The commit that the pack was made from. Packs that are shared as a file don't have one.
+    #[serde(default, skip_serializing_if = "crate::skip_if_none")]
+    pub commit: Option<Arc<str>>,
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone)]

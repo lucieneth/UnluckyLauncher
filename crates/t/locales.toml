@@ -10881,3 +10881,143 @@ cs = "Předvolbu se nepodařilo uložit: ${error: &str}"
 [spinoffs.not_sold]
 en = "No longer sold"
 cs = "Už se neprodává"
+
+[modpacks.github_desc]
+en = "Install a modpack from its repository and get updates automatically"
+cs = "Nainstaluj modpack z repozitáře a dostávej aktualizace automaticky"
+
+[github.name]
+en = "GitHub"
+cs = "GitHub"
+
+[github.repo]
+en = "Repository"
+cs = "Repozitář"
+
+[github.repo.placeholder]
+en = "owner/name or a link"
+cs = "vlastník/název nebo odkaz"
+
+[github.repo.invalid]
+en = "Enter owner/name or a link to the repository on github.com"
+cs = "Zadej vlastník/název nebo odkaz na repozitář na github.com"
+
+[github.updates_from]
+en = "Gets updates from github.com/${repo: &str} before the game starts"
+cs = "Před spuštěním hry se aktualizuje z github.com/${repo: &str}"
+
+[github.add.title]
+en = "Modpack from GitHub"
+cs = "Modpack z GitHubu"
+
+[github.add.hint]
+en = "The owner has to publish the modpack there from Unlucky Launcher first."
+cs = "Majitel tam musí modpack nejdřív publikovat z Unlucky Launcheru."
+
+[github.add.loading]
+en = "Downloading the modpack"
+cs = "Stahuju modpack"
+
+[github.add.error]
+en = "Unable to get the modpack"
+cs = "Modpack se nepodařilo získat"
+
+[github.add.action]
+en = "Continue"
+cs = "Pokračovat"
+
+[github.token]
+en = "GitHub token"
+cs = "GitHub token"
+
+[github.token.create]
+en = "Create token"
+cs = "Vytvořit token"
+
+[github.token.hint]
+en = "Select only this repository and allow Contents: Read and write. The token is kept in the password storage of your system."
+cs = "Vyber jen tento repozitář a povol Contents: Read and write. Token se uloží do systémového úložiště hesel."
+
+[github.token.stored]
+en = "A token is already stored. Leave this empty to use it."
+cs = "Token už je uložený. Nech pole prázdné a použije se."
+
+[github.token.forget]
+en = "Remove token"
+cs = "Odebrat token"
+
+[github.token.forget.hint]
+en = "Stored in the password storage of your system. It is used for all instances."
+cs = "Je v systémovém úložišti hesel a používá se pro všechny instance."
+
+[github.open]
+en = "Open"
+cs = "Otevřít"
+
+[github.linked]
+en = "The repository of this modpack"
+cs = "Repozitář tohoto modpacku"
+
+[github.auto_update]
+en = "Update before starting"
+cs = "Aktualizovat před spuštěním"
+
+[github.auto_update.hint]
+en = "Files you changed are only replaced when the modpack changes them too. Your versions are kept in github_backups."
+cs = "Soubory, které jsi upravil, se nahradí, jen když je změní i modpack. Tvoje verze zůstanou v github_backups."
+
+[github.update]
+en = "Update now"
+cs = "Aktualizovat teď"
+
+[github.update.hint]
+en = "Install the version that is in the repository"
+cs = "Nainstaluje verzi, která je v repozitáři"
+
+[github.update.action]
+en = "Update"
+cs = "Aktualizovat"
+
+[github.update.progress]
+en = "Updating the modpack"
+cs = "Aktualizuju modpack"
+
+[github.update.error]
+en = "Unable to update the modpack"
+cs = "Modpack se nepodařilo aktualizovat"
+
+[github.publish.title]
+en = "Publish to GitHub"
+cs = "Publikovat na GitHub"
+
+[github.publish.description]
+en = "Send mods and settings to your repository. Everyone with the modpack gets the changes before their next start."
+cs = "Pošle mody a nastavení do tvého repozitáře. Každý, kdo má modpack, dostane změny před dalším spuštěním."
+
+[github.publish.hint]
+en = "The repository has to exist already and be public, so that players can get updates. Everyone can see the files in it."
+cs = "Repozitář už musí existovat a být veřejný, aby hráči dostávali aktualizace. Soubory v něm uvidí kdokoliv."
+
+[github.publish.action]
+en = "Publish"
+cs = "Publikovat"
+
+[github.publish.progress]
+en = "Publishing the modpack"
+cs = "Publikuju modpack"
+
+[github.publish.error]
+en = "Unable to publish the modpack"
+cs = "Modpack se nepodařilo publikovat"
+
+[github.disconnect]
+en = "Disconnect"
+cs = "Odpojit"
+
+[github.disconnect.hint]
+en = "The instance stays as it is, but gets no more updates"
+cs = "Instance zůstane, jak je, ale nebude dostávat aktualizace"
+
+[github.disconnect.action]
+en = "Disconnect"
+cs = "Odpojit"

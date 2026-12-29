@@ -13,7 +13,7 @@ use ustr::Ustr;
 use uuid::Uuid;
 
 use crate::{
-    BackendState, CachedMinecraftProfile, LoginError, account::BackendAccount, arcfactory::ArcStrFactory, export::ExportError, fs::FolderChanges, instance::Instance, launch::{ArgumentExpansionKey, LaunchError}, log_reader, metadata::{items::{AssetsIndexMetadataItem, CurseforgeChangelogMetadataItem, CurseforgeGetModFilesMetadataItem, CurseforgeSearchMetadataItem, FabricLoaderManifestMetadataItem, ForgeInstallerMavenMetadataItem, MinecraftVersionManifestMetadataItem, MinecraftVersionMetadataItem, ModrinthChangelogMetadataItem, ModrinthProjectMetadataItem, ModrinthProjectVersionsMetadataItem, ModrinthSearchMetadataItem, ModrinthV3VersionUpdateMetadataItem, ModrinthVersionUpdateMetadataItem, MojangJavaRuntimeComponentMetadataItem, MojangJavaRuntimesMetadataItem, NeoforgeInstallerMavenMetadataItem, QuiltLoaderManifestMetadataItem, UnluckyClientReleasesMetadataItem, VersionUpdateParameters, VersionV3LoaderFields, VersionV3UpdateParameters}, manager::MetaLoadError}, mod_metadata::{ContentUpdateAction, ContentUpdateKey}, skin_manager::SkinManager
+    BackendState, CachedMinecraftProfile, LoginError, account::BackendAccount, arcfactory::ArcStrFactory, export::ExportError, fs::FolderChanges, github::{GithubError, Published}, instance::Instance, launch::{ArgumentExpansionKey, LaunchError}, log_reader, metadata::{items::{AssetsIndexMetadataItem, CurseforgeChangelogMetadataItem, CurseforgeGetModFilesMetadataItem, CurseforgeSearchMetadataItem, FabricLoaderManifestMetadataItem, ForgeInstallerMavenMetadataItem, MinecraftVersionManifestMetadataItem, MinecraftVersionMetadataItem, ModrinthChangelogMetadataItem, ModrinthProjectMetadataItem, ModrinthProjectVersionsMetadataItem, ModrinthSearchMetadataItem, ModrinthV3VersionUpdateMetadataItem, ModrinthVersionUpdateMetadataItem, MojangJavaRuntimeComponentMetadataItem, MojangJavaRuntimesMetadataItem, NeoforgeInstallerMavenMetadataItem, QuiltLoaderManifestMetadataItem, UnluckyClientReleasesMetadataItem, VersionUpdateParameters, VersionV3LoaderFields, VersionV3UpdateParameters}, manager::MetaLoadError}, mod_metadata::{ContentUpdateAction, ContentUpdateKey}, skin_manager::SkinManager
 };
 
 impl BackendState {
@@ -576,6 +576,59 @@ impl BackendState {
                         Err(error) => modal_action.set_finished_with_error(error.to_string().into()),
                     }
                 });
+            },
+            MessageToBackend::DownloadGithubPack { repo, channel, modal_action } => {
+                let backend = self.clone();
+                tokio::spawn(async move {
+                    let result = tokio::select! {
+                        result = backend.download_github_pack(&repo, &modal_action) => result,
+                        _ = modal_action.request_cancel.cancelled() => Err(GithubError::Cancelled),
+                    };
+                    modal_action.set_finished();
+                    _ = channel.send(result.map_err(|error| error.to_string().into()));
+                });
+            },
+            MessageToBackend::SetInstanceGithub { id, github } => {
+                if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
+                    instance.configuration.modify(|configuration| configuration.github = github);
+                    self.send.send(instance.create_modify_message());
+                }
+            },
+            MessageToBackend::UpdateFromGithub { id, modal_action } => {
+                let backend = self.clone();
+                tokio::spawn(async move {
+                    match backend.update_from_github(id, &modal_action).await {
+                        Ok(()) | Err(GithubError::Cancelled) => modal_action.set_finished(),
+                        Err(error) => modal_action.set_finished_with_error(error.to_string().into()),
+                    }
+                });
+            },
+            MessageToBackend::PublishToGithub { id, repo, token, request, modal_action } => {
+                let backend = self.clone();
+                tokio::spawn(async move {
+                    match backend.publish_to_github(id, &repo, token, &request, &modal_action).await {
+                        Ok(Published { changed: 0, removed: 0, .. }) => {
+                            modal_action.set_finished();
+                            backend.send.send_info(format!("{repo} already contains this version of the modpack"));
+                        },
+                        Ok(published) => {
+                            modal_action.set_finished();
+                            backend.send.send_success(format!("Published to {repo}: {} file(s) changed, {} removed", published.changed, published.removed));
+                        },
+                        Err(GithubError::Cancelled) => modal_action.set_finished(),
+                        Err(error) => modal_action.set_finished_with_error(error.to_string().into()),
+                    }
+                });
+            },
+            MessageToBackend::HasGithubToken { channel } => {
+                let backend = self.clone();
+                tokio::spawn(async move {
+                    _ = channel.send(backend.stored_github_token().await.is_some());
+                });
+            },
+            MessageToBackend::ForgetGithubToken => {
+                let backend = self.clone();
+                tokio::spawn(async move { backend.forget_github_token().await });
             },
             MessageToBackend::PreviewPack { file, channel } => {
                 let backend = self.clone();
@@ -2225,6 +2278,18 @@ impl BackendState {
                 return;
             },
         };
+
+        if modal_action.get_finished_at().is_some() || modal_action.has_requested_cancel() {
+            return;
+        }
+        modal_action.clear_trackers();
+
+        self.update_from_github_before_launch(id, &modal_action).await;
+        // The update can change the version of the game
+        if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
+            configuration = instance.configuration.get().clone();
+        }
+        crate::launch::apply_global_launch_defaults(&mut configuration, self.config.lock().get());
 
         if modal_action.get_finished_at().is_some() || modal_action.has_requested_cancel() {
             return;

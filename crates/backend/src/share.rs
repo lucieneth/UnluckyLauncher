@@ -15,7 +15,7 @@ use schema::{
     instance::InstanceConfiguration,
     modification::ModrinthEnv,
     modrinth::ModrinthSideRequirement,
-    mrpack::{UNLUCKY_PACK_FILE_NAME, UNLUCKY_PACK_FORMAT_VERSION, UnluckyPackCurseforgeFile, UnluckyPackJson},
+    mrpack::{UNLUCKY_PACK_FILE_NAME, UNLUCKY_PACK_FORMAT_VERSION, UnluckyPackCurseforgeFile, UnluckyPackGithub, UnluckyPackJson},
     unlucky_client::UNLUCKY_CLIENT_MOD_ID,
 };
 use sha2::{Digest, Sha256};
@@ -34,7 +34,7 @@ use crate::{
 const SETTINGS_FOLDERS: &[&str] = &["config", "defaultconfigs", "kubejs", "scripts"];
 
 /// The player's own files, which are only shared when asked to
-const PERSONAL_FILES: &[&str] = &["options.txt", "servers.dat"];
+pub(crate) const PERSONAL_FILES: &[&str] = &["options.txt", "servers.dat"];
 
 const MAX_ICON_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_DEPTH: usize = 32;
@@ -342,6 +342,7 @@ pub async fn preview(backend: &Arc<BackendState>, id: InstanceID, modal_action: 
 
     let resolved = resolve(backend, content.iter().map(|content| content.file.clone()).collect(), modal_action).await?;
     let sources = resolved.sources();
+    let root = backend.instance_state.read().instances.get(id).map(|instance| instance.root_path.clone());
 
     Ok(SharePreview {
         minecraft_version: instance.configuration.minecraft_version,
@@ -357,6 +358,7 @@ pub async fn preview(backend: &Arc<BackendState>, id: InstanceID, modal_action: 
         }).collect(),
         settings: group_settings(found.settings.iter().map(|file| (&file.rel, file.bytes))),
         left_out: found.left_out,
+        published: root.and_then(|root| crate::github_sync::last_published(&root)),
     })
 }
 
@@ -386,6 +388,7 @@ fn assemble(
             size: file.size,
         }).collect(),
         missing: selection.missing.iter().cloned().collect(),
+        github: configuration.github.as_ref().map(|link| UnluckyPackGithub { repo: link.repo.clone(), commit: None }),
     };
     extra_files.push((UNLUCKY_PACK_FILE_NAME.to_owned(), serde_json::to_vec_pretty(&pack).map_err(|error| error.to_string())?));
 
@@ -450,7 +453,7 @@ pub(crate) fn keeps_own_file(backend: &BackendState, path: &str) -> bool {
         .any(|instance| instance.configuration.get().syncs(path.as_str()) && path.to_path(&instance.dot_minecraft_path).is_file())
 }
 
-fn read_unlucky_pack(file: &Path) -> Result<Option<UnluckyPackJson>, String> {
+pub(crate) fn read_unlucky_pack(file: &Path) -> Result<Option<UnluckyPackJson>, String> {
     let file = std::fs::File::open(file).map_err(|error| error.to_string())?;
     let archive = file.read_zip().map_err(|error| error.to_string())?;
     let Some(entry) = archive.by_name(UNLUCKY_PACK_FILE_NAME) else {
@@ -536,6 +539,7 @@ pub fn read_pack(manager: &Arc<ModMetadataManager>, file: &Path, keeps_own: impl
         unnamed_content,
         settings: group_settings(settings.iter().map(|(path, bytes)| (path, *bytes))),
         kept,
+        github: unlucky_pack.as_ref().and_then(|pack| Some(pack.github.as_ref()?.repo.clone())),
         missing: unlucky_pack.map(|pack| pack.missing).unwrap_or_default(),
     })
 }

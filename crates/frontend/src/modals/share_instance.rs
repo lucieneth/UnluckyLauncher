@@ -1,13 +1,15 @@
 use std::{collections::BTreeSet, path::Path, sync::Arc};
 
-use bridge::{handle::BackendHandle, instance::InstanceID, message::MessageToBackend, modal_action::ModalAction, share::{SharePreview, ShareRequest, ShareSelection, ShareSource}};
+use bridge::{handle::BackendHandle, instance::InstanceID, message::{MessageToBackend, SecretText}, modal_action::ModalAction, share::{SharePreview, ShareRequest, ShareSelection, ShareSource}};
 use gpui::{prelude::*, *};
 use gpui_component::{
-    Disableable, Sizable, WindowExt, button::ButtonVariants, dialog::Dialog, h_flex, input::{InputState, TextareaState}, spinner::Spinner, v_flex,
+    ActiveTheme, Disableable, Sizable, WindowExt, button::ButtonVariants, dialog::Dialog, h_flex, input::{InputState, TextareaState}, spinner::Spinner, v_flex,
 };
 
+use schema::github::GithubRepo;
+
 use crate::component::controls::{Button, Checkbox, Input, Textarea};
-use crate::{component::{error_alert::ErrorAlert, pack_contents::{describe_game, describe_reason, describe_source, hint, row}}, labelled, modals::generic, pages::syncing_page::format_size};
+use crate::{component::{error_alert::ErrorAlert, pack_contents::{describe_game, describe_reason, describe_source, hint, row}}, labelled, modals::generic, icon::UnluckyIcon, pages::syncing_page::format_size};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Section {
@@ -43,6 +45,15 @@ struct Choice {
     details: SharedString,
 }
 
+/// Only when the instance is published instead of saved to a file
+struct GithubFields {
+    repo_input: Entity<InputState>,
+    token_input: Entity<InputState>,
+    has_token: bool,
+}
+
+const NEW_TOKEN_URL: &str = "https://github.com/settings/personal-access-tokens/new?name=Unlucky+Launcher&contents=write";
+
 struct ShareInstanceModal {
     instance_id: InstanceID,
     instance_name: SharedString,
@@ -55,6 +66,7 @@ struct ShareInstanceModal {
     name_input: Entity<InputState>,
     version_input: Entity<InputState>,
     summary_input: Entity<TextareaState>,
+    github: Option<GithubFields>,
 }
 
 impl Drop for ShareInstanceModal {
@@ -68,11 +80,11 @@ impl ShareInstanceModal {
         let loading = ModalAction::default();
         let (channel, receiver) = tokio::sync::oneshot::channel();
         backend_handle.send(MessageToBackend::PreviewShare { id: instance_id, channel, modal_action: loading.clone() });
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             let result = receiver.await;
-            _ = this.update(cx, |this, cx| {
+            _ = this.update_in(cx, |this, window, cx| {
                 match result {
-                    Ok(Ok(preview)) => this.show(preview),
+                    Ok(Ok(preview)) => this.show(preview, window, cx),
                     Ok(Err(error)) => this.state = State::Failed(error.into()),
                     Err(_) => this.state = State::Failed(t::share::no_answer().into()),
                 }
@@ -91,13 +103,55 @@ impl ShareInstanceModal {
             state: State::Loading,
             selection: ShareSelection::default(),
             expanded: BTreeSet::from([Section::Copies]),
+            github: None,
         }
     }
 
-    fn show(&mut self, preview: SharePreview) {
+    fn with_github(mut self, repo: Option<&GithubRepo>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let (channel, receiver) = tokio::sync::oneshot::channel();
+        self.backend_handle.send(MessageToBackend::HasGithubToken { channel });
+        cx.spawn(async move |this, cx| {
+            let has_token = receiver.await.unwrap_or(false);
+            _ = this.update(cx, |this, cx| {
+                if let Some(github) = &mut this.github {
+                    github.has_token = has_token;
+                }
+                cx.notify();
+            });
+        }).detach();
+
+        let repo = repo.map(|repo| repo.as_str().to_owned()).unwrap_or_default();
+        self.github = Some(GithubFields {
+            repo_input: cx.new(|cx| InputState::new(window, cx).placeholder(t::github::repo::placeholder()).default_value(repo)),
+            token_input: cx.new(|cx| InputState::new(window, cx).masked(true)),
+            has_token: false,
+        });
+        self
+    }
+
+    fn show(&mut self, preview: SharePreview, window: &mut Window, cx: &mut Context<Self>) {
         // Copies and personal settings are only shared when the user chooses to
         self.selection.content = preview.content.iter().filter(|content| content.source != ShareSource::Unknown).map(|content| content.path.clone()).collect();
         self.selection.settings = preview.settings.iter().filter(|settings| !settings.personal).map(|settings| settings.path.clone()).collect();
+        if self.github.is_some() && let Some(published) = &preview.published {
+            let choose = |selected: &mut BTreeSet<Arc<str>>, path: &Arc<str>| match published.is_included(path) {
+                Some(true) => _ = selected.insert(path.clone()),
+                Some(false) => _ = selected.remove(path),
+                None => {},
+            };
+            for content in &preview.content {
+                let selected = if content.source == ShareSource::Unknown { &mut self.selection.bundled } else { &mut self.selection.content };
+                choose(selected, &content.path);
+            }
+            for settings in &preview.settings {
+                choose(&mut self.selection.settings, &settings.path);
+            }
+            self.name_input.update(cx, |input, cx| input.set_value(published.name.to_string(), window, cx));
+            self.version_input.update(cx, |input, cx| input.set_value(published.version.to_string(), window, cx));
+            if let Some(summary) = &published.summary {
+                self.summary_input.update(cx, |input, cx| input.set_value(summary.to_string(), window, cx));
+            }
+        }
         self.state = State::Ready(preview);
     }
 
@@ -244,12 +298,57 @@ impl ShareInstanceModal {
             .filter(|content| content.source == ShareSource::Unknown && !selection.bundled.contains(&content.path))
             .map(|content| content.name.clone())
             .collect();
+        selection.skipped = preview.content.iter().map(|content| &content.path)
+            .chain(preview.settings.iter().map(|settings| &settings.path))
+            .filter(|path| !selection.content.contains(*path) && !selection.bundled.contains(*path) && !selection.settings.contains(*path))
+            .cloned()
+            .collect();
         ShareRequest {
             name: or_default(self.name_input.read(cx).value(), &self.instance_name),
             version: or_default(self.version_input.read(cx).value(), "1.0.0"),
             summary: (!summary.is_empty()).then(|| summary.into()),
             selection,
         }
+    }
+
+    /// The repository and the new token, once enough is filled in
+    fn github_target(&self, cx: &App) -> Option<(GithubRepo, Option<SecretText>)> {
+        let github = self.github.as_ref()?;
+        let repo = GithubRepo::parse(&github.repo_input.read(cx).value()).ok()?;
+        let token = github.token_input.read(cx).value();
+        let token = token.trim();
+        if token.is_empty() {
+            return github.has_token.then_some((repo, None));
+        }
+        Some((repo, Some(SecretText::new(token.to_owned()))))
+    }
+
+    fn publish(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let State::Ready(preview) = &self.state else { return };
+        let Some((repo, token)) = self.github_target(cx) else { return };
+        let request = self.request(preview, cx);
+        window.close_dialog(cx);
+
+        let modal_action = ModalAction::default();
+        self.backend_handle.send(MessageToBackend::PublishToGithub { id: self.instance_id, repo, token, request, modal_action: modal_action.clone() });
+        generic::show_modal(window, cx, t::github::publish::progress().into(), t::github::publish::error().into(), modal_action);
+    }
+
+    fn render_github(&self, github: &GithubFields, cx: &App) -> Div {
+        let repo = github.repo_input.read(cx).value();
+        let invalid = !repo.trim().is_empty() && GithubRepo::parse(&repo).is_err();
+        v_flex()
+            .w_full()
+            .gap_3()
+            .child(labelled(t::github::repo(), Input::new(&github.repo_input)))
+            .when(invalid, |this| this.child(div().text_sm().text_color(cx.theme().danger).child(t::github::repo::invalid())))
+            .child(hint(t::github::publish::hint(), cx))
+            .child(labelled(t::github::token(), h_flex()
+                .w_full()
+                .gap_2()
+                .child(div().flex_1().child(Input::new(&github.token_input).mask_toggle()))
+                .child(Button::new("new-token").label(t::github::token::create()).icon(UnluckyIcon::ExternalLink).on_click(|_, _, cx| cx.open_url(NEW_TOKEN_URL)))))
+            .child(hint(if github.has_token { t::github::token::stored() } else { t::github::token::hint() }, cx))
     }
 
     fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -286,11 +385,13 @@ impl ShareInstanceModal {
             State::Ready(preview) => self.render_preview(preview, cx).into_any_element(),
         };
         let nothing_selected = self.selection.content.is_empty() && self.selection.bundled.is_empty() && self.selection.settings.is_empty();
-        let can_save = matches!(self.state, State::Ready(_)) && !nothing_selected;
+        let can_save = matches!(self.state, State::Ready(_)) && !nothing_selected && (self.github.is_none() || self.github_target(cx).is_some());
+        let is_github = self.github.is_some();
 
         let body = v_flex()
             .w_full()
             .gap_3()
+            .children(self.github.as_ref().map(|github| self.render_github(github, cx)))
             .child(h_flex()
                 .w_full()
                 .gap_3()
@@ -301,20 +402,26 @@ impl ShareInstanceModal {
 
         dialog
             .w(px(760.))
-            .title(t::share::title())
+            .title(if is_github { t::github::publish::title() } else { t::share::title() })
             .child(div().id("share-scroll").max_h(px(520.)).overflow_y_scroll().child(body))
             .footer(h_flex()
                 .gap_2()
                 .child(Button::new("cancel").label(t::common::cancel()).on_click(|_, window, cx| window.close_dialog(cx)))
                 .child(Button::new("save")
-                    .label(t::share::save())
+                    .label(if is_github { t::github::publish::action() } else { t::share::save() })
                     .primary()
                     .disabled(!can_save)
-                    .on_click(cx.listener(|this, _, window, cx| this.save(window, cx)))))
+                    .on_click(cx.listener(move |this, _, window, cx| if is_github { this.publish(window, cx) } else { this.save(window, cx) }))))
     }
 }
 
 pub fn open_share_instance(instance_id: InstanceID, instance_name: SharedString, backend_handle: BackendHandle, window: &mut Window, cx: &mut App) {
     let state = cx.new(|cx| ShareInstanceModal::new(instance_id, instance_name, backend_handle, window, cx));
+    window.open_dialog(cx, move |dialog, _, cx| state.update(cx, |state, cx| state.render(dialog, cx)));
+}
+
+/// The same choices, but for a GitHub repository that everybody with the pack gets updates from
+pub fn open_publish_to_github(instance_id: InstanceID, instance_name: SharedString, repo: Option<&GithubRepo>, backend_handle: BackendHandle, window: &mut Window, cx: &mut App) {
+    let state = cx.new(|cx| ShareInstanceModal::new(instance_id, instance_name, backend_handle, window, cx).with_github(repo, window, cx));
     window.open_dialog(cx, move |dialog, _, cx| state.update(cx, |state, cx| state.render(dialog, cx)));
 }

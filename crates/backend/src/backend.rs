@@ -226,6 +226,7 @@ pub fn start(runtime: tokio::runtime::Runtime, launcher_dir: Arc<Path>, send: Fr
         content_install_semaphore: Semaphore::new(8),
         manual_curseforge_downloads: ManualCurseforgeDownloadSession::default(),
         hosting,
+        github_lock: Default::default(),
     };
 
     log::debug!("Doing initial backend load");
@@ -289,6 +290,8 @@ pub struct BackendState {
     pub content_install_semaphore: Semaphore,
     pub manual_curseforge_downloads: ManualCurseforgeDownloadSession,
     pub hosting: Hosting,
+    /// Only one instance is updated or published at a time
+    pub github_lock: tokio::sync::Mutex<()>,
 }
 
 pub struct CachedMinecraftProfile {
@@ -1078,7 +1081,7 @@ impl BackendState {
     }
 
     /// The settings from a modpack file would otherwise end up in the folder that all instances share
-    async fn stop_sharing_mod_configs(self: &Arc<Self>, id: InstanceID) {
+    pub(crate) async fn stop_sharing_mod_configs(self: &Arc<Self>, id: InstanceID) {
         {
             let targets = self.config.lock().get().sync_targets.clone();
             let mut state = self.instance_state.write();

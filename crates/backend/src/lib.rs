@@ -16,6 +16,8 @@ mod directories;
 mod duplicate;
 mod export;
 mod fs;
+mod github;
+mod github_sync;
 mod hosting;
 mod verify_cache;
 mod install_content;

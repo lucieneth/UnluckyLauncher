@@ -3,8 +3,8 @@ use std::{
 };
 
 use schema::{
-    backend_config::{BackendConfig, ProxyConfig}, instance::{
-        InstanceConfiguration, InstanceJvmBinaryConfiguration, InstanceJvmFlagsConfiguration,
+    backend_config::{BackendConfig, ProxyConfig}, github::GithubRepo, instance::{
+        GithubLink, InstanceConfiguration, InstanceJvmBinaryConfiguration, InstanceJvmFlagsConfiguration,
         InstanceLinuxWrapperConfiguration, InstanceMemoryConfiguration, InstanceSystemLibrariesConfiguration, InstanceWrapperCommandConfiguration, UpdateChannel,
     }, hosting::{HostingAccount, HostingError, HostingEvent, HostingMethod, ModSide}, loader::Loader, minecraft_profile::{MinecraftProfileCape, SkinVariant}, unlucky_plugins::UnluckyPlugin, unlucky_update::{UpdateCheckResult, UpdatePrompt}, quickplay::QuickplayPreset, unique_bytes::UniqueBytes
 };
@@ -230,6 +230,33 @@ pub enum MessageToBackend {
         output: PathBuf,
         modal_action: ModalAction,
     },
+    /// Download the modpack in a GitHub repository, to look at before it's installed like any other pack file
+    DownloadGithubPack {
+        repo: GithubRepo,
+        channel: tokio::sync::oneshot::Sender<Result<PathBuf, Arc<str>>>,
+        modal_action: ModalAction,
+    },
+    /// Change where updates of an instance come from. Nothing is installed until it's updated.
+    SetInstanceGithub {
+        id: InstanceID,
+        github: Option<GithubLink>,
+    },
+    UpdateFromGithub {
+        id: InstanceID,
+        modal_action: ModalAction,
+    },
+    PublishToGithub {
+        id: InstanceID,
+        repo: GithubRepo,
+        /// Replaces the stored token once GitHub has accepted it
+        token: Option<SecretText>,
+        request: ShareRequest,
+        modal_action: ModalAction,
+    },
+    HasGithubToken {
+        channel: tokio::sync::oneshot::Sender<bool>,
+    },
+    ForgetGithubToken,
     /// Find out what a modpack file contains without installing it
     PreviewPack {
         file: PathBuf,

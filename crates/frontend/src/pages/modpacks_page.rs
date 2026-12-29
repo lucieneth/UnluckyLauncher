@@ -15,16 +15,18 @@ enum AddModpack {
     Create,
     Modrinth,
     Curseforge,
+    Github,
 }
 
 impl AddModpack {
-    const ALL: [Self; 3] = [Self::Create, Self::Modrinth, Self::Curseforge];
+    const ALL: [Self; 4] = [Self::Create, Self::Modrinth, Self::Curseforge, Self::Github];
 
     fn icon(self) -> UnluckyIcon {
         match self {
             Self::Create => UnluckyIcon::Plus,
             Self::Modrinth => UnluckyIcon::Compass,
             Self::Curseforge => UnluckyIcon::Anvil,
+            Self::Github => UnluckyIcon::Github,
         }
     }
 
@@ -33,6 +35,7 @@ impl AddModpack {
             Self::Create => t::modpacks::create(),
             Self::Modrinth => t::modrinth::name(),
             Self::Curseforge => t::curseforge::name(),
+            Self::Github => t::github::name(),
         }
     }
 
@@ -41,6 +44,7 @@ impl AddModpack {
             Self::Create => t::modpacks::create_desc(),
             Self::Modrinth => t::modpacks::modrinth_desc(),
             Self::Curseforge => t::modpacks::curseforge_desc(),
+            Self::Github => t::modpacks::github_desc(),
         }
     }
 
@@ -49,6 +53,7 @@ impl AddModpack {
             Self::Create => return open_create_modpack(data, window, cx),
             Self::Modrinth => false,
             Self::Curseforge => true,
+            Self::Github => return crate::modals::add_github_pack::open_add_github_pack(data.backend_handle.clone(), window, cx),
         };
         InterfaceConfig::get_mut(cx).store_source_curseforge = curseforge;
         root::switch_page(PageType::Store { kind: StoreKind::Modpack, installing_for: None }, &[PageType::Modpacks], window, cx);
@@ -223,7 +228,7 @@ impl ModpacksPage {
                     .text_xl()
                     .child(t::modpacks::empty()))
                 .child(div().text_sm().text_color(theme.muted_foreground).child(t::modpacks::empty_desc())))
-            .child(h_flex().w_full().max_w(px(820.)).items_stretch().gap_3().children(choices))
+            .child(h_flex().w_full().max_w(px(1000.)).items_stretch().gap_3().children(choices))
             .into_any_element()
     }
 }
